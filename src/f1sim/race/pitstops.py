@@ -3,6 +3,7 @@
 `decide` (strategy.py) is asked once a lap, shortly before the pit entry. A car that stops leaves the physics at the
 entry and is moved along the lane: braking to the limit, to its box, standing, and back to the exit. Cars in the lane
 do not touch or tow the cars on the circuit. The lane itself is approximate (pitlane.py).
+A flat tyre or a broken nose (the effect Damage) brings a car in at once, whatever the strategist says.
 
 [R] published, [E] estimate. Left out: slow stops, unsafe releases, speeding penalties and a limited number of sets.
 """
@@ -20,11 +21,13 @@ from .strategy import Decision, Situation, StintModel, best_plan, decide
 STAND_S = 2.5            # s in the box [E], a normal modern stop
 BRAKING, PULLING = 35.0, 10.0  # m/s^2 in the lane [E]
 ASK_M = 500.0            # this far before the entry the decision is taken [E]
+LATE_M = 200.0           # a damaged car can still be called in this far before it [E]
 BOX_TURN_M = 14.0        # m before and after the box in which the car moves over [E]
 QUEUE_M = 8.0            # m between noses in the lane
 CLEAR_AHEAD_M, CLEAR_BEHIND_M, CLEAR_SIDE_M = 8.0, 12.0, 3.0  # a car this near keeps another one in the lane
 EXIT_LOOK_M, EXIT_SHARE, EXIT_BRAKING = 300.0, 0.9, 12.0  # m, share of the ideal speed, m/s^2 [E]
 LOST_OUTSIDE_S = 1.5     # s lost on the way in and out besides the lane itself [E]
+TREND_LAPS = 2           # laps over which the change of the water is judged [E]
 OTHER_PLAN_EVERY = 3     # every third car starts on the second-best tyre, so that plans differ [E]
 
 
@@ -47,22 +50,28 @@ class PitStops:
         self.stops, self.used = np.zeros(n, dtype=np.int64), [() for _ in range(n)]
         self.log: list[tuple[int, int, Decision]] = []  # (car, laps done at the stop, why)
         self._d, self._stand, self._served = np.zeros(n), np.zeros(n), np.zeros(n, dtype=bool)
+        self.own_call = np.zeros(n, dtype=bool)  # a person drives and says when to stop, with `request`
+        self._repair = np.zeros(n)  # s that a stop takes longer
         self._fitted_at, self._asked = np.zeros(n), np.zeros(n, dtype=bool)
         self._join = np.zeros((n, 3))  # from the lane to where the car left the road; fades out along the entry
         self._sky = next((e for e in sim.effects if isinstance(e, Sky)), None)
 
     def choose_start_tyres(self, laps: int) -> list[int]:
         """Compound per car: the one the best plan starts on, and the next best for some."""
-        water = self._water()
-        choices = (SOFT, MEDIUM, HARD) if water == 0 else range(5)
+        ranked = self._ranked_tyres(laps) or [MEDIUM]
+        return [ranked[min(len(ranked) - 1, c % OTHER_PLAN_EVERY == OTHER_PLAN_EVERY - 1)] for c in range(len(self.used))]
+
+    def _ranked_tyres(self, laps: int) -> list[int]:
+        """Compounds to start so many laps on, the fastest plan first."""
+        water = self._water_ahead(np.arange(laps) + 0.5)  # half-way round each lap
+        choices = (SOFT, MEDIUM, HARD) if not water.any() else range(5)
         plans = {}
         for kind in choices:
             try:
                 plans[kind] = best_plan(self.model, laps, self.pit_loss, compound=kind, water=water).time
             except ValueError:  # this tyre cannot start a legal race of this length
                 continue
-        ranked = sorted(plans, key=plans.get) or [MEDIUM]
-        return [ranked[min(len(ranked) - 1, c % OTHER_PLAN_EVERY == OTHER_PLAN_EVERY - 1)] for c in range(len(self.used))]
+        return sorted(plans, key=plans.get)
 
     def speed_cap(self, c: int) -> tuple[float, float]:
         """(m to the pit entry, m/s allowed there) for a car that has been called in, else (inf, inf)."""
@@ -75,13 +84,34 @@ class PitStops:
         race, sim = self.race, self.race.sim
         to_entry = (self.lane.entry_s - sim.s) % self._lap
         near = to_entry < ASK_M
-        driving = race.running & ~self.inside & np.isnan(race.finish_time) & (race.distance > 0)  # not on the grid
+        driving = ~self.own_call & race.running & ~self.inside & np.isnan(race.finish_time) & (race.distance > 0)  # not on the grid
         for c in np.flatnonzero(near & ~self._asked & driving):
             call = self._strategist(self.situation(c), self.model)
             if call.pit:
                 self.calls[c] = call.compound
                 self.log.append((int(c), int(round(self._laps_at_exit(c))), call))
         self._asked = near
+        self.calls[race.trouble.broken_down & ~self.inside] = -1  # it parks beside the road
+        for c in np.flatnonzero(race.trouble.must_stop & ~race.trouble.broken_down & near & (to_entry > LATE_M) & driving & (self.calls < 0)):
+            self._call_for_repair(c)
+
+    def request(self, c: int) -> None:
+        """Come in at the next pit entry for the best tyre for the rest of the race, or not after all."""
+        if self.inside[c]:
+            return
+        if self.calls[c] >= 0:
+            self.calls[c] = -1
+            return
+        tyres = self._ranked_tyres(max(self.situation(c).laps_left, 1)) or [int(self.race.sim.condition.state.compound[c])]
+        self.calls[c] = tyres[0]
+
+    def _call_for_repair(self, c: int) -> None:
+        left = self.situation(c).laps_left
+        if left == 0:  # the flag comes before the stop would pay
+            return
+        tyres = self._ranked_tyres(left) or [int(self.race.sim.condition.state.compound[c])]
+        self.calls[c] = tyres[0]
+        self.log.append((int(c), int(round(self._laps_at_exit(c))), Decision(tyres[0], 0.0, "damage")))
 
     def after_step(self, before: np.ndarray) -> None:
         """`before`: race distance of each car before this step. Takes over, moves and releases cars."""
@@ -103,7 +133,7 @@ class PitStops:
         other = (int(compounds[ahead[0]]), self._age(ahead[0])) if len(ahead) else None
         return Situation(int(compounds[c]), self._age(c), max(0, race.laps - int(round(at_exit))), self.pit_loss,
                          self.used[c], float(order.gap_ahead_s[c]),
-                         float(order.gap_ahead_s[behind[0]]) if len(behind) else np.inf, other, self._water())
+                         float(order.gap_ahead_s[behind[0]]) if len(behind) else np.inf, other, self._water(), self._trend())
 
     def _laps_at_exit(self, c: int) -> float:
         rest = (self.lane.exit_s - self.race.sim.s[c]) % self._lap
@@ -117,6 +147,17 @@ class PitStops:
             return 0.0
         there = ~self.race.absent
         return float(np.median(self._sky.depth[there])) if there.any() else 0.0
+
+    def _water_ahead(self, laps) -> np.ndarray:
+        """mm of water to expect after so many laps from now, if the rain stays as it is."""
+        if self._sky is None:
+            return np.zeros(np.shape(laps))
+        passes = np.count_nonzero(self.race.running) / self.model.base
+        return self._sky.ahead(self._water(), np.asarray(laps) * self.model.base, passes)
+
+    def _trend(self) -> float:
+        """mm a lap by which the road gets wetter (+) or drier (-) over the next laps."""
+        return float(self._water_ahead(TREND_LAPS) - self._water()) / TREND_LAPS
 
     def _loss(self, ideal: np.ndarray) -> float:
         """Seconds that a stop costs: the lane at its limit and the standing, less the same road at racing speed."""
@@ -188,11 +229,13 @@ class PitStops:
         return end
 
     def _box(self, c: int) -> int:
-        return c // 2 % len(self.lane.box_d)  # two cars a team
+        return c % len(self.lane.box_d)  # the first cars of all teams come first in the field, then the second ones
 
     def _serve(self, c: int) -> None:
+        if self._stand[c] == 0:
+            self._repair[c] = 0.0 if self.race.damage is None else self.race.damage.repair(c)
         self._stand[c] += self.race.sim.dt
-        if self._stand[c] < STAND_S:
+        if self._stand[c] < STAND_S + self._repair[c]:
             return
         condition = self.race.sim.condition
         self.used[c] = (*self.used[c], int(condition.state.compound[c]))

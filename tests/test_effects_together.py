@@ -40,8 +40,11 @@ def test_a_lap_with_everything_on_stays_in_range(monkeypatch):
     assert (sim.laps >= 1).all() and not sim.off.any()
     table = log.table(0)
     for name, values in table.items():
-        if name not in ("delta", "long_g", "lat_g", "yaw_rate", "lap_time"):  # empty before the first lap
+        if name not in ("delta", "long_g", "lat_g", "yaw_rate", "lap_time", "brake_share"):  # empty before the first lap
             assert np.isfinite(values).all(), name
+    braking = table["brake_power_front"] > 10  # kW; there is no share to speak of without braking
+    assert braking.any() and np.isfinite(table["brake_share"][braking]).all()
+    assert 50 < np.median(table["brake_share"][braking]) < 75
     assert 5 < table["ride_height_front"].min() and table["ride_height_rear"].max() < 80
     assert 38 < np.median(table["aero_balance"]) < 50
 

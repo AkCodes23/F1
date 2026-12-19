@@ -14,8 +14,8 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
-      - name: Install core and test dependencies
-        run: uv sync
+      - name: Install core, viewer and test dependencies
+        run: uv sync --extra viewer
       - name: Install CPU-only PyTorch and Stable-Baselines3
         run: |
           uv pip install torch --index-url https://download.pytorch.org/whl/cpu

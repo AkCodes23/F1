@@ -1,0 +1,105 @@
+"""Trained models in a race: they drive alone, the rules help in traffic, and what each did is counted."""
+import numpy as np
+import pytest
+
+from f1sim.race.control import RaceControl
+from f1sim.race.models import ModelDrivers
+from f1sim.race.race import Race
+
+
+def drivers(*policies, laps=3, **options):
+    race = Race("Spielberg", len(policies), laps, wearing=True, pits=True, **options)
+    return race, ModelDrivers(race, RaceControl(race), list(policies))
+
+
+def steady(action):
+    """A stand-in for a trained model that always does the same and remembers what it was shown."""
+    def act(obs):
+        act.seen.append(obs.copy())
+        return np.tile(np.array(action, dtype=np.float32), (len(obs), 1))
+    act.seen = []
+    return act
+
+
+def spread(race, gap=1000.0):
+    for c in range(race.sim.n_cars):
+        race.place(c, 200.0 + gap * c, 0.0, speed=50.0)
+
+
+def test_a_car_alone_on_the_road_is_driven_by_its_model():
+    race, field = drivers(steady((0.0, 0.25)), None)
+    spread(race)
+    actions = field.act()
+    assert actions[0] == pytest.approx([0.0, 0.25])
+    assert not field.helped[0]
+    assert not field.helped[1]  # it has no model, so nobody helps it
+
+
+def test_the_rules_drive_close_behind_another_car_and_hand_back_afterwards():
+    race, field = drivers(steady((0.0, 1.0)), None)
+    race.place(1, 220.0, 0.0, speed=50.0)
+    race.place(0, 200.0, 0.0, speed=50.0)
+    assert field.act()[0, 1] < 1.0 and field.helped[0]
+    race.place(1, 2200.0, 0.0, speed=50.0)
+    for _ in range(int(3 / race.sim.dt)):
+        race.place(0, 200.0, 0.0, speed=50.0)
+        field.act()
+    assert not field.helped[0]
+
+
+def test_a_model_is_shown_a_higher_speed_when_there_is_less_grip():
+    act = steady((0.0, 0.0))
+    race, field = drivers(act, None)
+    spread(race)
+    field._feel = lambda: field.felt
+    field.act()
+    sure = act.seen[-1][0, 0]
+    field.felt[:] = 0.7
+    field.act()
+    assert act.seen[-1][0, 0] == pytest.approx(sure * np.sqrt(field.told_grip(1.0) / field.told_grip(0.7)), rel=0.02)
+    assert act.seen[-1][0, 0] > sure
+
+
+def test_a_car_leaving_the_road_gets_help():
+    race, field = drivers(steady((1.0, 1.0)), None)
+    spread(race)
+    edge = race.sim.left[0]
+    race.place(0, 200.0, edge + 4.0, speed=50.0)
+    field.act()
+    assert field.helped[0]
+
+
+def test_a_car_a_little_over_the_line_is_left_to_its_model():
+    race, field = drivers(steady((0.0, 1.0)), None)
+    spread(race)
+    race.place(0, 200.0, race.sim.left[0] + 1.0, speed=50.0)
+    field.act()
+    assert not field.helped[0]
+
+
+def test_the_wheel_changes_hands_on_a_straight_only():
+    race, field = drivers(steady((0.0, 0.0)), None)
+    bend = field.expert._bend[0]
+    corner = field.expert.plans[0].line.station_s[np.abs(bend[: field.expert._n[0]]).argmax()]
+    for at, expected in ((corner, False), (200.0, True)):
+        race.place(0, at, 0.0, speed=40.0)
+        race.place(1, at + 25.0, 0.0, speed=40.0)
+        field.helped[:] = False
+        field.act()
+        assert field.helped[0] == expected
+
+
+def test_the_share_of_help_is_counted():
+    race, field = drivers(steady((0.0, 0.0)), None)
+    spread(race)
+    field.act()
+    assert field.share_helped()[0] == 0.0
+    race.place(1, 215.0, 0.0, speed=50.0)
+    field.act()
+    assert field.share_helped()[0] == pytest.approx(0.5)
+
+
+def test_every_car_needs_an_entry():
+    race = Race("Spielberg", 2, 1, wearing=True)
+    with pytest.raises(ValueError):
+        ModelDrivers(race, RaceControl(race), [None])

@@ -2,41 +2,38 @@
 from __future__ import annotations
 
 import numpy as np
-from ursina import Entity, Mesh, Text, Vec3, color, destroy, window
+from panda3d.core import NodePath
 
-from f1sim.sim.telemetry import WISHED
-
+from . import style
 from .pages import Page, fill, pages
+from .timing import clock, where_text
+from .widgets import Curves, Label, Panel, Shape
 
-WIDTH, HEIGHT, MARGIN = 0.475, 0.665, 0.015
-TOP_DROP = 0.315         # leaves room for the learning curves above
+WIDTH, TOP = 480.0, 88.0
+INNER = WIDTH - 2 * style.PAD
+TABS_PER_ROW, TAB_H = 5, 34.0
+TIMING_H = 104.0
+CHART_H, CHART_GAP = 58.0, 32.0
+FIGURE_H = 46.0
+NOTE_H = 26.0
 SHOWN_S = 15.0           # seconds of history in the charts
 REFRESH_STEPS = 2        # redraw every other simulation step: 10 Hz
-G_RADIUS, G_FULL = 0.052, 6.0
-WHITE, GREY = color.rgb(0.95, 0.95, 0.95), color.rgb(0.62, 0.66, 0.70)
-GREEN, RED, BLUE, AMBER = color.rgb(0.25, 0.85, 0.40), color.rgb(0.95, 0.28, 0.25), color.rgb(0.35, 0.70, 1.0), color.rgb(1.0, 0.75, 0.2)
-COLOURS = {"white": WHITE, "green": GREEN, "red": RED, "blue": BLUE, "amber": AMBER}
-CHART_PLACES = ((0.165, 0.075), (0.265, 0.055), (0.345, 0.045), (0.415, 0.065))  # top and height
-ROW = 0.038
+G_RADIUS, G_FULL = 40.0, 6.0
 
 
-class PitWall(Entity):
-    """Follows `car`. In the viewer T hides it and P turns to the next page."""
+class PitWall(Panel):
+    """Follows `car`. In the viewer T hides it, and P, a number key or a click on a tab turns the page."""
 
-    def __init__(self, telemetry, labels, panel, clock, page: str = ""):
+    def __init__(self, telemetry, labels, page: str = "", top: float = TOP):
         """`page`: title of the page to open, if this car has it."""
         self.pages = pages(telemetry.channels)
-        more = ROW * max(0, max(-(-len(p.figures) // 3) for p in self.pages) - 3)  # for the rows beyond the usual three
-        left, top = window.top_right[0] - WIDTH - MARGIN, window.top_right[1] - TOP_DROP + more
-        back = panel((left, top), WIDTH, HEIGHT + more)
-        super().__init__(parent=back.parent, position=(left, top, 0))
-        back.world_parent = self
-        self.telemetry, self.labels, self.clock, self._count, self._foot = telemetry, labels, clock, 0, 0.621 + more
-        self.body: Entity | None = None  # what belongs to the open page
-        self.title = self._text(0.015, 0.012, 0.9)
-        self.timing = self._text(0.015, 0.043, 0.75)
-        self._g_circle()
+        self._tabs_h = TAB_H * -(-len(self.pages) // TABS_PER_ROW) if len(self.pages) > 1 else 0.0
+        super().__init__("telemetry", (1, 0), (-WIDTH - style.EDGE, top), (WIDTH, 0))
+        self.telemetry, self.labels, self._count = telemetry, labels, 0
+        self.body: NodePath | None = None  # what belongs to the open page
         self._open(next((i for i, p in enumerate(self.pages) if p.title == page), 0))
+
+    enabled = Panel.visible
 
     @property
     def page(self) -> Page:
@@ -45,94 +42,102 @@ class PitWall(Entity):
     def next_page(self) -> None:
         self._open((self._at + 1) % len(self.pages))
 
+    def turn_to(self, at: int) -> None:
+        if 0 <= at < len(self.pages):
+            self._open(at)
+
     def _open(self, at: int) -> None:
         if self.body:
-            for entity in reversed(self._made):  # children first: the library does not remove them with their parent
-                destroy(entity)
-        self._at, self.body = at, Entity(parent=self)
-        self._made, self.captions, self.lines, self.numbers = [self.body], [], [], []
-        for chart, (y, h) in zip(self.page.charts, CHART_PLACES):
-            self._chart(chart, y, h)
-        for k, figure in enumerate(self.page.figures):
-            x, y = 0.015 + (k % 3) * 0.152, 0.497 + (k // 3) * ROW
-            self._text(x, y, 0.55, GREY, figure.title)
-            self.numbers.append(self._text(x, y + 0.014, 0.7))
-        note = self.page.note or f"Not simulated yet: {', '.join(_missing_groups(self.telemetry.channels))}"
-        self._text(0.015, self._foot, 0.55, GREY, note)
-        turn = f"    P: next page ({at + 1} of {len(self.pages)}: {self.page.title})" if len(self.pages) > 1 else ""
-        self._text(0.015, self._foot + 0.019, 0.55, GREY, f"T: hide telemetry{turn}")
+            self.body.removeNode()
+        self._at, self.body = at, self.root.attachNewNode("page")
+        self.captions, self.lines, self.numbers = [], [], []
+        charts, figures = self.page.charts, self.page.figures
+        columns = 2 if any(f.title.endswith("FL FR RL RR") for f in figures) else 3
+        figures_at = self._tabs_h + TIMING_H + len(charts) * (CHART_H + CHART_GAP) + 10
+        height = figures_at + FIGURE_H * -(-len(figures) // columns) + (NOTE_H if self.page.note else 0) + 8
+        self.size = (WIDTH, height)
+        ground = Shape().rect(0, 0, WIDTH, height, style.INK, style.RADIUS)
+        self._tabs(ground)
+        for k, chart in enumerate(charts):
+            self._chart(ground, chart, self._tabs_h + TIMING_H + CHART_GAP - 8 + k * (CHART_H + CHART_GAP))
+        self._g_circle(ground)
+        ground.node(self.body).setBin("fixed", self.layer - 1)  # under everything, the mark of the mouse included
+        for k, figure in enumerate(figures):
+            self._figure(figure, style.PAD + k % columns * INNER / columns, figures_at + k // columns * FIGURE_H, INNER / columns - 10)
+        if self.page.note:
+            Label(self.body, style.PAD, height - 20, 16, self.page.note, style.MUTED, width=INNER)
+        self.title = Label(self.body, style.PAD, self._tabs_h + 22, 20, "", face="bold", width=330)
+        self.timing = [Label(self.body, style.PAD, self._tabs_h + 46 + 20 * k, 16, "", tint, "figures", width=340)
+                       for k, tint in enumerate((style.PAPER, style.MUTED, style.MUTED))]
+        self.curves = Curves(self.body, 2.0)
+        self.g_dot = Shape().disc(0, 0, 5, style.RED).node(self.body)
 
-    def _chart(self, chart, y: float, h: float) -> None:
-        self._text(0.015, y - 0.021, 0.62, GREY, chart.title)
-        self.captions.append(self._text(0.33, y - 0.021, 0.62))
-        self._keep(Entity(parent=self.body, model="quad", origin=(-0.5, 0.5), position=(0.015, -y, -0.1),
-                          scale=(WIDTH - 0.03, h), color=color.rgba(1, 1, 1, 0.07)))
-        if chart.low < 0 < chart.high:
-            zero = -y - h + h * -chart.low / (chart.high - chart.low)
-            self._line([(0.015, zero), (WIDTH - 0.015, zero)], color.rgba(1, 1, 1, 0.25), 1)
-        self.lines += [(self._line([(0, 0), (0.001, 0)], COLOURS[tint], 2), name, y, h, chart.low, chart.high)
-                       for name, tint in chart.lines]
-
-    def _keep(self, entity: Entity) -> Entity:
-        if self.body:
-            self._made.append(entity)
-        return entity
-
-    def _text(self, x, y, scale, tint=WHITE, text="") -> Text:
-        return self._keep(Text(text, parent=self.body or self, position=(x, -y, -0.2), scale=scale, color=tint))
-
-    def _line(self, points, tint, thickness) -> Entity:
-        return self._keep(Entity(parent=self.body or self, color=tint, z=-0.15,
-                                 model=Mesh(vertices=[Vec3(x, y, 0) for x, y in points], mode="line", thickness=thickness)))
-
-    def _g_circle(self) -> None:
-        self.g_centre = np.array([WIDTH - G_RADIUS - 0.02, -0.012 - G_RADIUS])
-        a = np.linspace(0, 2 * np.pi, 41)
-        for share in (0.5, 1.0):
-            ring = self.g_centre + share * G_RADIUS * np.column_stack([np.cos(a), np.sin(a)])
-            self._line(ring, color.rgba(1, 1, 1, 0.3), 1)
-        self.g_dot = Entity(parent=self, model="circle", color=RED, scale=0.011, z=-0.2)
-
-    def refresh(self, car: int, tint, force: bool = False) -> None:
-        self._count += 1
-        now = self.telemetry.latest(car)
-        if not self.enabled or not now or (self._count % REFRESH_STEPS and not force):
+    def _tabs(self, ground: Shape) -> None:
+        self.regions = {}
+        if not self._tabs_h:
             return
-        self.title.text, self.title.color = self.labels[car], color.rgb(*tint)
-        self.timing.text = self._timing(car, now)
-        log = self.telemetry.table(car)
-        samples = int(SHOWN_S / self.telemetry.sim.dt)
-        for entity, name, y, h, low, high in self.lines:
-            values = log[name][-samples:]
-            known = np.isfinite(values)
-            x = WIDTH - 0.015 - (WIDTH - 0.03) * np.arange(len(values))[::-1] / samples
-            height = -y - h + h * np.clip((values - low) / (high - low), 0, 1)
-            entity.enabled = bool(known.sum() > 1)
-            if entity.enabled:
-                entity.model.vertices = [Vec3(a, b, 0) for a, b in zip(x[known], height[known])]
-                entity.model.generate()
+        wide = WIDTH / TABS_PER_ROW
+        for k, page in enumerate(self.pages):
+            x, y, chosen = k % TABS_PER_ROW * wide, k // TABS_PER_ROW * TAB_H, k == self._at
+            if chosen:
+                ground.rect(x + 3, y + 3, wide - 6, TAB_H - 6, style.PAPER, 4)
+            Label(self.body, x + wide / 2, y + TAB_H / 2, 17, page.tab, style.DARK_TEXT if chosen else style.MUTED,
+                  align="center", width=wide - 12)
+            self.regions[f"tab {k}"] = ((x + 3, y + 3, wide - 6, TAB_H - 6), lambda k=k: self._open(k))
+        ground.rect(0, self._tabs_h, WIDTH, 1, style.FAINT)
+
+    def _chart(self, ground: Shape, chart, y: float) -> None:
+        Label(self.body, style.PAD, y - 12, 16, chart.title, style.MUTED, width=INNER * 0.62)
+        self.captions.append(Label(self.body, WIDTH - style.PAD, y - 12, 17, "", face="figures", align="right", width=INNER * 0.36))
+        ground.rect(style.PAD, y, INNER, CHART_H, (1, 1, 1, 0.06), 3)
+        if chart.low < 0 < chart.high:
+            ground.rect(style.PAD, y + CHART_H * chart.high / (chart.high - chart.low), INNER, 1, style.FAINT)
+        self.lines += [(style.CHART[tint], name, y, chart.low, chart.high) for name, tint in chart.lines]
+
+    def _figure(self, figure, x: float, y: float, width: float) -> None:
+        Label(self.body, x, y + 10, 16, figure.title, style.MUTED, width=width)
+        self.numbers.append(Label(self.body, x, y + 30, 18, "", face="figures", width=width))
+
+    def _g_circle(self, ground: Shape) -> None:
+        self.g_centre = np.array([WIDTH - style.PAD - G_RADIUS, self._tabs_h + 10 + G_RADIUS])
+        for share in (0.5, 1.0):
+            ground.ring(*self.g_centre, share * G_RADIUS, share * G_RADIUS - 1.2, (1, 1, 1, 0.3), 40)
+
+    def refresh(self, car: int, force: bool = False) -> None:
+        self._count += 1
+        if not self.visible or (self._count % REFRESH_STEPS and not force):
+            return
+        now = self.telemetry.latest(car)
+        if not now:
+            return
+        self.title.set(self.labels[car])
+        for label, text in zip(self.timing, self._timing(car, now)):
+            label.set(text)
+        self._draw_lines(self.telemetry.table(car))
         for text, chart in zip(self.captions, self.page.charts):
-            text.text = fill(chart.caption, now)
+            text.set(fill(chart.caption, now))
         for text, figure in zip(self.numbers, self.page.figures):
-            text.text = fill(figure.pattern, now)
+            text.set(fill(figure.pattern, now))
         # As the driver feels it on a G meter: braking up, and a left turn throws the dot right.
-        g = np.nan_to_num([now["lat_g"], -now["long_g"]]) / G_FULL
-        self.g_dot.position = (*(self.g_centre + G_RADIUS * g / max(1.0, np.hypot(*g))), -0.2)
+        g = np.nan_to_num([now["lat_g"], now["long_g"]]) / G_FULL
+        x, y = self.g_centre + G_RADIUS * g / max(1.0, np.hypot(*g))
+        self.g_dot.setPos(x, -y, 0)
 
-    def _timing(self, car: int, now: dict) -> str:
-        laps, clock = self.telemetry.laps(car), self.clock
+    def _draw_lines(self, log: dict) -> None:
+        samples, drawn = int(SHOWN_S / self.telemetry.sim.dt), []
+        for tint, name, y, low, high in self.lines:
+            values = log[name][-samples:]
+            x = WIDTH - style.PAD - INNER * np.arange(len(values))[::-1] / samples
+            height = y + CHART_H * (1 - np.clip((values - low) / (high - low), 0, 1))
+            known = np.isfinite(values)
+            drawn.append((np.column_stack([x, height])[known], tint))
+        self.curves.draw(drawn)
+
+    def _timing(self, car: int, now: dict) -> tuple[str, str, str]:
+        laps = self.telemetry.laps(car)
         last = laps[-1] if laps else None
-        delta = "" if np.isnan(now["delta"]) else f"   {now['delta']:+.2f} s to best"
         sectors = "  ".join(f"{t:.2f}" for t in last.sectors) if last else "-"
-        lap = f"Lap {now['lap']:.0f}" if now["lap"] else "Out lap"
-        return (f"{lap}, sector {now['sector']:.0f}   {clock(now['lap_time'])}{delta}\n"
-                f"Last {clock(last and last.time)}{' (standing start)' if last and last.standing else ''}\n"
-                f"Best {clock(self.telemetry.best_lap(car))}\nLast sectors  {sectors}")
-
-
-def _missing_groups(channels) -> list[str]:
-    """Channel groups the car model lacks, marked "part" where it has some of what a real car measures."""
-    have = {ch.group for ch in channels if ch.modelled}
-    real = {ch.group for ch in WISHED}
-    lacking = dict.fromkeys(ch.group for ch in channels if not ch.modelled)
-    return [f"{group} (part)" if group in have else group for group in lacking if group in real or group not in have]
+        standing = " (standing start)" if last and last.standing else ""
+        return (where_text(now),
+                f"Last {clock(last and last.time)}{standing}   Best {clock(self.telemetry.best_lap(car))}",
+                f"Last sectors  {sectors}")

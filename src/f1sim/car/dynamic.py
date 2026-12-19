@@ -50,6 +50,7 @@ class DynamicCar:
     brake_force: float = 40e3        # N at full pedal [E]
     brake_front: float = 0.57        # share of braking done by the front axle [E]
     traction: float = 0.60           # share of the rear grip that can drive the car [M], 1.1-1.4 g at 90-110 km/h in real laps
+    brake_grip: float = COMBINED_CAP  # share of an axle's grip that can brake the car; an axle braking that hard is used up
     # ---- not unpacked by the compiled code
     gear_m_per_rev: tuple[float, ...] = (0.145, 0.195, 0.224, 0.269, 0.316, 0.365, 0.416, 0.471)  # [M], 1st is [E]
     substeps: int = 20               # per 0.05 s control step
@@ -57,6 +58,10 @@ class DynamicCar:
     width: float = 2.0
 
     dynamic = True  # not a field: tells BatchSim which model to run
+
+    def __post_init__(self):
+        if not 0 < self.brake_grip <= COMBINED_CAP:  # also catches NaN
+            raise ValueError(f"brake_grip must be above 0 and at most {COMBINED_CAP}, got {self.brake_grip}")
 
     def array(self) -> np.ndarray:
         names = [f.name for f in fields(self)]
@@ -99,8 +104,8 @@ class DynamicCar:
             _, rear = self.axle_loads(v, launch)
             launch = 0.5 * (launch + self.traction * self.axle_grip(self.mu_rear, rear, 0.0) / self.mass / self.rotating)
             front, rear = self.axle_loads(v, -stop)
-            brakes = (np.minimum(self.brake_force * self.brake_front, COMBINED_CAP * self.axle_grip(self.mu_front, front, 0.0))
-                      + np.minimum(self.brake_force * (1 - self.brake_front), COMBINED_CAP * self.axle_grip(self.mu_rear, rear, 0.0)))
+            brakes = (np.minimum(self.brake_force * self.brake_front, self.brake_grip * self.axle_grip(self.mu_front, front, 0.0))
+                      + np.minimum(self.brake_force * (1 - self.brake_front), self.brake_grip * self.axle_grip(self.mu_rear, rear, 0.0)))
             stop = 0.5 * (stop + brakes / self.mass / self.rotating)
         return {"v": v, "corner": corner, "launch": launch, "stop": stop, "drag": drag / self.mass}
 

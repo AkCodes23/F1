@@ -8,12 +8,13 @@ from ursina.shaders import unlit_shader
 from f1sim.track.guide import braking_starts, compare_braking, first_presses, ideal_guide
 from f1sim.track.mesh import MeshData
 
+from .pit_area import pit_area
 from .scenery import to_entity
 
-LINE_WIDTH_M, TRAIL_WIDTH_M = 0.45, 0.25
+LINE_WIDTH_M, TRAIL_WIDTH_M = 0.12, 0.08
 TRAIL_GAP_M = 45.0           # the previous lap's line starts this far ahead of the car
 LINE_LIFT_M, TRAIL_LIFT_M, MARK_LIFT_M = 0.05, 0.07, 0.08
-PHASE_COLOURS = {1: (0.15, 0.85, 0.30, 0.75), 0: (1.0, 0.80, 0.10, 0.80), -1: (0.95, 0.12, 0.10, 0.90)}
+PHASE_COLOURS = {1: (0.15, 0.85, 0.30, 0.45), 0: (1.0, 0.80, 0.10, 0.50), -1: (0.95, 0.12, 0.10, 0.65)}
 DRIVEN_COLOUR = (0.10, 0.75, 1.0)  # no car and no part of the ideal line has this colour
 BAR_DEPTH_M, BAR_HALF_WIDTH_M = 1.2, 2.2
 BOARD_GAP_M = 2.2            # from the white line to the board
@@ -24,16 +25,16 @@ PAINT_OFFSET = 3             # drawn over the road's own paint
 
 
 class Guides(Entity):
-    """Press L in the viewer to hide it.
+    """Press L in the viewer to show or hide it.
 
-    Wide line: ideal, green full throttle, yellow cornering, red braking. Thin blue line and bars:
+    Green, yellow and red line: ideal (full throttle, cornering, braking). Blue line and bars:
     where the followed car drove and braked, with the distance to the ideal braking point.
     """
 
-    def __init__(self, telemetry, road, height, car):
+    def __init__(self, telemetry, road, height, car, line=None):
         super().__init__()
         self.telemetry, self.track, self.height, self.tilt = telemetry, road.track, height, np.tan(road.bank)
-        self.guide, self._driven, self._count = ideal_guide(road.track, car, road if car.dynamic else None), [], 0
+        self.guide, self._driven, self._count = ideal_guide(road.track, car, road if car.dynamic else None, line), [], 0
         line = self.guide.line
         colours = np.array([PHASE_COLOURS[p] for p in self.guide.phase])
         points = self._lift(line.points, line.station_s, line.offset, LINE_LIFT_M)
@@ -62,9 +63,12 @@ class Guides(Entity):
 
     def _board(self, zone) -> None:
         """Sign beside the road with the speed to brake from and down to."""
+        pits = pit_area(self.track)
         right, left = self.track.widths_at(zone.start_s)
         for lateral in (left + BOARD_GAP_M, -right - BOARD_GAP_M):
             x, y, heading = self.track.pose_at(zone.start_s, lateral)
+            if pits and pits.covers(np.array([[x, y]]), 1.2)[0]:  # a board would stand in the pit lane
+                continue
             if self.track.project(x, y).on_track:  # the spot lies on a neighbouring piece of road
                 continue
             ground = float(np.interp(zone.start_s, self.track.s, self.height))
@@ -98,10 +102,10 @@ class Guides(Entity):
         if len(moving) < 3:
             return
         path = self._lift(np.column_stack([x, y])[moving], s[moving], offset[moving], TRAIL_LIFT_M)
-        self._driven.append(self._paint(_ribbon(path, TRAIL_WIDTH_M, np.tile((*DRIVEN_COLOUR, 1.0), (len(path), 1)))))
+        self._driven.append(self._paint(_ribbon(path, TRAIL_WIDTH_M, np.tile((*DRIVEN_COLOUR, 0.7), (len(path), 1)))))
         starts = braking_starts(brake, np.arange(len(s))).astype(int)
         for start, first in zip(starts, first_presses(self.guide, s[starts])):
-            self._driven.append(self._bar(s[start], offset[start], (*DRIVEN_COLOUR, 1.0)))
+            self._driven.append(self._bar(s[start], offset[start], (*DRIVEN_COLOUR, 0.7)))
             late = compare_braking(self.guide, s[start]) if first else None
             if late is not None:
                 self._driven.append(self._note(s[start], offset[start], late))

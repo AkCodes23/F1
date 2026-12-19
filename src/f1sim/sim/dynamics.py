@@ -75,7 +75,7 @@ def choose_gear(gear, vx, ratios):
 def substep(x, y, heading, vx, vy, yaw, steer, target, pedal, gear, open_flap, dt, p, ratios, f, m):
     """Advance one car by dt. `f` (accelerations in, forces added up) is updated in place."""
     (wheelbase, a, height, width, mass, inertia, _, steer_rate, mu_f, mu_r, mu_load, tb, tc, te,
-     lift_area, aero_front, drag_area, drs_drag, drs_lift, rolling, power, rotating, brake, brake_front, traction) = p
+     lift_area, aero_front, drag_area, drs_drag, drs_lift, rolling, power, rotating, brake, brake_front, traction, brake_grip) = p
     b = wheelbase - a
     mass = mass + m[2]
     steer += min(max(target - steer, -steer_rate * dt), steer_rate * dt)
@@ -104,9 +104,10 @@ def substep(x, y, heading, vx, vy, yaw, steer, target, pedal, gear, open_flap, d
         taken_r = COMBINED_CAP * drive_r / (traction * grip_r)
         f[10] += drive_r * max(vx, 0.0)
     else:
-        drive_f = -way * min(-pedal * brake * brake_front * m[4], COMBINED_CAP * grip_f)
-        drive_r = -way * min(-pedal * brake * (1 - brake_front) * m[5], COMBINED_CAP * grip_r)
-        taken_f, taken_r = abs(drive_f) / grip_f, abs(drive_r) / grip_r
+        drive_f = -way * min(-pedal * brake * brake_front * m[4], brake_grip * grip_f)
+        drive_r = -way * min(-pedal * brake * (1 - brake_front) * m[5], brake_grip * grip_r)
+        whole = COMBINED_CAP / brake_grip  # exactly 1 for a car whose brakes can use all the grip
+        taken_f, taken_r = whole * abs(drive_f) / grip_f, whole * abs(drive_r) / grip_r
         f[11] -= drive_f * vx
         f[12] -= drive_r * vx
 
@@ -190,7 +191,7 @@ def advance(state, near, *rest) -> None:
 def _advance_serial(state, near, s, lateral, right, left, travelled, off, actions, active, allowed,
             tid, n, length, cx, cy, ss, wr, wl, p, ratios, grip_table, force, cond, dt, substeps, beyond):
     params = (p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15],
-              p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24])
+              p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25])
     for c in range(len(near)):
         if active[c]:
             _advance_car(c, state, near, s, lateral, right, left, travelled, off, actions, active, allowed,
@@ -201,7 +202,7 @@ def _advance_serial(state, near, s, lateral, right, left, travelled, off, action
 def _advance_parallel(state, near, s, lateral, right, left, travelled, off, actions, active, allowed,
             tid, n, length, cx, cy, ss, wr, wl, p, ratios, grip_table, force, cond, dt, substeps, beyond):
     params = (p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15],
-              p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24])
+              p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25])
     for c in prange(len(near)):
         if active[c]:
             _advance_car(c, state, near, s, lateral, right, left, travelled, off, actions, active, allowed,

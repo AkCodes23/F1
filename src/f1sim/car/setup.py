@@ -18,7 +18,9 @@ from .dynamic import DynamicCar
 
 FRONT_LIFT, REAR_LIFT = 0.25, 0.28   # share of the whole car's downforce made by each wing at level 0 [E]
 FRONT_DRAG, REAR_DRAG = 0.10, 0.30   # share of the drag [E]
-LIFT_PER_LEVEL, DRAG_PER_LEVEL = 0.35, 0.40  # change of a wing's own downforce and drag over one level [E]
+# Change of a wing's own downforce and drag over one level [E]. The drag is chosen so that little wing wins at Monza:
+# with 0.40 the standard wing was fastest there. So that Monza result is put in, not a finding.
+LIFT_PER_LEVEL, DRAG_PER_LEVEL = 0.35, 0.60
 BIAS_RANGE = (0.50, 0.65)            # [E], usual is 0.55-0.60
 DRIVE_RANGE = (0.90, 1.10)           # [E]
 

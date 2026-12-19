@@ -19,9 +19,13 @@ out/
 # Real-lap telemetry from OpenF1: fetched locally, not redistributed
 data/reference/
 
+# Generated caches and textures
+data/cache/
+
 # Godot
 godot/.godot/
 godot/circuits/*.f1circuit
+godot/circuits/*.png
 
 # Tools and editors
 .code-review-graph/

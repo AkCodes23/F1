@@ -12,15 +12,16 @@ from scipy.spatial import cKDTree
 
 from f1sim.track.mesh import MeshData, find_crossings, visual_height
 
+from .pit_area import pit_area
 from .shapes import EMPTY, at, boxes, merge, quads, shadows, trees
 from .themes import THEMES
 
 VERGE_M, BARRIER_M, STREET_BARRIER_M = 14.0, 17.0, 3.5
 STREET_FRONT_M = 34.0  # from a street circuit's edge to the middle of the nearest buildings
 STAND_LENGTH_M, STAND_ROWS, ROW_DEPTH_M, ROW_RISE_M, SEAT_M = 50.0, 12, 0.95, 0.62, 0.8
-STAND_SETBACK_M, PIT_SETBACK_M = 24.0, 22.0
-PIT_BAY_M, PIT_BAYS = 14.0, 16
+STAND_SETBACK_M = 24.0
 CORNER_STANDS = 7
+GANTRY_M = 6.0  # after the line
 WINDOW_TILE_M = 14.0  # the facade texture is four floors
 GROUND_TILE_M = 9.0
 CITY_HEIGHT_M = 60.0  # taller themes put their buildings further away, as a skyline
@@ -39,12 +40,15 @@ class Part:
 def build_landscape(track, name: str) -> dict[str, Part]:
     theme = THEMES[name]
     rng = np.random.default_rng(zlib.crc32(name.encode()))
-    site = _Site(track)
-    stands, pits = _stands(track, site, rng), _pits(track, site)
+    site, area = _Site(track), pit_area(track)
+    if area:
+        site.reserve(area.ground())
+    pits, feet = area.solids() if area else (EMPTY, None)
+    stands = _stands(track, site, rng, area)
     walls, roofs = _buildings(track, site, theme, rng)
     forest, shade = _trees(track, site, theme, rng)
-    return {"shadows": Part(shade), "stands": Part(stands), "pits": Part(pits),
-            "gantry": Part(_gantry(track)), "barriers": Part(_barriers(track, site, STREET_BARRIER_M if theme.street else BARRIER_M)), "trees": Part(forest),
+    return {"shadows": Part(shade), "stands": Part(stands), "pits": Part(pits, foot=feet),
+            "gantry": Part(_gantry(track, area)), "barriers": Part(_barriers(track, site, STREET_BARRIER_M if theme.street else BARRIER_M, area)), "trees": Part(forest),
             "walls": walls, "roofs": roofs, "bridge": Part(_bridge(track, theme)),
             "hills": Part(_hills(track, theme, rng))}
 
@@ -68,6 +72,10 @@ class _Site:
         apart = np.hypot(points[:, None, 0] - self._taken[None, :, 0], points[:, None, 1] - self._taken[None, :, 1])
         return (apart > self._taken[None, :, 2] + radius).all(axis=1)
 
+    def reserve(self, circles) -> None:
+        """Keep (x, y, radius) free, however near the road that is."""
+        self._taken = np.vstack([self._taken, circles])
+
     def claim(self, points, radius: float, margin: float) -> bool:
         """Reserve the ground if it is free and at least `margin` metres off every road."""
         points = np.atleast_2d(points)
@@ -89,12 +97,15 @@ def _sides(track):
     return (track.left, track.normal), (track.right, -track.normal)
 
 
-def _barriers(track, site, setback) -> MeshData:
-    """Steel rail on both sides, left out where it would cross another piece of road."""
+def _barriers(track, site, setback, area) -> MeshData:
+    """Steel rail on both sides, left out where it would cross another piece of road. It goes round the pits."""
     parts = []
-    for edge, out in _sides(track):
-        line = edge + out * setback
-        clear = site.gap(line) > setback - 1.5
+    for side, (edge, out) in zip((1, -1), _sides(track)):
+        away, wanted = np.full(len(edge), setback), np.ones(len(edge), dtype=bool)
+        if area and side == area.lane.side:
+            away, wanted = area.rail(setback)
+        line = edge + out * away[:, None]
+        clear = wanted & (site.gap(line) > away - 1.5)
         a, b = line, np.roll(line, -1, axis=0)
         keep = clear & np.roll(clear, -1)
         for low, high, tone in ((0.0, 0.35, 0.42), (0.35, 0.72, 0.74), (0.72, 1.1, 0.60)):
@@ -103,9 +114,9 @@ def _barriers(track, site, setback) -> MeshData:
     return merge(parts)
 
 
-def _stands(track, site, rng) -> MeshData:
+def _stands(track, site, rng, area) -> MeshData:
     """Grandstands along the start straight and outside the biggest corners."""
-    spots = [(k * (STAND_LENGTH_M + 6), -_pit_side(track)) for k in range(-3, 4)]
+    spots = [(k * (STAND_LENGTH_M + 6), -area.lane.side if area else 1) for k in range(-3, 4)]
     bend = np.abs(track.curvature)
     for _ in range(CORNER_STANDS):
         i = int(bend.argmax())
@@ -142,34 +153,15 @@ def _stand(front, forward, out, rng) -> MeshData:
     return merge([steps, crowd, heads, back, roof, posts])
 
 
-def _pit_side(track) -> int:
-    """Pits go inside the loop: left for an anticlockwise lap, right for a clockwise one."""
-    x, y = track.centre.T
-    return 1 if np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y) > 0 else -1
-
-
-def _pits(track, site) -> MeshData:
-    side, parts = _pit_side(track), []
-    for k in range(PIT_BAYS):
-        front, forward, out = _frame(track, (k - PIT_BAYS / 2) * PIT_BAY_M, side, PIT_SETBACK_M)
-        corners = [front + forward * a * PIT_BAY_M / 2 + out * d for a in (-1, 1) for d in (0, 14)]
-        if not site.claim(corners, 0.1, BARRIER_M + 1.5):
-            continue
-        fascia = [(0.80, 0.12, 0.12), (0.15, 0.30, 0.65)][k % 2]
-        for d, h, size, rgb in ((8.0, 0.0, (PIT_BAY_M, 4.6, 12), (0.88, 0.89, 0.91)),
-                                (1.9, 0.0, (PIT_BAY_M - 2.5, 3.6, 0.3), (0.10, 0.11, 0.13)),  # garage door
-                                (1.8, 3.8, (PIT_BAY_M, 0.6, 0.3), fascia),
-                                (8.8, 4.6, (PIT_BAY_M, 3.4, 10), (0.30, 0.42, 0.52)),         # glazed lounge
-                                (7.2, 8.0, (PIT_BAY_M + 0.2, 0.5, 15), (0.94, 0.95, 0.96))):
-            parts.append(boxes(at((front + out * d)[None], h), forward, size, rgb))
-    return merge(parts)
-
-
-def _gantry(track) -> MeshData:
+def _gantry(track, area) -> MeshData:
     """Start lights over the line."""
     forward, out = track.tangent[0], track.normal[0]
     left, right = track.w_left[0] + 2.5, track.w_right[0] + 2.5
-    centre = track.centre[0] + forward * 6
+    if area and area.lane.side > 0:
+        left = area.gantry_foot(GANTRY_M, left)
+    elif area:
+        right = area.gantry_foot(GANTRY_M, right)
+    centre = track.centre[0] + forward * GANTRY_M
     feet = centre + out * np.array([[left], [-right]])
     middle = (centre + out * (left - right) / 2)[None]
     lamps = middle + out * (np.arange(5) - 2)[:, None] * 1.3 - forward * 0.5

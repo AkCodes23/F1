@@ -274,7 +274,7 @@ class Telemetry:
             self._rows[c].append(values[c])
             if self._files:
                 self._files.row(c, values[c])
-            if sim.off[c] and not self._was_off[c]:
+            if sim.off[c] and not self._was_off[c] and not sim.held[c]:  # held: in the pit lane
                 self._event(c, "off track")
         self._was_off = sim.off.copy()
         self._v, self._heading, self._t, self._progress = sim.v.copy(), sim.heading.copy(), sim.t.copy(), progress

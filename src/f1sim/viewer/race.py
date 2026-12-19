@@ -10,48 +10,58 @@ from time import perf_counter
 
 import numpy as np
 from panda3d.core import ClockObject
-from ursina import Entity, Mesh, Text, Vec3, application, camera, color, destroy, held_keys, invoke, scene, time, window
+from ursina import Entity, application, camera, destroy, held_keys, invoke, mouse, scene, time, window
 
 from f1sim.car.condition_params import COMPOUNDS
 from f1sim.car.params import CARS
 from f1sim.sim.expert import ExpertDriver
-from f1sim.track.road import circuits, reference_lap
+from f1sim.track.road import circuits
 
-from .car_mesh import build_car_mesh
-from .controls import HELP, CircuitMenu, ControlBar
+from . import cameras, slipstream
+from .cars import CarModel, car_tints
+from .curves import ROOM, LearningCurves
+from .driving import gamepad_axes, keys_held
 from .godot_stream import Broadcast, UdpSender
 from .guides import Guides
-from .pitwall import PitWall
-from .scenery import draw_track, open_window, save_png, to_entity
-from .terrain import drawn_height
+from .hud import Hud
+from .scenery import draw_track, open_window, save_png
 from .session import HumanSession, LiveSession, Playback, WatchSession, active_runs, pick_checkpoints, same_car
+from .terrain import drawn_height
+from .timing import SLIPSTREAM_FROM, next_car
 
-KEYS = {"left": ("a", "left arrow"), "right": ("d", "right arrow"),
-        "throttle": ("w", "up arrow"), "brake": ("s", "down arrow", "space")}
-COLOURS = [(0.85, 0.10, 0.10), (0.95, 0.55, 0.05), (0.95, 0.85, 0.15), (0.10, 0.65, 0.35),
-           (0.10, 0.45, 0.90), (0.60, 0.25, 0.80), (0.95, 0.50, 0.70), (0.90, 0.92, 0.95)]
-CHASE_BACK_M, CHASE_UP_M, CHASE_AIM_UP_M, CHASE_FOV = 9.0, 3.0, 1.0, 75
-CHASE_TURN_RATE = 6.0    # 1/s, how quickly the camera swings behind the car
+PAGE_KEYS = "1234567890"
 LIVE_FRAMES_PER_S = 30    # the live window leaves the computer to the training
-LIVE_REFRESH_S = 5.0     # how often to look for a newer checkpoint
-FRAME_BUDGET_S = 0.04    # most time spent simulating per drawn frame, so fast playback stays smooth
+FRAME_BUDGET_S = 0.04     # most time spent simulating per drawn frame, so fast playback stays smooth
+JUMP_M = 20.0  # a car that moved further in one step was put somewhere else
 
 
 class RaceView(Entity):
     """Steps a session at its fixed rate and draws the cars smoothly in between."""
 
-    def __init__(self, session, prefix: str, help_text: str):
+    VIEWS = cameras.VIEWS
+
+    def __init__(self, session, prefix: str, help_text: str = ""):  # H lists the keys now
         super().__init__()
-        self.session, self.prefix, self.help_text = session, prefix, help_text
-        self.colours = _colours(session.sim.n_cars)
-        self.followed = session.sim.n_cars - 1 if isinstance(session, WatchSession) else 0  # watch: the best
+        self.session, self.prefix = session, prefix
+        self.player = 0 if isinstance(session, HumanSession) else getattr(session, "player", None)
+        self.tints = car_tints(session.sim.n_cars, teams=hasattr(session, "race"))
+        self.followed = self.player if self.player is not None else session.sim.n_cars - 1 if isinstance(session, WatchSession) else 0
         self.play = Playback(session.sim.dt)
-        self.bar = ControlBar(self.toggle_menu, self.play.slower, self.play.faster)
-        self.loading = Text("", parent=camera.ui, origin=(0, 0), position=(0, 0.1, -6), scale=2, color=color.white)
+        self.view = cameras.CHASE
         self.parts: list[Entity] = []
         self.page = ""  # of the telemetry, kept when the circuit changes
         self.broadcast: Broadcast | None = None  # set to send every step to Godot or a replay file
+        self._pointer = None
         self._build()
+        self.guides.enabled = False
+
+    @property
+    def pit_wall(self):
+        return self.hud.wall
+
+    @property
+    def menu(self):
+        return self.hud.menu
 
     def change_track(self, name: str) -> None:
         """Rebuild everything that belongs to one circuit. Drivers, speed and learning curves carry on."""
@@ -59,28 +69,25 @@ class RaceView(Entity):
         self._rebuild()
 
     def _rebuild(self) -> None:
-        guides, wall, self.page = self.guides.enabled, self.pit_wall.enabled, self.pit_wall.page.title
+        guides, wall, self.page = self.guides.enabled, self.pit_wall.visible, self.pit_wall.page.title
         self._clear()
         self._build()
-        self.guides.enabled, self.pit_wall.enabled, self.speed.enabled = guides, wall, not wall
+        self.guides.enabled, self.pit_wall.visible = guides, wall
 
     def show_runs(self, runs: list[Path]) -> None:
         """Live window only: other training runs take the place of these cars."""
         self.session.show(runs)
-        self.colours, self.followed = _colours(self.session.sim.n_cars), 0
+        self.tints, self.followed = car_tints(self.session.sim.n_cars, teams=False), 0
         self._rebuild()
 
     def move_to(self, name: str) -> None:
         """Change circuit after showing that it is loading, which takes a few seconds."""
-        self.menu.enabled = False
-        self.loading.text = f"Loading {circuits(self.sim.car)[name].title}"
-        invoke(self._arrive, name, delay=0.05)
-
-    def _arrive(self, name: str) -> None:
-        self.change_track(name)
-        self.loading.text = ""
+        self.menu.visible = False
+        self.hud.loading.show(f"Loading {circuits(self.sim.car)[name].title}")
+        invoke(self.change_track, name, delay=0.05)
 
     def _clear(self) -> None:
+        self.hud.remove()
         inside = [e for e in scene.entities if any(e is p or e.has_ancestor(p) for p in self.parts)]
         for entity in reversed(inside):  # children first: the library does not remove them with their parent
             destroy(entity)
@@ -99,41 +106,36 @@ class RaceView(Entity):
         self.height, _ = drawn_height(road)
         self.slope, self.tilt = np.gradient(self.height, track.length / len(track.s)), np.tan(road.bank)
         draw_track(road)
-        car = self.sim.car
-        self.cars = [to_entity(build_car_mesh(tint, car.length, car.width)) for tint in self.colours]
-        for entity in self.cars:
-            Entity(parent=entity, model="quad", texture="radial_gradient", color=color.rgba(0, 0, 0, 0.75), rotation_x=90,
-                   y=0.06, scale=(car.width * 1.7, car.length * 1.35))  # soft shadow, grounds the car on the road
+        self.cars = [CarModel(tint, self.sim.car) for tint in self.tints]
+        self.has_wakes = any(ch.name == "tow" and ch.modelled for ch in session.telemetry.channels)
+        self.wakes = slipstream.Wakes(self.cars)
+        self.spots = cameras.Spots(track, self.height)
         self.yaw = None
         self.before = self.now = self._snapshot()
-        rows = 5 + self.sim.n_cars
-        panel(window.top_left + (0.015, -0.015), 0.64, 0.06 + 0.027 * rows)
-        Text(self.prefix + known[self.sim.names[0]].title, position=window.top_left + (0.03, -0.03), scale=1.4, color=color.white)
-        self.timing = Text("", position=window.top_left + (0.03, -0.09), color=color.white)
-        self.speed = Text("", position=window.bottom_right + (-0.30, 0.13), scale=2.5, color=color.white)
-        Text(f"{self.help_text}\n{HELP}", position=window.bottom_left + (0.03, 0.065), scale=0.7, color=color.white)
-        self.pit_wall = PitWall(session.telemetry, session.labels, panel, clock, self.page)
-        self.speed.enabled = False  # the pit wall shows it
-        self.guides = Guides(session.telemetry, road, self.height, car)
+        self.guides = Guides(session.telemetry, road, self.height, self.sim.car, getattr(session, "racing_line", None))
         self.guides.refresh(self.followed, force=True)
-        self.menu = CircuitMenu({n: c.title for n, c in known.items()}, self.sim.names[0], self.move_to)
-        camera.parent, camera.fov = self.parent, CHASE_FOV
+        self.hud = Hud(self, self.prefix + known[self.sim.names[0]].title, {n: c.title for n, c in known.items()},
+                       self.page, ROOM if isinstance(session, LiveSession) else 0.0)
+        self.pit_wall.visible = False
+        camera.parent = self.parent
         self.draw(1.0, 1.0)
 
     def _snapshot(self):
-        """x, y, height, heading, climb and lean (both as rise per metre) of every car."""
+        """x, y, height, heading, climb, lean (both as rise per metre) and steering angle of every car."""
         s = self.sim
         height, slope, tilt = (np.interp(s.s, self.track.s, a, period=self.track.length)
                                for a in (self.height, self.slope, self.tilt))
         angle = s.heading - np.interp(s.s, self.track.s, np.unwrap(np.arctan2(*self.track.tangent.T[::-1])))
         climb, lean = slope * np.cos(angle) + tilt * np.sin(angle), tilt * np.cos(angle) - slope * np.sin(angle)
-        return np.column_stack([s.x, s.y, height + s.lateral * tilt, s.heading, climb, lean])
+        return np.column_stack([s.x, s.y, height + s.lateral * tilt, s.heading, climb, lean, s.steer])
 
     def update(self) -> None:
+        self._follow_pointer()
         self.advance(time.dt)
 
     def advance(self, dt: float) -> None:
-        if self.menu.enabled:  # paused while choosing
+        if self.menu.visible:  # paused while choosing
+            self.hud.advance(dt)
             return
         steps, done, until = self.play.due(dt), 0, perf_counter() + FRAME_BUDGET_S
         while done < steps and (done == 0 or perf_counter() < until):
@@ -144,148 +146,153 @@ class RaceView(Entity):
                 self.broadcast.after_step(self.play.rate)
             done += 1
         if done:
-            self.pit_wall.refresh(self.followed, self.colours[self.followed])
+            self.hud.refresh()
             self.guides.refresh(self.followed)
         self.play.done(done, dt)
-        self.bar.show(self.play.rate, self.play.reached)
+        self.hud.advance(dt)
         self.draw(self.play.blend, dt * max(self.play.rate, 1))
 
+    def _step(self) -> None:
+        if self.player is None:
+            self.session.step()
+            return
+        keys = keys_held(held_keys)
+        if isinstance(self.session, HumanSession):
+            self.session.step(keys)
+        else:
+            self.session.step(keys, gamepad_axes(held_keys))
+
+    def draw(self, blend: float, dt: float) -> None:
+        moved = np.hypot(*(self.now[:, :2] - self.before[:, :2]).T)
+        start = np.where((moved < JUMP_M)[:, None], self.before, self.now)  # do not glide across a reset
+        pose = start + blend * (self.now - start)
+        condition = self.sim.condition
+        compounds = [-1] * len(self.cars) if condition is None else condition.state.compound
+        for model, values, compound in zip(self.cars, pose, compounds):
+            model.fit(int(compound))
+            model.pose(*values)
+        self._point_camera(pose, moved[self.followed] >= JUMP_M, dt)
+        if self.has_wakes:
+            self._draw_wakes(pose, dt)
+
+    def _point_camera(self, pose, jumped: bool, dt: float) -> None:
+        own = pose[self.followed, :6]
+        if self.yaw is None or jumped:
+            self.yaw = own[3]
+        self.yaw += (own[3] - self.yaw) * min(1.0, cameras.CHASE_TURN_RATE * dt)
+        if self.view == cameras.ONBOARD:
+            shot = cameras.onboard(own)
+        elif self.view == cameras.CHASE:
+            shot = cameras.chase(own, self.yaw)
+        else:
+            shot = cameras.trackside(own, self.spots.nearest(self.sim.s[self.followed]))
+        self.shot = shot
+        camera.world_position, camera.rotation = shot.position, shot.rotation
+        if camera.fov != shot.fov:
+            camera.fov = shot.fov
+        if camera.clip_plane_near != shot.near:
+            camera.clip_plane_near = shot.near
+
+    def _draw_wakes(self, pose, dt: float) -> None:
+        sim, car = self.sim, self.followed
+        tow = self.session.telemetry.latest(car).get("tow", 0.0)
+        used = slipstream.car_ahead(sim.s, car, self.track.length, ~sim.off) if tow > SLIPSTREAM_FROM else None
+        away = np.hypot(pose[:, 0] - self.shot.position[0], pose[:, 1] - self.shot.position[2])
+        self.wakes.show(slipstream.opacity(sim.v, away, used, car if self.view == cameras.ONBOARD else None), dt)
+
+    def follow(self, car: int) -> None:
+        self.followed, self.yaw = car, None
+        self.hud.refresh(force=True)
+        self.guides.refresh(car, force=True)
+
+    def look_from(self, car: int) -> None:
+        """Follow a car and see what its driver sees."""
+        self.set_view(cameras.ONBOARD)
+        self.follow(car)
+
+    def set_view(self, name: str) -> None:
+        if name not in self.VIEWS:
+            raise ValueError(f"no view {name!r}; there are {', '.join(self.VIEWS)}")
+        self.view = name
+
     def toggle_menu(self) -> None:
-        self.menu.enabled = not self.menu.enabled
+        self.hud.help.visible = False
+        self.menu.visible = not self.menu.visible
+
+    def toggle_help(self) -> None:
+        self.menu.visible = False
+        self.hud.help.visible = not self.hud.help.visible
+
+    def toggle_telemetry(self) -> None:
+        self.pit_wall.visible = not self.pit_wall.visible
+        self.pit_wall.refresh(self.followed, force=True)
 
     def _neighbour(self, step: int) -> str:
         names = list(circuits(self.sim.car))
         return names[(names.index(self.sim.names[0]) + step) % len(names)]
 
-    def _step(self) -> None:
-        if isinstance(self.session, HumanSession):
-            self.session.step({name for name, keys in KEYS.items() if any(held_keys[k] for k in keys)})
-        else:
-            self.session.step()
+    def _follow_pointer(self) -> None:
+        pointer = (mouse.x, mouse.y)
+        if pointer != self._pointer:
+            self._pointer = pointer
+            self.hud.point(*pointer)
 
-    def draw(self, blend: float, dt: float) -> None:
-        moved = np.hypot(*(self.now[:, :2] - self.before[:, :2]).T)
-        start = np.where((moved < 20)[:, None], self.before, self.now)  # do not glide across a reset
-        pose = start + blend * (self.now - start)
-        for entity, (x, y, h, heading, climb, lean) in zip(self.cars, pose):
-            entity.position = (x, h, y)
-            entity.rotation = (-np.degrees(np.arctan(climb)), 90 - np.degrees(heading), np.degrees(np.arctan(lean)))
-        x, y, h, heading, climb, _ = pose[self.followed]
-        if self.yaw is None or moved[self.followed] >= 20:
-            self.yaw = heading
-        self.yaw += (heading - self.yaw) * min(1.0, CHASE_TURN_RATE * dt)
-        camera.world_position = (x - CHASE_BACK_M * np.cos(self.yaw), h + CHASE_UP_M - CHASE_BACK_M * climb, y - CHASE_BACK_M * np.sin(self.yaw))
-        camera.rotation = (float(np.degrees(np.arctan2(CHASE_UP_M - CHASE_AIM_UP_M - CHASE_BACK_M * climb, CHASE_BACK_M))),
-                           float(90 - np.degrees(self.yaw)), 0)
-        self.speed.text = f"{self.sim.v[self.followed] * 3.6:.0f} km/h"
-        self.timing.text = self._timing_text()
+    def click(self, across: float, up: float) -> None:
+        """Coordinates are ursina's: heights of the window from its middle."""
+        if self.hud.click(across, up) or self.menu.visible:
+            return
+        if self.hud.help.visible:
+            self.hud.help.visible = False
+            return
+        places = np.column_stack([self.now[:, 0], self.now[:, 2] + 0.5, self.now[:, 1]])
+        car = cameras.picked(*self._others_on_screen(places, (across, up)))
+        if car is not None:
+            self.look_from(car)
 
-    def _timing_text(self) -> str:
-        sim, session = self.sim, self.session
-        pole = f"Real pole  {clock(reference_lap(sim.names[0], sim.car))}"
-        if isinstance(session, HumanSession):
-            started = sim.start[0] + sim.travelled[0] >= 0
-            lines = [f"Lap  {clock(sim.lap_clock[0]) if started else 'starts at the line'}",
-                     f"Best  {clock(session.best_lap)}", pole]
-            return "\n".join(lines + [self._row(c) for c in range(1, sim.n_cars)])
-        if hasattr(session, "standings"):
-            return "\n".join([pole, ""] + [f"{'>' if c == self.followed else ' '} {text}" for c, text in session.standings()])
-        return "\n".join([pole, ""] + [self._row(c) for c in reversed(range(sim.n_cars))])
-
-    def _row(self, c: int) -> str:
-        sim = self.sim
-        marker = ">" if c == self.followed else " "
-        lap = self.session.telemetry.best_lap(c)
-        state = "off track" if sim.off[c] else "has not learned to move yet" if sim.v[c] < 0.5 and sim.t[c] > 2 else f"lap {sim.laps[c] + 1}, {sim.s[c] / self.track.length:.0%}"
-        return f"{marker} {self.session.labels[c]}:  {state}" + (f"   {clock(lap)}" if lap else "")
+    def _others_on_screen(self, places, click):
+        points, zoom = cameras.on_screen(places, self.shot, window.aspect_ratio)
+        if self.view == cameras.ONBOARD:
+            points[self.followed, 2] = -1.0  # you sit in this one
+        return points, click, zoom
 
     def input(self, key: str) -> None:
-        if key == "escape" and self.menu.enabled or key == "m":
-            self.toggle_menu()
-        elif key == "escape":
+        actions = {"left mouse down": lambda: self.click(mouse.x, mouse.y), "m": self.toggle_menu, "h": self.toggle_help,
+                   "t": self.toggle_telemetry, "escape": self._escape, "r": self._restart,
+                   ",": lambda: self.move_to(self._neighbour(-1)), ".": lambda: self.move_to(self._neighbour(1)),
+                   "-": self.play.slower, "+": self.play.faster, "=": self.play.faster,
+                   "c": lambda: self.set_view(self.VIEWS[(self.VIEWS.index(self.view) + 1) % len(self.VIEWS)]),
+                   "tab": lambda: self.follow(next_car(self.hud.rows, self.followed)), "l": self._toggle_guides,
+                   "p": lambda: self._turn_page(None), "b": self._box}
+        if key in actions:
+            actions[key]()
+        elif key in PAGE_KEYS:
+            self._turn_page(PAGE_KEYS.index(key))
+
+    def _turn_page(self, at: int | None) -> None:
+        self.pit_wall.next_page() if at is None else self.pit_wall.turn_to(at)
+        self.pit_wall.visible = True
+        self.pit_wall.refresh(self.followed, force=True)
+
+    def _toggle_guides(self) -> None:
+        self.guides.enabled = not self.guides.enabled
+        self.guides.refresh(self.followed, force=True)
+
+    def _box(self) -> None:
+        if self.player is not None and hasattr(self.session, "pit_request"):
+            self.session.pit_request()
+
+    def _escape(self) -> None:
+        if self.menu.visible or self.hud.help.visible:
+            self.menu.visible = self.hud.help.visible = False
+        else:
             application.quit()
-        elif key in (",", "."):
-            self.move_to(self._neighbour(1 if key == "." else -1))
-        elif key in ("-", "+", "="):
-            self.play.slower() if key == "-" else self.play.faster()
-        elif key == "r":
-            self.session.restart()
-            if self.session.sim is not self.sim:  # a race starts a new simulation
-                self._rebuild()
-            self.before = self.now = self._snapshot()
-            self.yaw = None
-        elif key == "tab":
-            self.followed = (self.followed - 1) % self.sim.n_cars
-            self.yaw = None
-            self.pit_wall.refresh(self.followed, self.colours[self.followed], force=True)
-            self.guides.refresh(self.followed, force=True)
-        elif key == "l":
-            self.guides.enabled = not self.guides.enabled
-        elif key == "p":
-            self.pit_wall.next_page()
-            self.pit_wall.refresh(self.followed, self.colours[self.followed], force=True)
-        elif key == "t":
-            self.pit_wall.enabled = not self.pit_wall.enabled
-            self.speed.enabled = not self.pit_wall.enabled
 
-
-class LearningCurves(Entity):
-    """Share of random starts each run still crashes, against training minutes. Refreshes itself."""
-
-    WIDTH, HEIGHT = 0.46, 0.20
-
-    def __init__(self, session: LiveSession, view: RaceView, follow: Path | None):
-        """`follow`: folder to watch for the next round of training, which then replaces the cars shown."""
-        corner = window.top_right + (-self.WIDTH - 0.05, -self.HEIGHT - 0.09)
-        super().__init__(parent=camera.ui, position=(corner[0], corner[1], -1))
-        self.session, self.view, self.follow, self.lines, self.due = session, view, follow, [], 0.0
-        panel((corner[0] - 0.015, corner[1] + self.HEIGHT + 0.05), self.WIDTH + 0.03, self.HEIGHT + 0.065)
-        Text("Crash rate during training", parent=self, position=(0, self.HEIGHT + 0.035), color=color.white)
-        Text("100%", parent=self, position=(0.005, self.HEIGHT - 0.005), scale=0.7, color=color.white)
-        Text("0%", parent=self, position=(0.005, 0.022), scale=0.7, color=color.white)
-        self.span = Text("", parent=self, position=(self.WIDTH - 0.09, 0.022), scale=0.7, color=color.white)
-        self.refresh()
-
-    def update(self) -> None:
-        self.due -= time.dt
-        if self.due <= 0:
-            self.refresh()
-
-    def refresh(self) -> None:
-        self.due = LIVE_REFRESH_S
-        runs = self.session.new_round(self.follow) if self.follow else []
-        if runs:
-            print(f"new round: {', '.join(r.name for r in runs)}", flush=True)
-            self.view.show_runs(runs)
-        before, sim = list(self.session.labels), self.session.sim
-        self.session.refresh()
-        for c, label in enumerate(self.session.labels):
-            if label != before[c]:
-                print(f"new version: {label} (car was at {sim.travelled[c]:.0f} m, {sim.v[c] * 3.6:.0f} km/h)", flush=True)
-        for line in self.lines:
-            destroy(line)
-        end = max([row["minutes"] for curve in self.session.curves for row in curve] + [1.0])
-        self.span.text = f"{end:.0f} min"
-        self.lines = [
-            Entity(parent=self, color=color.rgb(*tint), model=Mesh(mode="line", thickness=3, vertices=[
-                Vec3(row["minutes"] / end * self.WIDTH, (0.03 + 0.94 * row["crash_rate"]) * self.HEIGHT, 0) for row in curve]))
-            for curve, tint in zip(self.session.curves, self.view.colours) if len(curve) > 1]
-
-
-def _colours(count: int) -> list[tuple]:
-    return [COLOURS[i % len(COLOURS)] for i in range(count)]
-
-
-def panel(top_left, width: float, height: float) -> Entity:
-    """Dark backing that keeps text readable over any scenery."""
-    return Entity(parent=camera.ui, model="quad", color=color.rgba(0.05, 0.06, 0.08, 0.78), origin=(-0.5, 0.5),
-                  position=(top_left[0], top_left[1], 1), scale=(width, height))
-
-
-def clock(seconds) -> str:
-    if seconds is None or not np.isfinite(seconds):
-        return "-"
-    return f"{int(seconds // 60)}:{seconds % 60:06.3f}"
+    def _restart(self) -> None:
+        self.session.restart()
+        if self.session.sim is not self.sim:  # a race starts a new simulation
+            self._rebuild()
+        self.before = self.now = self._snapshot()
+        self.yaw = None
 
 
 def _parser(description: str) -> argparse.ArgumentParser:
@@ -295,6 +302,7 @@ def _parser(description: str) -> argparse.ArgumentParser:
     parser.add_argument("--car", default="f1", choices=list(CARS))
     parser.add_argument("--screenshot", type=Path, help="simulate --after seconds off-screen, save a PNG and exit")
     parser.add_argument("--after", type=float, default=10.0)
+    parser.add_argument("--view", choices=cameras.VIEWS, default=cameras.CHASE, help="where the camera is at the start")
     parser.add_argument("--log", type=Path, metavar="FOLDER", help="write every telemetry sample to CSV files here")
     parser.add_argument("--godot", action="store_true", help="also show the cars in the Godot viewer (see godot/README.md)")
     parser.add_argument("--record", type=Path, metavar="FILE", help="also write a replay, such as out/race.f1replay")
@@ -316,6 +324,7 @@ def _run(args, session, prefix, help_text) -> None:
     atexit.register(lambda: session.telemetry.close())  # whichever circuit is open by then
     app = open_window(title, offscreen=bool(args.screenshot))
     view = RaceView(session, prefix, help_text)
+    view.set_view(args.view)
     if args.godot or args.record:
         view.broadcast = Broadcast(session, UdpSender() if args.godot else None, args.record,
                                    Path("godot/circuits") if args.godot else None)

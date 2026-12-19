@@ -2,10 +2,12 @@
 import numpy as np
 import pytest
 
-from f1sim.car.params import CARS
+from f1sim.car.params import CARS, speed_profile
+from f1sim.sim import expert
 from f1sim.sim.batch import BatchSim
 from f1sim.sim.expert import ExpertDriver
-from f1sim.track.road import circuits
+from f1sim.track.line import racing_line
+from f1sim.track.road import circuits, load_road
 
 CAR = CARS["f1-2025"]
 ALL = list(circuits(CAR))
@@ -72,3 +74,63 @@ def test_it_recovers_from_anywhere_on_the_road():
     for _ in range(600):
         sim.step(expert.act())
     assert sim.off.mean() <= 0.05
+
+
+# ------------------------------------------------------------------ the choice of line
+
+def same_plan(a, b):
+    return all(np.array_equal(x, y) for x, y in ((a.line.points, b.line.points), (a.speed, b.speed), (a.accel, b.accel),
+                                                 (a.heading, b.heading), (a.slope, b.slope))) and a.ideal_s == b.ideal_s
+
+
+@pytest.mark.parametrize("car", ["f1", "f1-2025"])
+def test_without_asking_the_plan_is_bit_identical_to_the_one_on_the_line_of_least_curvature(car):
+    """Built here by hand from the parts it always had: trained drivers and old results depend on it."""
+    car, road = CARS[car], load_road("Spielberg", CARS[car])
+    line = next(l for m in expert.LINE_MARGINS_M if expert._least_room(road.track, l := racing_line(road.track, m)) >= expert.LEAST_ROOM_M)
+    hills, flap = expert._along(road, line, car)
+    speed, accel, _ = speed_profile(line, expert._Careful(car, 0.98), flap, hills)
+    ideal = racing_line(road.track, 0.7)
+
+    plan = ExpertDriver(BatchSim(["Spielberg"], 1, car)).plans[0]
+
+    assert np.array_equal(plan.line.points, line.points)
+    assert np.array_equal(plan.speed, speed) and np.array_equal(plan.accel, accel)
+    assert plan.ideal_s == speed_profile(ideal, car, *reversed(expert._along(road, ideal, car)))[2]
+    assert same_plan(plan, expert.plan_for("Spielberg", car, 0.98, fast=False))
+
+
+def test_the_fast_line_is_driven_faster_and_cleanly_and_its_ideal_lap_is_its_own():
+    laps, ideals = [], []
+    for fast in (False, True):
+        sim = BatchSim(["Spielberg"], 1, CAR)
+        driver = ExpertDriver(sim, fast=fast)
+        while sim.laps[0] < 2 and not sim.off[0] and sim.t[0] < 200:
+            sim.step(driver.act())
+        assert sim.laps[0] == 2 and not sim.off[0]
+        laps.append(sim.last_lap[0])
+        ideals.append(driver.ideal_laps[0])
+    assert laps[1] < laps[0] - 1.0 and ideals[1] < ideals[0] - 1.0
+
+
+@pytest.mark.parametrize("clean, grip", [((1, 1, 1, 1), 0.98), ((0, 0, 1, 1), 0.92), ((1, 0, 1, 1), 0.92), ((1, 1, 1, 0), None)])
+def test_the_grip_used_is_the_highest_below_which_nothing_goes_wrong(clean, grip):
+    assert expert._highest([bool(x) for x in clean]) == grip
+
+
+def test_grip_is_tried_out_once_kept_on_disk_and_mended(tmp_path, monkeypatch):
+    drives = []
+    monkeypatch.setattr(expert, "_drive_clean", lambda *a: drives.append(a) or [False, True, True, True])
+    ask = lambda: expert.clean_grip.__wrapped__("Spielberg", CAR, tmp_path)
+    assert (ask(), ask()) == (0.95, 0.95) and len(drives) == 1
+    next(tmp_path.iterdir()).write_text("{")
+    assert ask() == 0.95 and len(drives) == 2
+
+
+def test_plans_on_the_fast_line_keep_to_the_grip_tried_out_or_fall_back_to_the_usual_line(monkeypatch):
+    make = expert.plan_for.__wrapped__
+    monkeypatch.setattr(expert, "clean_grip", lambda *a: 0.90)
+    on_fast = expert.Plan("Spielberg", CAR, 0.5 * 0.90 / 0.98, expert._fast_line("Spielberg", CAR), fast=True)
+    assert same_plan(make("Spielberg", CAR, 0.5, True), on_fast)
+    monkeypatch.setattr(expert, "clean_grip", lambda *a: None)
+    assert same_plan(make("Spielberg", CAR, 0.5, True), make("Spielberg", CAR, 0.5))

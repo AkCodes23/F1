@@ -7,14 +7,23 @@ How it drives:
   * the pedals take the planned acceleration and correct for being too fast or slow, but never ask for grip
     that cornering is using; a slide makes it ease off both.
 Gears are automatic, as in the simulator.
+
+The line is the one of least curvature. With `fast=True` it is the one of least lap time (track/fast_line.py), if the
+driver can keep the car on the road with it; how much grip it may then plan with is tried out once and kept on disk.
+Trained drivers and earlier results belong to the first, so that stays the default.
 """
 from __future__ import annotations
 
+import hashlib
+import json
+import os
 from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 
 from f1sim.car.params import CARS, HillsAlong, speed_profile
+from f1sim.track.fast_line import CACHE, cached_fast_line
 from f1sim.track.line import EDGE_MARGIN_M, racing_line
 from f1sim.track.road import load_road
 
@@ -31,18 +40,23 @@ FARTHEST_M = 2.0          # farther from the line than this, it returns no more 
 SPEED_GAIN = 1.5          # m/s^2 per m/s of speed error
 MAX_SLIP = 0.1            # rad of extra steering for tyre slip
 GRIPPING, SLIDING = 0.10, 0.20   # rad of rear slip: up to the first the tyre still gains, at the second power is off
+CLEAN_GRIPS = (MARGIN, 0.95, 0.92, 0.90)  # tried on the fast line; the highest at which nothing goes wrong is used
+CLEAN_LAPS = 2            # driven to find out: one from standing, one flying
+CLEAN_LIMIT_S = 400.0
+CLEAN_VERSION = 1         # raise it when the physics or this driver change, so that everything is tried out again
+CLEAN = CACHE.parent / "clean_grip"
 BRAKE_KEPT = 0.25         # share of the brakes still used at the cornering limit; being too fast is worse than wide
 
 
 class Plan:
     """The line of one circuit, with planned speed and acceleration, as arrays over distance on the line."""
 
-    def __init__(self, name: str, car, margin: float, line=None):
+    def __init__(self, name: str, car, margin: float, line=None, fast: bool = False):
         road = load_road(name, car)
         self.line = line = line or _safe_line(name, car.dynamic)
         hills, flap = _along(road, line, car)
         self.speed, self.accel, _ = speed_profile(line, _Careful(car, margin), flap, hills)
-        ideal = _line(name, car.dynamic, EDGE_MARGIN_M)
+        ideal = cached_fast_line(road, car, EDGE_MARGIN_M) if fast else _line(name, car.dynamic, EDGE_MARGIN_M)
         self.ideal_s = speed_profile(ideal, car, *reversed(_along(road, ideal, car)))[2]
         self.slope = hills.slope if hills else np.zeros(len(line.s))
         ahead = np.roll(line.points, -1, axis=0) - np.roll(line.points, 1, axis=0)
@@ -83,8 +97,13 @@ def _line(name: str, dynamic: bool, margin: float):
 @lru_cache(maxsize=None)
 def _safe_line(name: str, dynamic: bool):
     track = load_road(name, CARS["f1-2025" if dynamic else "f1"]).track
+    return _with_room(track, lambda margin: _line(name, dynamic, margin))
+
+
+def _with_room(track, line_at):
+    """The line of the first margin that leaves room on the road, or of the last."""
     for margin in LINE_MARGINS_M:
-        line = _line(name, dynamic, margin)
+        line = line_at(margin)
         if _least_room(track, line) >= LEAST_ROOM_M:
             break
     return line
@@ -105,8 +124,61 @@ def _least_room(track, line) -> float:
 
 
 @lru_cache(maxsize=128)
-def plan_for(name: str, car, margin: float = MARGIN) -> Plan:
-    return Plan(name, car, margin)
+def plan_for(name: str, car, margin: float = MARGIN, fast: bool = False) -> Plan:
+    """`fast`: on the line of least lap time, with `margin` lowered as far as this circuit needs (see `clean_grip`)."""
+    if not fast:
+        return Plan(name, car, margin)
+    grip = clean_grip(name, car)
+    if grip is None:
+        return Plan(name, car, margin)
+    return Plan(name, car, margin * grip / MARGIN, _fast_line(name, car), fast=True)
+
+
+@lru_cache(maxsize=32)
+def _fast_line(name: str, car):
+    road = load_road(name, car)
+    return _with_room(road.track, lambda margin: cached_fast_line(road, car, margin))
+
+
+@lru_cache(maxsize=32)
+def clean_grip(name: str, car, folder: Path = CLEAN) -> float | None:
+    """Highest of CLEAN_GRIPS at which the expert stays on the road on the fast line, there and at all lower ones.
+
+    None if there is none: use the usual line then. Driven once per circuit and car, afterwards read from `folder`.
+    """
+    line = _fast_line(name, car)
+    what = repr((CLEAN_VERSION, CLEAN_GRIPS, CLEAN_LAPS, type(car).__name__, car)).encode() + line.points.tobytes()
+    file = Path(folder) / f"{name}-{hashlib.sha256(what).hexdigest()[:16]}.json"
+    try:
+        clean = json.loads(file.read_text())["clean"]
+        if len(clean) == len(CLEAN_GRIPS):
+            return _highest(clean)
+    except (OSError, ValueError, KeyError, TypeError):
+        pass  # not there yet, or damaged: drive
+    clean = _drive_clean(name, car, line)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    part = file.with_suffix(f".{os.getpid()}.part")  # so that nobody reads half a file
+    part.write_text(json.dumps({"grips": CLEAN_GRIPS, "clean": clean}))
+    os.replace(part, file)
+    return _highest(clean)
+
+
+def _highest(clean: list[bool]) -> float | None:
+    best = None
+    for grip, good in zip(CLEAN_GRIPS[::-1], clean[::-1]):
+        if not good:
+            break
+        best = grip
+    return best
+
+
+def _drive_clean(name: str, car, line) -> list[bool]:
+    """For each of CLEAN_GRIPS: did the car complete its laps without leaving the road?"""
+    sim = BatchSim([name] * len(CLEAN_GRIPS), len(CLEAN_GRIPS), car)
+    driver = ExpertDriver(sim, levels=[[Plan(name, car, grip, line) for grip in CLEAN_GRIPS]])
+    while ((sim.laps < CLEAN_LAPS) & ~sim.off).any() and sim.t.max() < CLEAN_LIMIT_S:
+        sim.step(driver.act())
+    return [bool(x) for x in (sim.laps >= CLEAN_LAPS) & ~sim.off]
 
 
 class ExpertDriver:
@@ -114,10 +186,11 @@ class ExpertDriver:
 
     For races, `levels` gives several paths and grip levels instead: levels[level][path] is a Plan. The caller
     then sets per car `path`, `level` (may lie between two) and `most_accel` (m/s^2, negative makes it brake).
+    `fast` picks the line of least lap time; with `levels` it has no effect, because those plans have their lines.
     """
 
-    def __init__(self, sim: BatchSim, margin: float = MARGIN, levels: list[list[Plan]] | None = None):
-        levels = levels or [[plan_for(name, sim.car, margin) for name in sim.names]]
+    def __init__(self, sim: BatchSim, margin: float = MARGIN, levels: list[list[Plan]] | None = None, fast: bool = False):
+        levels = levels or [[plan_for(name, sim.car, margin, fast) for name in sim.names]]
         self.sim, self.plans = sim, levels[0]
         self.path = sim.track_id if len(levels) == 1 else np.zeros(sim.n_cars, dtype=np.int64)
         size = max(len(p.line.s) for p in self.plans)
@@ -131,6 +204,8 @@ class ExpertDriver:
         self._slope = pad(lambda p: p.slope)
         self.offset, self.level = np.zeros(sim.n_cars), np.zeros(sim.n_cars)
         self.most_accel = np.full(sim.n_cars, np.inf)
+        self.aside = np.zeros((3, sim.n_cars))  # where to be beside the path: m to the left, m/s, m/s^2 (race/easing.py)
+        self.throttle = np.ones(sim.n_cars)  # share of the traction to accelerate with
         self.trust = np.ones(sim.n_cars)  # share of the dry grip to steer, brake and accelerate with
 
     @property
@@ -176,16 +251,28 @@ class ExpertDriver:
                             v**2 * np.maximum(np.abs(self._at(self._bend, place)), np.abs(bend)))
         return np.clip(np.column_stack([steer / sim.steer_limit(), pedal]), -1, 1)
 
-    def _wanted_bend(self, v, place) -> np.ndarray:
-        """Curvature to drive: the line's, plus what brings the car back to it, within what the tyres can do."""
+    def _astray(self, v, place) -> np.ndarray:
+        """Angle (rad) between where the car moves and where its path goes, + to the left."""
         sim, k = self.sim, self.path
         near = np.floor(place).astype(int) % self._n[k]
         moving = sim.heading + (np.arctan2(sim.vy, v) if sim.car.dynamic else 0.0)
-        wrong = (moving - self._heading[k, near] - (place - np.floor(place)) * self._gap[k] * self._bend[k, near]
-                 + np.pi) % (2 * np.pi) - np.pi
+        return (moving - self._heading[k, near] - (place - np.floor(place)) * self._gap[k] * self._bend[k, near]
+                + np.pi) % (2 * np.pi) - np.pi
+
+    def beside_path(self) -> tuple[np.ndarray, np.ndarray]:
+        """(m to the left of the path, m/s away from it to the left) of every car now."""
+        v, place = np.maximum(self.sim.v, 1.0), self._locate()
+        return self.offset, v * np.sin(self._astray(v, place))
+
+    def _wanted_bend(self, v, place) -> np.ndarray:
+        """Curvature to drive: the line's, plus what brings the car back to it, within what the tyres can do."""
+        sim, k = self.sim, self.path
+        away, drift, push = self.aside
+        wrong = self._astray(v, place) - drift / v
         reach = LOOK_BASE_M + LOOK_PER_SPEED * v
         line = self._at(self._bend, place + PREVIEW_S * v / self._gap[k])
-        bend = line - 2 * np.sin(wrong) / reach - 2 * np.clip(self.offset, -FARTHEST_M, FARTHEST_M) / reach**2
+        off = np.clip(self.offset - away, -FARTHEST_M, FARTHEST_M)
+        bend = line + push / v**2 - 2 * np.sin(wrong) / reach - 2 * off / reach**2
         limit = np.maximum(self.trust * sim.car.grip(v) / v**2, 1.05 * np.abs(line))  # banked corners allow more than a flat road
         return np.clip(bend, -limit, limit)
 
@@ -211,6 +298,6 @@ class ExpertDriver:
         slip = np.abs(sim.force[:, FORCE["slip_rear"]])
         held = np.clip((SLIDING - slip) / (SLIDING - GRIPPING), 0.0, 1.0)
         force = (want + car.drag_force(v) / car.mass) * car.mass * car.rotating
-        push = np.minimum(force * v / car.power, car.traction_pedal(v, spare * self.trust) * held)
+        push = np.minimum(force * v / car.power, car.traction_pedal(v, spare * self.trust) * held * self.throttle)
         most = self.trust * car._at("stop", v) * np.maximum(spare, BRAKE_KEPT) * car.mass * car.rotating
         return np.where(force >= 0, push, np.maximum(force, -most) / car.brake_force)

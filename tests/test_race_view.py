@@ -1,0 +1,181 @@
+"""The race window put together, off-screen, each in a process of its own (Ursina allows one app per process)."""
+import subprocess
+import sys
+
+import pytest
+
+pytest.importorskip("ursina")
+
+TOWER = """
+import numpy as np
+from f1sim.viewer.race import HumanSession, RaceView, WatchSession, open_window
+from f1sim.viewer.grand_prix import RaceSession
+from f1sim.viewer.widgets import screen_width
+
+def middle(view, panel, key):
+    x, y, w, h = panel.regions[key][0]
+    return (panel.x + x + w / 2 - screen_width() / 2) / 1080, 0.5 - (panel.y + y + h / 2) / 1080
+
+app = open_window("test", offscreen=True)
+"""
+RACE = TOWER + """
+from f1sim.viewer import cameras
+view = RaceView(RaceSession("Spielberg", cars=8, laps=3), "", "")
+view.ignore = True
+for _ in range(60):
+    view.advance(0.05)
+assert not view.guides.enabled and not view.pit_wall.visible and view.view == "chase"
+
+other = view.hud.rows[3].car
+view.click(*middle(view, view.hud.tower, f"car {other}"))
+assert view.followed == other and view.view == "onboard"
+
+# a car leaning on a banked climb stands as cameras.py says, and the onboard camera sits square on it
+from panda3d.core import Point2, Point3
+from ursina import camera, scene
+pose = view.now.copy()
+pose[other, 4:6] = 0.10, -0.12
+view.before = view.now = pose
+view.draw(1.0, 0.05)
+for axis, unit in zip(cameras.car_axes(*pose[other, 3:6]), np.eye(3)):
+    drawn = scene.getRelativeVector(view.cars[other], tuple(unit))
+    assert np.allclose(tuple(drawn), axis, atol=0.02), (tuple(drawn), axis)
+
+def check_projection(places):
+    # cameras.on_screen puts points where the graphics library draws them
+    points, _ = cameras.on_screen(places, view.shot, 16 / 9)
+    for place, point in zip(places, points):
+        seen = Point2()
+        if point[2] > 1:
+            app.camLens.project(app.cam.getRelativePoint(scene, Point3(*map(float, place))), seen)
+            assert abs(seen[0] * 8 / 9 - point[0]) < 0.01 and abs(seen[1] / 2 - point[1]) < 0.01, (seen, point)
+    return points
+
+nose = scene.getRelativePoint(view.cars[other], (0, 0.4, 2.5))
+assert abs(check_projection(np.array([tuple(nose)]))[0, 0]) < 0.01
+
+# a click on a car in the picture: from behind the followed one, its neighbours are in sight
+view.before = view.now = view._snapshot()
+view.set_view("chase")
+view.advance(0.05)
+points = check_projection(np.column_stack([view.now[:, 0], view.now[:, 2] + 0.5, view.now[:, 1]]))
+inside = [c for c in range(8) if points[c, 2] > 1 and abs(points[c, 0]) < 0.4 and abs(points[c, 1]) < 0.3]
+target = min(inside, key=lambda c: points[c, 2] if c != view.followed else 1e9)
+view.click(*points[target, :2])
+assert view.view == "onboard" and view.followed == target
+
+view.input("c")
+assert view.view == "chase"
+view.click(*middle(view, view.hud.bar, "trackside"))
+assert view.view == "trackside"
+view.input("0")
+assert view.pit_wall.visible and view.pit_wall.page.title == "Race control"
+view.click(*middle(view, view.pit_wall, "tab 2"))
+assert view.pit_wall.page.title == view.pit_wall.pages[2].title
+for page in view.pit_wall.pages:
+    view.input("p")
+    view.advance(0.05)
+    assert view.pit_wall.y + view.pit_wall.size[1] <= 1080
+view.input("h")
+assert view.hud.help.visible
+view.input("escape")
+assert not view.hud.help.visible
+view.input("tab")
+rows = [row.car for row in view.hud.rows]
+assert rows.index(view.followed) == (rows.index(target) + 1) % 8
+
+# front wheels turn to the side the car is steered to
+model = view.cars[0]
+view.sim.steer[0] = 0.2
+view.now = view._snapshot()
+view.draw(1.0, 0.05)
+ahead = model.getRelativeVector(model.fronts[0], (0, 0, 1))
+assert ahead[0] < -0.1, ahead  # x is to the right, + steers to the left
+
+view.input("r")
+view.advance(0.05)
+assert view.session.sim is view.sim
+view.change_track("Monza")
+view.advance(0.05)
+assert view.pit_wall.visible and view.view == "trackside"
+app.step()
+"""
+DRIVE = TOWER + """
+from ursina import held_keys
+session = RaceSession("Spielberg", cars=7, laps=3, player=True)
+view = RaceView(session, "", "")
+view.ignore = True
+me = session.player
+view.advance(0.05)
+assert view.followed == me and view.view == "chase" and view.hud.hint.visible and "Box" in view.hud.bar.regions
+assert next(r.name for r in view.hud.rows if r.car == me) == "You"
+held_keys["w"] = 1
+for _ in range(80):
+    view.advance(0.05)
+held_keys["w"] = 0
+assert view.sim.v[me] > 20
+held_keys["gamepad left trigger"] = 1.0
+before = view.sim.v[me]
+for _ in range(10):
+    view.advance(0.05)
+assert view.sim.v[me] < before - 5
+held_keys["gamepad left trigger"] = 0
+view.input("b")
+assert session.player_called
+view.click(*middle(view, view.hud.bar, "Box"))
+assert not session.player_called
+for _ in range(300):
+    view.hud.advance(0.05)
+assert not view.hud.hint.visible
+"""
+EMPTY = """
+import math
+from types import SimpleNamespace
+from panda3d.core import NodePath
+from f1sim.viewer.race import open_window
+from f1sim.viewer.widgets import Label
+app = open_window("test", offscreen=True)
+label = Label(NodePath("page"), 10, 20, text="18.0 kg", width=60)
+real, garbage = label.node, float("-inf")
+label.node = SimpleNamespace(setText=real.setText, getWidth=lambda: real.getWidth() if real.getText() else garbage)
+label.set("")
+assert all(map(math.isfinite, (*label.path.getPos(), *label.path.getScale()))), (label.path.getPos(), label.path.getScale())
+assert label.drawn_width == 0
+"""
+PLAIN = TOWER + """
+coast = lambda obs: np.tile([0.0, 0.5], (len(obs), 1))
+for session in (HumanSession("Monza", "f1", [("Expert", coast)]), WatchSession("Monza", [("10k steps", coast), ("Best", coast)])):
+    view = RaceView(session, "", "")
+    view.ignore = True
+    for _ in range(20):
+        view.advance(0.05)
+    for key in ("t", "c", "c", "c", "tab", "l", "h", "b", "r"):
+        view.input(key)
+        view.advance(0.05)
+    view.click(*middle(view, view.hud.tower, "car 1"))
+    assert view.followed == 1 and view.view == "onboard"
+    app.step()
+    view._clear()
+"""
+
+
+def run(script):
+    done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0, done.stderr[-2500:]
+
+
+def test_clicks_keys_and_views_in_a_race():
+    run(RACE)
+
+
+def test_you_can_drive_in_the_race_with_keys_and_a_gamepad():
+    run(DRIVE)
+
+
+def test_an_empty_text_has_a_finite_place():
+    """The library gives no reliable width for one: it once put labels at infinity, and the next frame failed."""
+    run(EMPTY)
+
+
+def test_sessions_that_are_not_races_get_the_same_interface():
+    run(PLAIN)

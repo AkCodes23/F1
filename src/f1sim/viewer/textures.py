@@ -30,6 +30,13 @@ def asphalt() -> Image.Image:
     return _image(tone[..., None] * np.array([1.0, 1.0, 1.03]))
 
 
+def paving() -> Image.Image:
+    """Asphalt without grooves, for the pits; vertex colours make it lighter where there is concrete."""
+    rng = np.random.default_rng(5)
+    tone = 0.31 + 0.028 * _noise(rng, 0.7) + 0.014 * _noise(rng, 18)
+    return _image(tone[..., None] * np.array([1.0, 1.0, 1.03]))
+
+
 def ground() -> Image.Image:
     """Neutral mottling; the vertex colour decides whether it is grass or sand."""
     rng = np.random.default_rng(2)

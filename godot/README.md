@@ -1,6 +1,6 @@
 # Godot viewer
 
-Draws what the Python simulator computes. It has no physics of its own. Experimental.
+Draws what the Python simulator computes. It has no physics of its own.
 
 ## Start
 All commands run in the repository root. `godot` stands for the path of the Godot 4.8 program
@@ -20,7 +20,9 @@ All commands run in the repository root. `godot` stands for the path of the Godo
 
    The path must be complete, because Godot looks from its own folder.
 
-Other options after the `--`: `--quality=low`, `medium` (normal) or `high`, and `--port=47820`.
+Other options after the `--`: `--quality=low`, `medium` (normal) or `high`, `--port=47820`, and `--director`, which starts
+with the TV director on. The director (key T) follows the closest fight and changes camera every 9 seconds; choosing a car
+or a camera yourself switches it off.
 
 ## Replays without Godot
 

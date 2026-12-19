@@ -111,3 +111,12 @@ def test_the_race_ends_when_everyone_still_running_has_finished():
     while not race.finished and race.t < 10:
         race.step(COAST(2))
     assert race.finished and race.result() == [0, 1]
+
+
+def test_leaving_the_grid_is_not_a_lap_on_the_tyres():
+    race = Race("Spielberg", cars=22, laps=2, wearing=True)
+    drivers = RaceDrivers(race)
+    while race.distance.min() < 10 and race.t < 60:
+        race.step(drivers.act())
+    assert race.distance.min() >= 10
+    assert (race.sim.condition.state.tyre_laps == 0).all()

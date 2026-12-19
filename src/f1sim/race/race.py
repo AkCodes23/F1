@@ -3,8 +3,9 @@
 Joins the simulator with the grid, slipstream, contact, the one-second DRS rule and the race order. The cars
 themselves stay in `sim` (BatchSim); this class only changes their surroundings and what contact does to them.
 
-Who is out: a car that was hit hard, stands still for long or is far off the road. It stays an obstacle until
-the marshals clear it, and then is no longer there for the others.
+Who is out: a car that was hit hard, stands still for long with a free road, is far off the road, or has broken down
+(with the effect Damage) and come to rest. It stays an obstacle until the marshals clear it, and then is no longer there
+for the others.
 """
 from __future__ import annotations
 
@@ -17,10 +18,13 @@ from .contact import resolve_contacts
 from .grid import CARS, starting_grid
 from .pitstops import PitStops
 from .order import DetectionLines, RaceOrder, count_overtakes, race_order
+from .trouble import Trouble
 from .wake import ERAS, wake_effect
 
 HARD_HIT = 14.0            # m/s closing speed that breaks the car (ESTIMATE)
 STANDING_MPS, STANDING_S = 2.0, 8.0    # slower than this for this long: stuck
+BLOCKED_M = 15.0           # a car this near in front of a standing one is why it stands
+STRANDED_S = 1.0           # standing this long for no such reason: the others drive round it
 FAR_OFF_M = 12.0           # this far beyond the white line the car is in the barriers or gravel (ESTIMATE)
 CLEARED_AFTER_S = 10.0     # ESTIMATE; a real race would use yellow flags or a safety car
 DETECTION_BEFORE_M = 150.0 # ESTIMATE: from the detection line to the zone; the real places are not in our data
@@ -39,6 +43,8 @@ class Race:
             raise ValueError("a race needs the realistic car")
         sim.free_drive = True  # going wide costs time, it does not stop the car
         self.laps, self.seed, self.wake = laps, seed, ERAS[era]
+        self.trouble = Trouble(sim)
+        self.damage = self.trouble.damage
         self._race = np.zeros(cars, dtype=np.int64)
         self._lap = np.full(cars, sim.tracks[0].length)
         self.zones = _zones(sim.roads[0].drs, sim.tracks[0])
@@ -73,6 +79,11 @@ class Race:
         """Cars that the others cannot meet: cleared away, or in the pit lane."""
         return self.cleared | self.sim.held
 
+    @property
+    def stranded(self) -> np.ndarray:
+        """Cars on the circuit that will not move out of the way by themselves."""
+        return ~self.absent & (self.out | (self._standing > STRANDED_S))
+
     def _fit(self, fuel: float | None) -> None:
         tyres = self.pits.choose_start_tyres(self.laps) if self.pits else None
         for c in range(self.sim.n_cars):
@@ -94,6 +105,13 @@ class Race:
         self.sim.laps[c] = max(0, int(distance // self._lap[c]))
         self.order = self._order()
 
+    def recover(self, c: int) -> None:
+        """Put a car that went off back on the middle of the road, standing, where it left. For a car that a person drives."""
+        sim = self.sim
+        sim.carry(c, *sim.tracks[0].pose_at(sim.s[c], 0.0), 0.0)
+        self.out[c] = self.cleared[c] = self._moved[c] = False
+        self._standing[c] = self._out_for[c] = 0.0
+
     def _order(self) -> RaceOrder:
         return race_order(self.distance, self.sim.v, self._race, self.running, self._lap)
 
@@ -110,6 +128,8 @@ class Race:
             self.pits.after_step(before)
         self._touch()
         after = self.distance
+        if sim.wearing:  # crossing the line from the grid is not a lap on the tyres
+            sim.condition.state.tyre_laps[(before < 0) & (after >= 0)] = 0.0
         self.eligible = self._lines.update(before, after, np.full(sim.n_cars, self.t), sim.dt, self._race, self.running)
         self._take_flag(before, after)
         self.t += sim.dt
@@ -135,6 +155,9 @@ class Race:
                                np.full(n, car.yaw_inertia), np.full(n, car.length), np.full(n, car.width),
                                self._race, ~self.absent, sim.s, self._lap, sim.dt)
         hit = new.severity > 0
+        if self.damage is not None and hit.any():  # who was slowed down ran into the other with its nose
+            cars = np.flatnonzero(hit)
+            self.damage.hit(cars, new.severity[cars], new.vx[cars] < sim.v[cars])
         for c in np.flatnonzero(hit):
             sim.x[c], sim.y[c], sim.v[c], sim.vy[c], sim.yaw_rate[c] = (a[c] for a in new[:5])
             sim.relocate(c)
@@ -157,11 +180,19 @@ class Race:
         sim = self.sim
         self._moved |= sim.v > STANDING_MPS
         stuck = self._moved & ~sim.held & (np.abs(sim.v) < STANDING_MPS)
+        self._throw_out(stuck & self.trouble.broken_down)
+        if stuck.any():
+            stuck &= ~self._blocked()
         self._standing = np.where(stuck, self._standing + sim.dt, 0.0)
         beyond = np.maximum(sim.lateral - sim.left, -sim.lateral - sim.right)
         self._throw_out((self._standing > STANDING_S) | (beyond > FAR_OFF_M) & ~sim.held)
         self._out_for += sim.dt * self.out
         self.cleared |= self._out_for > CLEARED_AFTER_S
+
+    def _blocked(self) -> np.ndarray:
+        """Cars with another one close in front. The first of a queue is not blocked, so it cannot wait for ever."""
+        ahead = (self.sim.s[None, :] - self.sim.s[:, None]) % self._lap[0]
+        return ((ahead > 0) & (ahead < BLOCKED_M) & ~self.absent).any(axis=1)
 
     def _throw_out(self, cars: np.ndarray) -> None:
         self.out |= cars & np.isnan(self.finish_time)

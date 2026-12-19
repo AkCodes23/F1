@@ -190,6 +190,8 @@ class PowerUnit(Effect):
         self.store.renew(c, self._limits.store_capacity[c])
 
     def before(self, sim, cond: np.ndarray, actions: np.ndarray) -> None:
+        if not (self._driving or self._braking):
+            return
         pedal = np.clip(actions[:, 1], -1, 1)
         if self._driving:
             (self._drive_worn if sim.wearing else self._drive_alone)(sim, cond, pedal)

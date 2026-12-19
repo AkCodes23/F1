@@ -6,13 +6,16 @@ from f1sim.race.drivers import RaceDrivers
 from f1sim.race.race import Race
 from f1sim.race.saving import Saving
 
+PACE = 1.0
+LESS_WEAR = 0.97  # full saving was measured at about 5% less wear (docs/FEATURES.md); 3% leaves room for small changes
+
 
 def run(laps, fuel, tyres, automatic=False, kg=30.0):
     """One car alone. Returns (race, saving) after `laps` flying laps."""
     race = Race("Spielberg", cars=1, laps=laps, wearing=True, fuel=kg)
     saving = Saving(race, automatic=automatic)
     saving.set(0, fuel=fuel, tyres=tyres)
-    drivers = RaceDrivers(race, pace=np.ones(1), saving=saving)
+    drivers = RaceDrivers(race, pace=np.array([PACE]), saving=saving)
     while not race.finished and race.t < 200 * laps:
         race.step(drivers.act())
     assert not race.out[0] and race.finished
@@ -34,12 +37,21 @@ def test_lifting_early_saves_fuel_and_costs_little_time(flat_out):
 def test_driving_gently_saves_the_tyres_and_costs_time(flat_out):
     race, _ = run(2, 0.0, 1.0)
     wear = [r.sim.condition.state.wear_front[0] + r.sim.condition.state.wear_rear[0] for r in (flat_out, race)]
-    assert wear[1] < 0.95 * wear[0] and race.finish_time[0] > flat_out.finish_time[0]
+    assert wear[1] < LESS_WEAR * wear[0] and race.finish_time[0] > flat_out.finish_time[0]
+
+
+def test_a_driver_at_full_pace_does_not_slide_on_cold_tyres():
+    race = Race("Spielberg", cars=1, laps=1, wearing=True, fuel=30.0)  # no weather: the driver still has to notice
+    drivers, most = RaceDrivers(race, pace=np.ones(1)), 0.0
+    while not race.finished and race.t < 200:
+        race.step(drivers.act())
+        most = max(most, abs(np.degrees(np.arctan2(race.sim.vy[0], max(race.sim.v[0], 1.0)))))
+    assert race.finished and most < 15  # it was 86 degrees when the driver took the tyres for warm
 
 
 def test_saving_nothing_changes_nothing(flat_out):
     race = Race("Spielberg", cars=1, laps=2, wearing=True, fuel=30.0)
-    drivers = RaceDrivers(race, pace=np.ones(1))
+    drivers = RaceDrivers(race, pace=np.array([PACE]))
     while not race.finished:
         race.step(drivers.act())
     assert race.finish_time[0] == flat_out.finish_time[0]

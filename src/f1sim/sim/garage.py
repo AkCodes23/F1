@@ -9,6 +9,7 @@ Put it before Ride in `effects`, which reads the downforce of each axle. The gea
 from __future__ import annotations
 
 import numpy as np
+from numba import njit
 
 from f1sim.car.setup import Setup, tuned
 
@@ -20,7 +21,21 @@ from .telemetry import Channel
 RPM_LIMIT = 15000.0       # [R]
 OVER_REV_LOSS = 0.04      # share of power lost to friction per 1000 rpm above the usual shift point [E]
 JUDGED_AT = (45.0, 75.0)  # m/s between which `grip` compares two set-ups
-COLUMNS = [COND[name] for name in ("lift_front", "lift_rear", "drag")]
+COLUMNS = tuple(COND[name] for name in ("lift_front", "lift_rear", "drag"))
+BRAKE_FRONT, BRAKE_REAR, POWER = COND["brake_front"], COND["brake_rear"], COND["power"]
+
+
+@njit(cache=True)
+def fit_setups(cond, aero, brakes, drs_allowed, drs_zone, track_id, near, actions, rpm):
+    """Works set-ups and over-revving into `cond`. `aero` and `brakes` as in Garage.bind."""
+    for c in range(len(cond)):
+        flap = 1 if drs_allowed[c] and drs_zone[track_id[c], near[c]] and actions[c, 1] > DRS_PEDAL else 0
+        for k in range(3):
+            cond[c, COLUMNS[k]] *= aero[flap, c, k]
+        cond[c, BRAKE_FRONT] *= brakes[c, 0]
+        cond[c, BRAKE_REAR] *= brakes[c, 1]
+        over = max(rpm[c] - SHIFT_UP_RPM, 0.0) / 1000
+        cond[c, POWER] *= 1 - OVER_REV_LOSS * over if rpm[c] < RPM_LIMIT else 0.0
 
 
 class Garage(Effect):
@@ -51,12 +66,7 @@ class Garage(Effect):
             self._brakes[c] = setup.brake_bias / car.brake_front, (1 - setup.brake_bias) / (1 - car.brake_front)
 
     def before(self, sim, cond: np.ndarray, actions: np.ndarray) -> None:
-        cars = np.arange(sim.n_cars)
-        flap = sim.drs_allowed & sim._drs[sim.track_id, sim.near] & (actions[:, 1] > DRS_PEDAL)
-        cond[:, COLUMNS] *= self._aero[flap.astype(int), cars]
-        cond[:, [COND["brake_front"], COND["brake_rear"]]] *= self._brakes
-        over = np.maximum(sim.rpm - SHIFT_UP_RPM, 0.0) / 1000
-        cond[:, COND["power"]] *= np.where(sim.rpm < RPM_LIMIT, 1 - OVER_REV_LOSS * over, 0.0)
+        fit_setups(cond, self._aero, self._brakes, sim.drs_allowed, sim._drs, sim.track_id, sim.near, actions, sim.rpm)
 
     def channels(self) -> tuple[Channel, ...]:
         setting = lambda name, scale=1.0: lambda p: np.array([scale * getattr(s, name) for s in self.setups])

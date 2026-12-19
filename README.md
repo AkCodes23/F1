@@ -13,17 +13,21 @@ fastest real qualifying laps of 2023 to 2025.
 
 - **16 circuits** at 1:1 scale, with height and banking where a source gives them: Monza, Silverstone, Spa, Suzuka,
   Melbourne, Catalunya, Budapest, Spielberg, Sakhir, Yas Marina, Montreal, Austin, Monaco, Singapore, Jeddah and Baku.
-- **Two cars.** A simple point-mass car for fast experiments, and a 2025-style car whose parameters are fitted to real
-  laps, with optional effects: tyre compounds and wear, ride height and porpoising, power-unit and brake modes,
-  rain and a drying line, wind, rubber and marbles. Every effect is off by default, so earlier results stay
-  bit-identical.
+- **Three cars.** A simple point-mass car for fast experiments; a 2025-style car whose parameters are fitted to real
+  laps; and `f1-2025-calibrated`, which corrects its braking, power and drag after a check against real laps (see
+  [`docs/CALIBRATION.md`](docs/CALIBRATION.md)). Optional effects, each off by default so earlier results stay
+  bit-identical: separate left and right wheels, tyre compounds, wear and pressure, engine temperature, ride height and
+  porpoising, power-unit and brake modes, rain with a forecast and a drying line, wind, rubber and marbles, and damage
+  and mechanical failures.
 - **Seven learning algorithms** behind one Gymnasium environment: PPO, SAC, TQC, CrossQ, FlashSAC, FastTD3, and an
   "apprentice" that starts from a hand-built expert driver.
 - **A fair comparison harness.** Every algorithm gets the same tuning budget and the same wall-clock training budget,
   run side by side, so no method wins by getting more compute.
-- **Race weekend rules**: qualifying, parc fermé, pit stops and strategy, points.
-- **Two viewers.** An Ursina viewer (pure Python) for live training and races, and an experimental Godot 4 viewer
-  with TV cameras, a timing tower and replays.
+- **Full races** of up to 22 cars: qualifying, parc fermé, pit stops and strategy, fuel and tyre saving, race control
+  with yellow flags, safety cars, blue flags and penalties, and points. Race drivers follow a minimum-lap-time racing line.
+- **Two viewers.** An Ursina viewer (pure Python) for live training and Grands Prix, with seven telemetry pages,
+  click-to-onboard cameras and a car you can drive yourself. And an experimental Godot 4 viewer with TV cameras, an
+  automatic TV director, a timing tower, original liveries and replays.
 
 ![All twelve original circuits from the overview camera](docs/images/circuits.jpg)
 
@@ -68,6 +72,7 @@ uv run f1sim-evaluate runs/<run>/best.zip --tracks Spielberg
 uv run f1sim-watch runs/<run> --expert # one driver at several stages of training, plus the expert
 uv run f1sim-drive --rival expert      # drive yourself against the expert
 uv run f1sim-live                      # watch every run that is training right now
+uv run python -m f1sim.viewer.grand_prix --cars 22 --laps 10 --drive   # a Grand Prix, with you on the grid
 uv run pytest                          # tests
 ```
 
@@ -80,13 +85,13 @@ orbits, scroll zooms and Esc quits. See [`godot/README.md`](godot/README.md) for
 |---|---|
 | `src/f1sim/track/` | Circuits, centreline geometry, lap progress, meshes. numpy and scipy only. |
 | `src/f1sim/car/`, `src/f1sim/sim/` | Car parameters, the compiled physics step and the optional effects. |
-| `src/f1sim/race/` | Grids, wake and contact, pit stops, strategy, points, race telemetry. |
+| `src/f1sim/race/` | Grids, wake and contact, pit stops, strategy, race control, damage handling, points, telemetry. |
 | `src/f1sim/rl/` | The Gymnasium environment, the algorithms, training, tuning and the comparison. |
 | `src/f1sim/viewer/` | The Ursina viewer and the bridge to Godot. |
 | `godot/` | The Godot 4 viewer. |
 | `tools/` | Scripts that build the circuit data and fit the car. |
 | `data/` | Circuit data, with sources in each folder's `SOURCE.md`. |
-| `docs/` | The realism plan and feature notes. |
+| `docs/` | The realism plan, feature notes and the car calibration. |
 
 ## Real-lap reference data
 
@@ -96,7 +101,9 @@ when it is missing.
 
 ## Known limits
 
-- No tyre-level contact model yet: grip is per axle, and track limits are checked at one point.
+- Pit lanes are estimated, not the real ones.
+- Trained models learned alone, without traffic, pits, wear or weather. In races, rules take over in traffic and near
+  the pits for 20 to 50% of the time.
 - Widths of the seven rebuilt circuits come from one FIA figure per circuit, so narrow and wide sections are averaged.
 - Steering angles of real F1 cars are not published, so steering is only ever estimated.
 

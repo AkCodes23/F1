@@ -42,5 +42,56 @@ pit-lane starts, pit stops in the replay picture, set-up names of parc ferme.
 Telemetry (2026-12-19): an effect lists its channels in `channels()`, a race in `race/telemetry.py`; `viewer/pages.py`
 says what each page of the panel shows and hides what is not computed. Every effect at once, with all pages:
 `python -m f1sim.viewer.grand_prix --track Spielberg --cars 22 --laps 10` (also `--rain`, `--wind`).
-Not simulated, so not shown: single wheels, tyre pressure, engine temperature. Open: the race test of
-`tests/test_telemetry_pages.py` and the first picture of the pages, once memory is free.
+Not simulated, so not shown: single brake discs.
+
+Saving (2026-12-19, `race/saving.py`), one car, 3 laps of Spielberg at pace 0.97: full fuel saving burns 10% less for
+about 1.5 s a lap, full tyre saving wears about 5% less for about 1.2 s a lap. The test asks for 3% less wear: the size of
+the effect is an estimate [E], so the test checks its direction with a margin, not the exact 5%.
+
+Cold tyres and fuel weight (2026-12-19, `RaceDrivers._feel`): race drivers judge tyre grip and the weight of the fuel with
+or without a `Sky`. Before, a car at pace 0.98 or more slid up to 86 degrees on lap 1; now 3. Cost: at pace 1.00 steady laps
+are about 1.4 s slower. That is the real cost of cold front tyres and fuel, not of the judgement: the front axle limits the car
+(51 against 57 m/s^2 for the rear at 65 m/s), and judging each axle by itself would give 0.0002 more grip. With every
+effect on, all 22 cars finished 6 laps at seeds 0, 1 and 2; with 110 kg and no effects there were still 217 contacts.
+
+Wheels, pressure, engine temperature (2026-12-20): `sim/wheels.py`, `sim/pressure.py`, `sim/cooling.py`; `sim/full.py` lists
+every effect in the right order. Wheels alone, one car with the expert: at most 0.08 s a lap slower on eight circuits. The front left
+wears most at Barcelona (11.1% against 6.6%) and Silverstone (9.5% against 6.9%). In races the engine stays at 106 to 112 C, well
+below its limit of 130 C, so heat protection has not yet mattered in a normal race.
+
+Rain (2026-12-20): `Sky.ahead` forecasts the water on the road, with what the cars push away, for start tyres and stops. That alone did
+not keep cars on the road: they spun because a driver aimed at a new line at once with the rear tyres at their limit.
+`race/easing.py` moves over smoothly, with less throttle meanwhile. Cars lost, of 22 a race, 6 laps: before, 17 in 6 rain races;
+after, on seeds not used to choose the settings and with every effect on, 4 in 9 rain races and 0 in 6 dry ones.
+Cars touch 3 to 8 times a race (28 times in 5 races, 22 of them on lap 1, one with a sliding car). `Race.hits` counts control
+steps in contact, up to 318 a race, not collisions.
+The smooth change of line is always on for `RaceDrivers`, so dry races differ from those before 2026-12-20 on purpose. The expert
+alone, trained drivers and their training are unchanged. In the pit lane the engine and the tyres' gas keep their state.
+
+Damage (2026-12-20): `sim/damage.py`, and `race/trouble.py` for what driver and pit wall make of it. Contact breaks noses and floors,
+kerbs wear out the suspension, tyres go flat, and engine, gearbox, brakes or hydraulics fail (1 car in 25 over a race distance [E]).
+A flat tyre or broken nose brings a car in at once. Drivers spare a damaged car and go round a wreck, and a car that has broken down
+coasts to the side. Without those rules one wreck stopped the field and 17 of 22 cars went out, because waiting in the
+queue counted as being stuck. Now 6 of 132 cars went out in 6 races of 6 to 8 laps (Monza, Spielberg, Silverstone, one in rain).
+The queue rule and the way round a wreck hold without Damage too, so races with a wreck differ from those before that date.
+
+The corrected car (2026-12-20): `"f1-2025-calibrated"`, see CALIBRATION.md. `"f1-2025"` drives bit-identically to before; trained
+drivers belong to it.
+
+## Races with the trained models (2026-12-20)
+
+`python -m f1sim.viewer.grand_prix [--drive] [--cars 22] [--laps 10] [--car f1-2025-calibrated]`
+
+- **Field** (`viewer/field.py`): the best model of each algorithm in `runs/realistic_car_*`, and one car of rules. On a circuit where a
+  model never trained, the rules drive its car and its name says so.
+- **Helper** (`race/models.py`): the models learned alone, without other cars, pits, wear or weather. The rules take the wheel in traffic, near
+  the pits and when a car goes astray, and give it back on a straight. Share of helped time in one 5-lap race: 18 to 53% on
+  `f1-2025`, 20 to 39% on `f1-2025-calibrated`. PPO and Apprentice still go off; that needs training, not more help.
+- **Player** (`--drive`): last on the grid, on the corrected car, put back on the road after going off, stops only when asked (B).
+- **Race control** (`race/control.py`, `race/penalties.py`): yellow flags, virtual and full safety car, restart, blue flags, penalties. The race of
+  models runs with yellow flags only (`neutralise=False`), because behind a safety car the rules drive and there is nothing to compare.
+- **Racing line**: drivers of this window use the line of least lap time (`fast=True`); everywhere else the old line stays the default.
+
+Open: pit loss under a safety car is not cheaper for the strategist; drivers do not yield to blue flags; floor damage is never mended;
+a damaged car is called in only 200 to 500 m before the pit entry; two wrecks within 9 m on both sides of the road block it (2 of 168
+arrangements tried); on the fast line two cars touched at Spa while side by side (1 of 9 dry races); pit lanes are not the real ones.

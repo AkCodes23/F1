@@ -55,7 +55,7 @@ class ConditionParams:
 
     # Grip against temperature: floor + (1 - floor) / (1 + sharpness * error^2)
     surface_weight: float = 0.5                          # surface share of the grip temperature, estimate
-    ideal_temp: PerCompound = (96.0, 100.0, 104.0, 75.0, 60.0)  # C, estimate; a dry road overheats the treaded two
+    ideal_temp: PerCompound = (96.0, 100.0, 104.0, 65.0, 55.0)  # C, estimate; a dry road overheats the treaded two
     temp_grip_floor: float = 0.6                         # estimate
     temp_sharpness: float = 3.6e-4                       # 1/K^2, gives 3% loss at 15 C from ideal [5]
     compound_grip: PerCompound = (1.015, 1.0, 0.985, 0.95, 0.90)  # about 0.5 s a lap per slick step, estimate

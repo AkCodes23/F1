@@ -1,6 +1,6 @@
 extends Node3D
 ## Joins a source of steps (live packets or a replay) to the picture. Options after `--` on the command line:
-## --replay=FILE, --port=NUMBER, --quality=low|medium|high
+## --replay=FILE, --port=NUMBER, --quality=low|medium|high, --director (starts with the TV director on)
 
 const Packet := preload("res://scripts/packet.gd")
 const LiveSource := preload("res://scripts/live_source.gd")
@@ -55,6 +55,8 @@ func _ready() -> void:
 			replay = option.trim_prefix("--replay=")
 		elif option.begins_with("--port="):
 			_port = option.trim_prefix("--port=").to_int()
+		elif option == "--director":
+			_director.toggle()
 		elif option.begins_with("--quality="):
 			_light.set_level(maxi(WorldLight.NAMES.find(option.trim_prefix("--quality=")), 0))
 	if _live.open(_port) != OK:

@@ -37,9 +37,9 @@ class Guide:
 
 
 @lru_cache(maxsize=32)
-def ideal_guide(track, car, road=None) -> Guide:
-    """`road`: adds hills, banking and DRS zones (dynamic car only)."""
-    line = racing_line(track)
+def ideal_guide(track, car, road=None, line: Line | None = None) -> Guide:
+    """`road`: adds hills, banking and DRS zones (dynamic car only). `line`: instead of the one of least curvature."""
+    line = line or racing_line(track)
     hills = flap = None
     if road is not None:
         hills = HillsAlong(road, line)

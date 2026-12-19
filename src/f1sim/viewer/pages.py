@@ -14,7 +14,10 @@ from f1sim.sim.power_unit import ENGINE_MODES, ERS_MODES
 WHITE, GREEN, RED, BLUE, AMBER = "white", "green", "red", "blue", "amber"
 COMPOUND_NAMES = ("soft", "medium", "hard", "intermediate", "wet")
 WORDS = {"compound": COMPOUND_NAMES, "pit_call": COMPOUND_NAMES, "engine_mode": ENGINE_MODES, "ers_mode": ERS_MODES,
-         "drs": ("shut", "open"), "drs_allowed": ("no", "yes"), "in_pit": ("no", "yes")}
+         "drs": ("shut", "open"), "drs_allowed": ("no", "yes"), "in_pit": ("no", "yes"),
+         "failure": ("none", "engine", "gearbox", "brakes", "hydraulics", "suspension"), "car_stopped": ("no", "yes"),
+         "flag": ("green", "yellow", "double yellow"), "blue_flag": ("no", "yes"),
+         "race_control": ("green", "VSC", "VSC ending", "safety car", "safety car in this lap", "restart")}
 
 
 @dataclass(frozen=True)
@@ -39,6 +42,11 @@ class Page:
     charts: tuple[Chart, ...]
     note: str = ""
     needs: str = ""  # the channel without which the page is not offered
+    short: str = ""  # for its tab, where the title is too long
+
+    @property
+    def tab(self) -> str:
+        return self.short or self.title
 
 
 def _axles(title: str, name: str, low: float, high: float, unit: str) -> Chart:
@@ -48,6 +56,16 @@ def _axles(title: str, name: str, low: float, high: float, unit: str) -> Chart:
 
 def _both(title: str, name: str, form: str = ".0f", unit: str = "") -> Figure:
     return Figure(f"{title} F / R", f"{{{name}_front:{form}}} / {{{name}_rear:{form}}}{unit}")
+
+
+def _four(title: str, name: str, form: str = ".0f", unit: str = "") -> Figure:
+    return Figure(f"{title} FL FR RL RR", " ".join(f"{{{name}_{c}:{form}}}" for c in ("fl", "fr", "rl", "rr")) + unit)
+
+
+def _sides(title: str, name: str, axle: str, low: float, high: float, unit: str) -> Chart:
+    left, right = f"{name}_{axle}l", f"{name}_{axle}r"
+    return Chart(f"{title}: left blue, right amber", low, high, ((left, BLUE), (right, AMBER)),
+                 f"{{{left}:.0f}} / {{{right}:.0f}} {unit}")
 
 
 DRIVING = (
@@ -80,7 +98,22 @@ TYRES = Page("Tyres", (
 ), (
     _axles("Surface", "axle_tyre_temp", 20, 160, "C"), _axles("Core", "axle_tyre_core", 20, 160, "C"),
     _axles("Wear", "axle_tyre_wear", 0, 100, "%"), _axles("Grip used", "axle_used", 0, 100, "%"),
-), "Per axle: single wheels and tyre pressure are not simulated", "compound")
+), "Per axle: the Wheels page shows single tyres", "compound")
+WHEELS = Page("Wheels", (
+    _four("Surface", "tyre_temp", unit=" C"), _four("Wear", "tyre_wear", ".1f", "%"),
+    _four("Psi", "tyre_pressure", ".1f"), _four("Load", "tyre_load", ".1f", " kN"),
+    _four("Kerb strike", "kerb_strike", ".1f", " kN"), Figure("Roll taken in front", "{roll_front:.0f}%"),
+), (
+    _sides("Front surface", "tyre_temp", "f", 20, 160, "C"), _sides("Rear surface", "tyre_temp", "r", 20, 160, "C"),
+    _sides("Front load", "tyre_load", "f", 0, 15, "kN"), _sides("Rear load", "tyre_load", "r", 0, 15, "kN"),
+), "Left and right are estimates around the axle's values", "tyre_load_fl")
+DAMAGE = Page("Damage", (
+    Figure("Nose broken", "{damage_nose:.0f}%"), Figure("Floor broken", "{damage_floor:.0f}%"),
+    Figure("Last failure", "{failure}"), Figure("Broken down", "{car_stopped}"), _four("Suspension left", "suspension", unit="%"),
+), (
+    Chart("Nose and floor broken", 0, 100, (("damage_nose", RED), ("damage_floor", AMBER)), "{damage_nose:.0f} / {damage_floor:.0f}%"),
+    _sides("Front suspension", "suspension", "f", 0, 100, "%"), _sides("Rear suspension", "suspension", "r", 0, 100, "%"),
+), needs="damage_nose")
 BRAKES = Page("Brakes", (
     _both("Discs", "axle_brake_temp", unit=" C"), _both("Power", "brake_power", unit=" kW"),
     _both("Braking left", "axle_brake_bite", unit="%"),
@@ -90,7 +123,7 @@ BRAKES = Page("Brakes", (
     _axles("Discs", "axle_brake_temp", 0, 1200, "C"), _axles("Power", "brake_power", 0, 2500, "kW"),
     Chart("Pedal", 0, 100, (("brake", RED),), "{brake:.0f}%"),
     Chart("Front share while braking", 40, 80, (("brake_share", BLUE),), "{brake_share:.0f}%"),
-), "Per axle: single wheels are not simulated", "axle_brake_temp_front")
+), "Per axle: single discs are not simulated", "axle_brake_temp_front")
 ENGINE = Page("Engine and battery", (
     Figure("Engine mode", "{engine_mode}"), Figure("Battery mode", "{ers_mode}"), Figure("Gear / rpm", "{gear:.0f} / {rpm:.0f}"),
     Figure("Battery", "{ers_charge:.0f}%"), Figure("Used this lap", "{ers_used_lap:.2f} MJ"),
@@ -98,13 +131,14 @@ ENGINE = Page("Engine and battery", (
     Figure("Motor", "{ers_deploy:+.0f} kW"), Figure("From braking", "{ers_harvest:.0f} kW"),
     Figure("From turbine", "{turbine_power:.0f} kW"),
     Figure("Fuel", "{fuel_mass:.1f} kg"), Figure("Fuel flow", "{fuel_flow:.0f} kg/h"), Figure("Car mass", "{car_mass:.0f} kg"),
-    Figure("At the wheels", "{engine_power:.0f} kW"),
+    Figure("At the wheels", "{engine_power:.0f} kW"), Figure("Coolant", "{engine_temp:.0f} C"),
+    Figure("Heat protection", "{engine_protection:.0f}% power"),
 ), (
     Chart("Battery", 0, 100, (("ers_charge", GREEN),), "{ers_charge:.0f}%"),
     Chart("Motor: + deploying, - recovering", -130, 130, (("ers_deploy", AMBER),), "{ers_deploy:+.0f} kW"),
     Chart("Power at the wheels", 0, 800, (("engine_power", WHITE),), "{engine_power:.0f} kW"),
     Chart("Engine speed", 4000, 15000, (("rpm", RED),), "{rpm:.0f} rpm"),
-), "Engine temperature is not simulated", "ers_charge")
+), needs="ers_charge", short="Engine")
 AERO = Page("Car and aero", (
     Figure("Downforce", "{downforce:.1f} kN"), Figure("Drag", "{air_drag:.1f} kN"),
     Figure("Downforce / drag", "{lift_to_drag:.1f}"),
@@ -117,7 +151,7 @@ AERO = Page("Car and aero", (
     Chart("Drag", 0, 10, (("air_drag", RED),), "{air_drag:.1f} kN"),
     Chart("Aero balance", 30, 60, (("aero_balance", AMBER),), "{aero_balance:.1f}%"),
     _axles("Ride height", "ride_height", 0, 120, "mm"),
-), needs="downforce")
+), needs="downforce", short="Aero")
 WEATHER = Page("Track and weather", (
     Figure("Air", "{air_temp:.0f} C"), Figure("Road", "{road_temp:.0f} C"), Figure("Rain", "{rain:.1f} mm/h"),
     Figure("Wind", "{wind_speed:.0f} km/h"), Figure("Headwind", "{headwind:+.0f} km/h"),
@@ -127,7 +161,7 @@ WEATHER = Page("Track and weather", (
     Chart("Track grip under the car", 0, 110, (("surface_grip", GREEN),), "{surface_grip:.0f}%"),
     Chart("Water under the car", 0, 3, (("track_water", BLUE),), "{track_water:.2f} mm"),
     Chart("Headwind", -60, 60, (("headwind", WHITE),), "{headwind:+.0f} km/h"),
-), "The car feels headwind, not crosswind", "rain")
+), "The car feels headwind, not crosswind", "rain", "Weather")
 RACE = Page("Race", (
     Figure("Position", "{position:.0f}"), Figure("Gap ahead", "{gap_ahead:.2f} s"), Figure("Gap behind", "{gap_behind:.2f} s"),
     Figure("To the leader", "{gap_leader:.1f} s"), Figure("Laps to go", "{laps_to_go:.0f}"),
@@ -143,7 +177,14 @@ RACE = Page("Race", (
     Chart("Slipstream / dirty air", 0, 50, (("tow", GREEN), ("dirty_air", RED)), "{tow:.0f}% / {dirty_air:.0f}%"),
     Chart("Speed", 0, 360, (("speed", WHITE),), "{speed:.0f} km/h"),
 ), "Gaps are estimates from distance and speed", "position")
-ALL = (SIMPLE_OVERVIEW, OVERVIEW, TYRES, BRAKES, ENGINE, AERO, WEATHER, RACE)
+CONTROL = Page("Race control", (
+    Figure("Race", "{race_control}"), Figure("Flag here", "{flag}"), Figure("Blue flag", "{blue_flag}"),
+    Figure("Time penalty", "{penalty:.0f} s"), Figure("Times off the track", "{track_limits:.0f}"),
+), (
+    Chart("Speed", 0, 360, (("speed", WHITE),), "{speed:.0f} km/h"),
+    Chart("Flag: 1 yellow, 2 double yellow", 0, 2, (("flag", AMBER),), "{flag}"),
+), "A penalty is served at the next stop or added to the finishing time", "race_control", "Control")
+ALL = (SIMPLE_OVERVIEW, OVERVIEW, TYRES, WHEELS, DAMAGE, BRAKES, ENGINE, AERO, WEATHER, RACE, CONTROL)
 
 
 def pages(channels) -> tuple[Page, ...]:
@@ -155,7 +196,7 @@ def pages(channels) -> tuple[Page, ...]:
 def _trimmed(page: Page, have: set[str]) -> Page:
     return Page(page.title, tuple(f for f in page.figures if _fields(f.pattern) <= have),
                 tuple(c for c in page.charts if {name for name, _ in c.lines} | _fields(c.caption) <= have),
-                page.note, page.needs)
+                page.note, page.needs, page.short)
 
 
 def _fields(pattern: str) -> set[str]:

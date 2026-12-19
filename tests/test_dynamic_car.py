@@ -2,7 +2,9 @@
 import numpy as np
 import pytest
 
+from f1sim.car.dynamic import DynamicCar
 from f1sim.car.params import CARS, GRAVITY, speed_profile
+from f1sim.sim import dynamics
 from f1sim.sim.batch import BatchSim
 from f1sim.sim.drivers import CentrelineDriver
 from f1sim.track.road import load_road
@@ -194,3 +196,37 @@ def test_training_environment_accepts_the_dynamic_car():
     assert np.isfinite(obs).all()
     from gymnasium.utils.env_checker import check_env
     check_env(F1Env("Spielberg", car="f1-2025"), skip_render_check=True)
+
+
+def stop_from(name, kmh=300.0):
+    """(seconds, hardest share of grip used by an axle) of a full stop on flat road."""
+    sim = BatchSim(["Monza"], 1, name, plain=True)
+    sim.place(0, s=0.0)
+    sim.v[0], sim.gear[0], used = kmh / 3.6, 8, 0.0
+    sim.free_drive = True
+    while sim.v[0] > 1.0:
+        sim.step(np.array([[0.0, -1.0]]))
+        used = max(used, sim.force[0, dynamics.FORCE["used_front"]], sim.force[0, dynamics.FORCE["used_rear"]])
+    return sim.t[0], used
+
+
+def test_the_calibrated_car_brakes_less_hard_and_still_uses_its_tyres_up():
+    old, new = stop_from("f1-2025"), stop_from("f1-2025-calibrated")
+    assert 1.2 < new[0] / old[0] < 1.5
+    assert old[1] == pytest.approx(0.95, abs=0.01) and new[1] == pytest.approx(0.95, abs=0.01)
+
+
+def test_its_planned_braking_is_what_it_can_do():
+    car = CARS["f1-2025-calibrated"]
+    sim = BatchSim(["Monza"], 1, "f1-2025-calibrated", plain=True)
+    sim.place(0, s=0.0)
+    sim.v[0], sim.gear[0] = 60.0, 7
+    for _ in range(10):
+        sim.step(np.array([[0.0, -1.0]]))
+    assert -sim.force[0, dynamics.FORCE["ax"]] == pytest.approx(car.slowing_down(sim.v[0], 1.0), rel=0.05)
+
+
+@pytest.mark.parametrize("share", [0.0, 1.0, np.nan])
+def test_an_impossible_braking_share_is_refused(share):
+    with pytest.raises(ValueError):
+        DynamicCar(brake_grip=share)

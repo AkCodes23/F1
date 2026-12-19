@@ -2,6 +2,7 @@
 
 Two cars side by side each drive their own half, so they have room and know how fast that half can be driven.
 Every path also has speed plans for less grip, because a car close behind another loses downforce.
+With `fast` the racing line is the one of least lap time (see sim/expert.py); the two halves stay as they are.
 """
 from __future__ import annotations
 
@@ -24,13 +25,15 @@ STEP_M = 2.0
 class Paths:
     """`plans[level][path]`; `lateral` tells where a path runs across the road."""
 
-    def __init__(self, name: str, car, levels: tuple[float, ...] = GRIP_LEVELS):
+    def __init__(self, name: str, car, levels: tuple[float, ...] = GRIP_LEVELS, fast: bool = False):
         road = load_road(name, car)
         track = road.track
         middle = 0.5 * (track.w_left - track.w_right)
         halves = [replace(track, w_right=-middle), replace(track, w_left=middle)]
-        lines = [plan_for(name, car).line] + [racing_line(half, HALF_MARGIN_M) for half in halves]
-        self.plans = [[Plan(name, car, margin, line) for line in lines] for margin in levels]
+        beside = [racing_line(half, HALF_MARGIN_M) for half in halves]
+        self.plans = [[plan_for(name, car, margin, fast)] + [Plan(name, car, margin, line, fast) for line in beside]
+                      for margin in levels]
+        lines = [plan.line for plan in self.plans[0]]
         self.length = track.length
         self._s = np.arange(0.0, track.length, STEP_M)
         self._lateral = []
@@ -45,5 +48,5 @@ class Paths:
 
 
 @lru_cache(maxsize=8)
-def paths_for(name: str, car, levels: tuple[float, ...] = GRIP_LEVELS) -> Paths:
-    return Paths(name, car, levels)
+def paths_for(name: str, car, levels: tuple[float, ...] = GRIP_LEVELS, fast: bool = False) -> Paths:
+    return Paths(name, car, levels, fast)

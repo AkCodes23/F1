@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from f1sim.car.condition_params import HARD, INTERMEDIATE
+from f1sim.car.condition_params import HARD, INTERMEDIATE, MEDIUM, SOFT, WET
 from f1sim.race.drivers import RaceDrivers
 from f1sim.race.race import Race
 from f1sim.race.strategy import Decision
@@ -60,10 +60,18 @@ def test_a_stop_costs_about_what_the_strategist_is_told():
 
 
 def test_team_mates_queue_for_one_box():
-    race = race_with(call_at(2))
-    seen = drive(race, lambda r: r.pits.stops.min() == 1)
-    both = [d for _, inside, d, _ in seen if inside.all()]
+    race, team = race_with(call_at(2), cars=12), [0, 11]  # 11 teams, so the second cars start at 11
+    race.pits.own_call[1:11] = True  # nobody calls the others in
+    race.place(1, distance=race.distance[11], speed=55)
+    race.place(11, distance=race.distance[0] - 40.0, speed=55)
+    seen = drive(race, lambda r: r.pits.stops[team].min() == 1)
+    both = [d[team] for _, inside, d, _ in seen if inside[team].all()]
     assert both and min(abs(d[0] - d[1]) for d in both) > 5
+
+
+def test_cars_of_different_teams_have_boxes_of_their_own():
+    race = race_with(call_at(2), cars=8)
+    assert len({race.pits._box(c) for c in range(8)}) == 8
 
 
 def test_laps_after_the_flag_do_not_count():
@@ -112,3 +120,24 @@ def test_cars_on_slicks_come_in_for_intermediates_and_stay_on_the_wet_road():
     assert race.sim.condition.state.compound.tolist() == [INTERMEDIATE, INTERMEDIATE]
     assert race.pits.stops.tolist() == [1, 1] and not race.out.any()
     assert (race.distance > 1.4 * length).all()
+
+
+def start_tyres(**weather):
+    race = Race("Spielberg", cars=22, laps=6, wearing=True, pits=True, fuel=12.0, effects=[Sky(Weather(**weather))])
+    return set(race.pits.choose_start_tyres(6))
+
+
+def test_rain_that_has_just_begun_puts_treaded_tyres_on_the_grid():
+    assert start_tyres(rain=10.0) <= {INTERMEDIATE, WET}
+    assert start_tyres(rain=0.0) <= {SOFT, MEDIUM, HARD}
+
+
+def test_a_road_that_is_already_wet_puts_treaded_tyres_on_the_grid():
+    assert start_tyres(water=3.0) <= {INTERMEDIATE, WET}
+
+
+def test_the_strategist_is_told_that_the_road_gets_wetter():
+    race = Race("Spielberg", cars=2, laps=6, wearing=True, pits=True, fuel=12.0, effects=[Sky(Weather(rain=10.0))])
+    assert race.pits.situation(0).water_trend > 0.05
+    dry = Race("Spielberg", cars=2, laps=6, wearing=True, pits=True, fuel=12.0, effects=[Sky(Weather())])
+    assert dry.pits.situation(0).water_trend == 0

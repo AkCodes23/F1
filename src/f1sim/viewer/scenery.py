@@ -13,6 +13,7 @@ from f1sim.track.mesh import MeshData, build_roadside, build_track_meshes, edge_
 
 from . import textures
 from .landscape import GROUND_TILE_M, build_landscape
+from .pit_area import clear_kerbs, clear_posts, graded, pit_area
 from .terrain import Terrain, drawn_height
 from .themes import PAVEMENT, THEMES
 
@@ -58,7 +59,8 @@ def draw_track(road) -> list[Entity]:
     """Everything outside the cars. Returns the entities so the caller can remove them."""
     track = road.track
     theme, parts = THEMES[track.name], build_landscape(track, track.name)
-    terrain = Terrain(road, theme.grass, PAVEMENT if theme.street else None)
+    area = pit_area(track)
+    terrain = graded(Terrain(road, theme.grass, PAVEMENT if theme.street else None), area, road)
     height, _ = drawn_height(road)
     middle = (track.centre.min(axis=0) + track.centre.max(axis=0)) / 2
     window.color = color.rgb(*theme.horizon)
@@ -76,16 +78,26 @@ def draw_track(road) -> list[Entity]:
     shade.setTransparency(TransparencyAttrib.MAlpha)
     shade.setDepthWrite(False)
     paint = build_track_meshes(track, height, road.bank)
+    paint["kerbs"] = clear_kerbs(paint["kerbs"], area)
     solid = [ground, shade, _road(track, *edge_heights(track, height, road.bank)),
-             to_entity(build_roadside(track, height)["posts"])]
+             to_entity(clear_posts(build_roadside(track, height)["posts"], area))]
     solid += [to_entity(paint[key], offset) for key, offset in PAINT_OFFSETS.items()]
-    solid += [to_entity(terrain.raised(parts[name].mesh, parts[name].foot)) for name in ("stands", "pits", "gantry", "barriers", "trees", "roofs", "bridge")
+    solid += [to_entity(terrain.raised(parts[name].mesh, parts[name].foot)) for name in ("stands", "barriers", "trees", "roofs", "bridge")
               if len(parts[name].mesh.vertices)]
+    solid.append(to_entity(area.raised(road, parts["gantry"]) if area else terrain.raised(parts["gantry"].mesh)))
+    if area:
+        solid += _pits(road, area, parts["pits"])
     if len(parts["walls"].mesh.vertices):
         solid.append(to_entity(terrain.raised(parts["walls"].mesh, parts["walls"].foot), uvs=parts["walls"].uvs, texture=_texture("facade")))
     scene.fog_color = color.rgb(*theme.horizon)
     set_haze(True)
     return backdrop + solid
+
+
+def _pits(road, area, solids) -> list[Entity]:
+    asphalt = area.surface(road)
+    return [to_entity(asphalt.mesh, uvs=asphalt.uvs, texture=_texture("paving")),
+            to_entity(area.paint(road), PAINT_OFFSETS["lines"]), to_entity(area.raised(road, solids))]
 
 
 def set_haze(on: bool) -> None:
