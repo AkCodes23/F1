@@ -1,0 +1,34 @@
+[project]
+name = "f1sim"
+version = "0.1.0"
+description = "F1 reinforcement-learning simulator: headless core plus a separate 3D viewer"
+requires-python = ">=3.12,<3.13"
+dependencies = ["numpy>=2.0", "scipy>=1.14", "numba>=0.68", "gymnasium>=1.0"]
+
+[project.optional-dependencies]
+viewer = ["ursina==8.3.0"]
+train = ["stable-baselines3>=2.9", "sb3-contrib>=2.9", "torch>=2.8"]
+
+[project.scripts]
+f1sim-view = "f1sim.viewer.app:main"
+f1sim-drive = "f1sim.viewer.race:drive"
+f1sim-watch = "f1sim.viewer.race:watch"
+f1sim-live = "f1sim.viewer.race:live"
+f1sim-train = "f1sim.rl.train:main"
+f1sim-tune = "f1sim.rl.tune:main"
+f1sim-evaluate = "f1sim.rl.evaluate:main"
+f1sim-stream = "f1sim.viewer.godot_stream:main"
+f1sim-godot-export = "f1sim.viewer.godot_export:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-cov>=5"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/f1sim"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

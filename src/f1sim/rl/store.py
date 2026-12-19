@@ -1,0 +1,62 @@
+"""What a training run keeps: one folder per algorithm and stage, with two models updated in place.
+
+    latest.zip      the newest version, replaced at every evaluation
+    best.zip        the best version so far, replaced when a better one comes
+    progress.jsonl  every evaluation, so that the history survives without a copy of every version
+    config.json     the settings it was started with
+    manifest.json   where it stands now: steps, minutes, lap times, finished or not
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from pathlib import Path
+
+MODELS = ("latest.zip", "best.zip")
+PATIENCE_S = 5.0  # Windows refuses to replace a file that the live window is reading at that moment
+
+
+def keep_model(model, folder: Path, which: str) -> None:
+    """Save as `latest` or `best`, never leaving a half-written file under that name."""
+    fresh = Path(folder) / f"{which}_new"
+    model.save(fresh)
+    _replace(fresh.with_name(fresh.name + ".zip"), Path(folder) / f"{which}.zip")
+
+
+def write_manifest(folder: Path, **state) -> None:
+    fresh = Path(folder) / "manifest_new.json"
+    fresh.write_text(json.dumps(state, indent=2))
+    _replace(fresh, Path(folder) / "manifest.json")
+
+
+def read_manifest(folder: Path) -> dict:
+    path = Path(folder) / "manifest.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def is_finished(folder: Path) -> bool:
+    """Used up its time. Runs from before manifests existed left a last.zip at the end."""
+    return read_manifest(folder).get("finished", False) or (Path(folder) / "last.zip").exists()
+
+
+def newest_model(folder: Path) -> Path | None:
+    return next((p for p in (Path(folder) / "latest.zip", Path(folder) / "last.zip") if p.exists()), None)
+
+
+def forget_models(folder: Path) -> None:
+    """Remove the models of a variant that was not chosen. Its settings and results stay."""
+    for name in MODELS:
+        (Path(folder) / name).unlink(missing_ok=True)
+
+
+def _replace(fresh: Path, old: Path) -> None:
+    give_up = time.monotonic() + PATIENCE_S
+    while True:
+        try:
+            os.replace(fresh, old)
+            return
+        except PermissionError:
+            if time.monotonic() > give_up:
+                raise
+            time.sleep(0.05)

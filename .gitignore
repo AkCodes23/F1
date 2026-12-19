@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.venv-*/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Training output and renders
+runs/
+out/
+*.f1replay
+
+# Real-lap telemetry from OpenF1: fetched locally, not redistributed
+data/reference/
+
+# Godot
+godot/.godot/
+godot/circuits/*.f1circuit
+
+# Tools and editors
+.code-review-graph/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

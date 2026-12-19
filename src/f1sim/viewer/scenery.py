@@ -1,0 +1,132 @@
+"""Window set-up and drawing of a circuit with its surroundings, shared by every viewer."""
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+from panda3d.core import AntialiasAttrib, Filename, SamplerState, TransparencyAttrib, loadPrcFileData
+from ursina import Entity, Mesh, Texture, Ursina, camera, color, scene, window
+from ursina.shaders import unlit_shader
+
+from f1sim.track.mesh import MeshData, build_roadside, build_track_meshes, edge_heights
+
+from . import textures
+from .landscape import GROUND_TILE_M, build_landscape
+from .terrain import Terrain, drawn_height
+from .themes import PAVEMENT, THEMES
+
+FOG_END_M, SKY_RADIUS_M, CLIP_FAR_M = 9000.0, 15000.0, 40000
+ASPHALT_TILE_M = 14.0
+WINDOW_SIZE = (1600, 900)
+SHADOW_OFFSET = 4   # shadows lie on the ground, whose triangles they do not match exactly
+PAINT_OFFSETS = {"lines": 1, "kerbs": 1, "start": 2}
+
+
+def open_window(title: str, offscreen: bool = False) -> Ursina:
+    loadPrcFileData("", "framebuffer-multisample 1\nmultisamples 4")
+    app = Ursina(title=title, borderless=False, development_mode=False, size=WINDOW_SIZE,
+                 window_type="offscreen" if offscreen else "onscreen")
+    camera.clip_plane_near, camera.clip_plane_far = 0.5, CLIP_FAR_M
+    scene.setAntialias(AntialiasAttrib.MMultisample)
+    if offscreen:  # off-screen buffers never fire the resize event that sizes the text layer
+        window.update_aspect_ratio()
+    return app
+
+
+def to_entity(data: MeshData, depth_offset: int = 0, uvs=None, **options) -> Entity:
+    mesh = Mesh(vertices=data.vertices.tolist(), triangles=data.triangles.ravel().tolist(),
+                colors=data.colors.tolist(), uvs=None if uvs is None else uvs.tolist())
+    entity = Entity(model=mesh, double_sided=True, **options)
+    entity.setDepthOffset(depth_offset)  # keeps paint above asphalt at long range
+    return entity
+
+
+@lru_cache(maxsize=None)
+def _texture(kind: str) -> Texture:
+    """Tiling texture with mipmaps, so it does not shimmer at speed."""
+    made = Texture(getattr(textures, kind)(), filtering="mipmap")
+    panda = made._texture
+    panda.setWrapU(SamplerState.WM_repeat)
+    panda.setWrapV(SamplerState.WM_repeat)
+    panda.setMinfilter(SamplerState.FT_linear_mipmap_linear)
+    panda.setAnisotropicDegree(8)
+    return made
+
+
+def draw_track(road) -> list[Entity]:
+    """Everything outside the cars. Returns the entities so the caller can remove them."""
+    track = road.track
+    theme, parts = THEMES[track.name], build_landscape(track, track.name)
+    terrain = Terrain(road, theme.grass, PAVEMENT if theme.street else None)
+    height, _ = drawn_height(road)
+    middle = (track.centre.min(axis=0) + track.centre.max(axis=0)) / 2
+    window.color = color.rgb(*theme.horizon)
+
+    # The far backdrop is painted first, without depth.
+    backdrop = [_sky(theme, middle, terrain.mean),
+                to_entity(parts["hills"].mesh, shader=unlit_shader, y=terrain.mean)]
+    for order, entity in enumerate(backdrop):
+        entity.setBin("background", order)
+        entity.setDepthTest(False)
+        entity.setDepthWrite(False)
+
+    ground = to_entity(terrain.mesh, uvs=terrain.mesh.vertices[:, [0, 2]] / GROUND_TILE_M, texture=_texture("ground"))
+    shade = to_entity(terrain.raised(parts["shadows"].mesh), SHADOW_OFFSET)
+    shade.setTransparency(TransparencyAttrib.MAlpha)
+    shade.setDepthWrite(False)
+    paint = build_track_meshes(track, height, road.bank)
+    solid = [ground, shade, _road(track, *edge_heights(track, height, road.bank)),
+             to_entity(build_roadside(track, height)["posts"])]
+    solid += [to_entity(paint[key], offset) for key, offset in PAINT_OFFSETS.items()]
+    solid += [to_entity(terrain.raised(parts[name].mesh, parts[name].foot)) for name in ("stands", "pits", "gantry", "barriers", "trees", "roofs", "bridge")
+              if len(parts[name].mesh.vertices)]
+    if len(parts["walls"].mesh.vertices):
+        solid.append(to_entity(terrain.raised(parts["walls"].mesh, parts["walls"].foot), uvs=parts["walls"].uvs, texture=_texture("facade")))
+    scene.fog_color = color.rgb(*theme.horizon)
+    set_haze(True)
+    return backdrop + solid
+
+
+def set_haze(on: bool) -> None:
+    """Haze gives depth at eye level but would hide the circuit from an overview far above it."""
+    scene.fog_density = (0, FOG_END_M if on else FOG_END_M * 1000)
+
+
+def _road(track, h_left, h_right) -> Entity:
+    """The asphalt, with its first station repeated at the end so the texture closes cleanly."""
+    closed = lambda a: np.concatenate([a, a[:1]])
+    left, right = closed(track.left), closed(track.right)
+    n = len(left)
+    along = np.append(track.s, track.length) * round(track.length / ASPHALT_TILE_M) / track.length
+    vertices = np.vstack([np.column_stack([e[:, 0], closed(h), e[:, 1]]) for e, h in ((left, h_left), (right, h_right))])
+    uvs = np.vstack([np.column_stack([np.full(n, side), along]) for side in (0.0, 1.0)])
+    i = np.arange(n - 1)
+    triangles = np.vstack([np.column_stack([i, i + 1, i + n]), np.column_stack([i + 1, i + 1 + n, i + n])])
+    return to_entity(MeshData(vertices, triangles, np.ones((2 * n, 4))), uvs=uvs, texture=_texture("asphalt"))
+
+
+def _grid(rows: int, columns: int) -> np.ndarray:
+    k = (np.arange(rows)[:, None] * (columns + 1) + np.arange(columns)[None]).ravel()
+    up = k + columns + 1
+    return np.vstack([np.column_stack([k, k + 1, up]), np.column_stack([k + 1, up + 1, up])])
+
+
+def _sky(theme, middle, level) -> Entity:
+    """Dome whose lower rim sits just under the horizon."""
+    rows, columns = 16, 64
+    around, up = np.meshgrid(np.linspace(0, 1, columns + 1), np.linspace(0, 1, rows + 1))
+    a, e = around.ravel() * 2 * np.pi, up.ravel() * np.pi / 2
+    vertices = SKY_RADIUS_M * np.column_stack([np.cos(e) * np.cos(a), np.sin(e) - 0.008, np.cos(e) * np.sin(a)])
+    vertices += [middle[0], level, middle[1]]
+    picture = Texture(textures.sky(theme.zenith, theme.horizon, theme.clouds), filtering="bilinear")
+    picture._texture.setWrapV(SamplerState.WM_clamp)
+    uvs = np.column_stack([around.ravel(), up.ravel()])
+    return to_entity(MeshData(vertices, _grid(rows, columns), np.ones((len(vertices), 4))), uvs=uvs,
+                     texture=picture, shader=unlit_shader)
+
+
+def save_png(app: Ursina, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not app.win.saveScreenshot(Filename.fromOsSpecific(str(path.resolve()))):
+        raise RuntimeError(f"could not write {path}")

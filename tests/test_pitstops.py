@@ -1,0 +1,114 @@
+"""Pit stops in a race, and what a race hands to the weekend (race/pitstops.py, race/race.py)."""
+import numpy as np
+import pytest
+
+from f1sim.car.condition_params import HARD, INTERMEDIATE
+from f1sim.race.drivers import RaceDrivers
+from f1sim.race.race import Race
+from f1sim.race.strategy import Decision
+from f1sim.race.weekend import Weekend
+from f1sim.sim.weather import Sky, Weather
+
+
+def call_at(lap_left, compound=HARD):
+    """A strategist that stops once, when `lap_left` laps are left."""
+    return lambda now, model: Decision(compound if now.laps_left == lap_left and not now.used else None, 0.0, "told to")
+
+
+def race_with(strategist, cars=2, laps=3, start_m=300.0):
+    race = Race("Spielberg", cars=cars, laps=laps, wearing=True, pits=True, fuel=20)
+    race.pits._strategist = strategist
+    length = race.sim.tracks[0].length
+    for c in range(cars):
+        race.place(c, distance=length - 900 - 40.0 * c, speed=55)
+    return race
+
+
+def drive(race, until, limit_s=120):
+    drivers, seen = RaceDrivers(race), []
+    while not until(race) and race.t < limit_s:
+        race.step(drivers.act())
+        seen.append((race.sim.v.copy(), race.pits.inside.copy(), race.pits._d.copy(), race.distance.copy()))
+    assert until(race), f"not reached after {race.t:.0f} s"
+    return seen
+
+
+def test_a_called_car_gets_new_tyres_obeys_the_limit_and_rejoins():
+    race = race_with(call_at(2))
+    seen = drive(race, lambda r: r.pits.stops.min() == 1 and not r.pits.inside.any())
+    lane, sim = race.pits.lane, race.sim
+    assert race.sim.condition.state.compound.tolist() == [HARD, HARD] and not race.out.any()
+    assert len(race.pits.used[0]) == 1 and race.hits.sum() == 0
+    for v, inside, d, _ in seen:
+        limited = inside & (d > lane.limit_start + 3) & (d < lane.limit_end - 3)
+        assert (v[limited] <= lane.speed_limit + 0.6).all()
+    distance = np.array([row[3] for row in seen])
+    assert (np.diff(distance, axis=0) > -0.5).all() and np.diff(distance, axis=0).max() < 6
+    for _ in range(40):
+        race.step(RaceDrivers(race).act())
+    assert not sim.off.any() and (sim.v > 15).all() and (sim.laps >= 1).all()
+
+
+def test_a_stop_costs_about_what_the_strategist_is_told():
+    race = race_with(lambda now, model: Decision(None, 0.0, ""), cars=1)
+    end = race.sim.tracks[0].length + 900
+    drive(race, lambda r: r.distance[0] > end)
+    stayed = race.t
+    race = race_with(call_at(2), cars=1)
+    drive(race, lambda r: r.distance[0] > end)
+    assert race.t - stayed == pytest.approx(race.pits.pit_loss, abs=4.0)
+
+
+def test_team_mates_queue_for_one_box():
+    race = race_with(call_at(2))
+    seen = drive(race, lambda r: r.pits.stops.min() == 1)
+    both = [d for _, inside, d, _ in seen if inside.all()]
+    assert both and min(abs(d[0] - d[1]) for d in both) > 5
+
+
+def test_laps_after_the_flag_do_not_count():
+    race = Race("Spielberg", cars=2, laps=1)
+    length = race.sim.tracks[0].length
+    race.place(0, distance=length - 20, lateral=2.0, speed=60)
+    race.place(1, distance=length - 60, lateral=-2.0, speed=60)
+    while not race.finished and race.t < 10:
+        race.step(np.zeros((2, 2)))
+    race.sim.travelled[1] += 0.7 * length
+    assert race.laps_done.tolist() == [1, 1] and race.result() == [0, 1]
+
+
+def test_qualifying_order_sets_the_grid_and_the_result_gives_points():
+    order = [2, 0, None, 1]
+    race = Race("Spielberg", cars=3, laps=1, order=order)
+    assert race.order.position.tolist() == [2, 3, 1]
+    with pytest.raises(ValueError, match="every car once"):
+        Race("Spielberg", cars=3, order=[0, 1, 1])
+    weekend = Weekend(2025, {0: "A", 1: "A", 2: "B"}, laps=1)
+    qualifying = weekend.start_qualifying(0.0)
+    qualifying.finish()
+    length = race.sim.tracks[0].length
+    for c, behind in ((2, 20), (0, 60), (1, 100)):
+        race.place(c, distance=length - behind, lateral=2.0 * (c - 1), speed=60)
+    while not race.finished and race.t < 10:
+        race.step(np.zeros((3, 2)))
+    points = weekend.finish("race", race.result(), race.laps_done, fastest_lap=race.fastest_lap)
+    assert points[2] > points[0] > points[1]
+
+
+def test_pit_stops_need_tyres_that_wear():
+    with pytest.raises(ValueError, match="wearing"):
+        Race("Spielberg", cars=2, pits=True)
+
+
+def test_cars_on_slicks_come_in_for_intermediates_and_stay_on_the_wet_road():
+    race = Race("Spielberg", cars=2, laps=9, wearing=True, pits=True, fuel=20, effects=[Sky(Weather(water=0.15, rain=2.0))])
+    length = race.sim.tracks[0].length
+    for c in range(2):
+        race.sim.fit(c, fuel=20, compound="medium")
+        race.place(c, distance=length - 900 - 60.0 * c, speed=25)
+    drivers = RaceDrivers(race)
+    while race.t < 90:
+        race.step(drivers.act())
+    assert race.sim.condition.state.compound.tolist() == [INTERMEDIATE, INTERMEDIATE]
+    assert race.pits.stops.tolist() == [1, 1] and not race.out.any()
+    assert (race.distance > 1.4 * length).all()

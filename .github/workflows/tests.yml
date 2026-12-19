@@ -1,0 +1,24 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Install core and test dependencies
+        run: uv sync
+      - name: Install CPU-only PyTorch and Stable-Baselines3
+        run: |
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install "stable-baselines3>=2.9" "sb3-contrib>=2.9"
+      - name: Run tests (the 3D viewer needs a display, so its test is skipped)
+        run: uv run --no-sync pytest -q --ignore=tests/test_viewer.py

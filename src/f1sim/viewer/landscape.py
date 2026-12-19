@@ -1,0 +1,261 @@
+"""Procedural scenery around a circuit: trees, stands, pits, buildings, barriers and hills.
+
+Pure numpy. It suits each circuit's setting but is invented: it does not copy the real buildings.
+"""
+from __future__ import annotations
+
+import zlib
+from dataclasses import dataclass
+
+import numpy as np
+from scipy.spatial import cKDTree
+
+from f1sim.track.mesh import MeshData, find_crossings, visual_height
+
+from .shapes import EMPTY, at, boxes, merge, quads, shadows, trees
+from .themes import THEMES
+
+VERGE_M, BARRIER_M, STREET_BARRIER_M = 14.0, 17.0, 3.5
+STREET_FRONT_M = 34.0  # from a street circuit's edge to the middle of the nearest buildings
+STAND_LENGTH_M, STAND_ROWS, ROW_DEPTH_M, ROW_RISE_M, SEAT_M = 50.0, 12, 0.95, 0.62, 0.8
+STAND_SETBACK_M, PIT_SETBACK_M = 24.0, 22.0
+PIT_BAY_M, PIT_BAYS = 14.0, 16
+CORNER_STANDS = 7
+WINDOW_TILE_M = 14.0  # the facade texture is four floors
+GROUND_TILE_M = 9.0
+CITY_HEIGHT_M = 60.0  # taller themes put their buildings further away, as a skyline
+SHIRTS = np.array([(0.85, 0.12, 0.12), (0.95, 0.95, 0.95), (0.12, 0.25, 0.65), (0.98, 0.55, 0.08),
+                   (0.10, 0.10, 0.12), (0.95, 0.85, 0.20), (0.10, 0.55, 0.45)])
+PAINT = np.array([(0.93, 0.91, 0.86), (0.80, 0.72, 0.62), (0.72, 0.78, 0.84), (0.95, 0.95, 0.95), (0.70, 0.50, 0.42)])
+
+
+@dataclass(frozen=True)
+class Part:
+    mesh: MeshData
+    uvs: np.ndarray | None = None
+    foot: np.ndarray | None = None  # (V, 2) ground position of the object each vertex belongs to
+
+
+def build_landscape(track, name: str) -> dict[str, Part]:
+    theme = THEMES[name]
+    rng = np.random.default_rng(zlib.crc32(name.encode()))
+    site = _Site(track)
+    stands, pits = _stands(track, site, rng), _pits(track, site)
+    walls, roofs = _buildings(track, site, theme, rng)
+    forest, shade = _trees(track, site, theme, rng)
+    return {"shadows": Part(shade), "stands": Part(stands), "pits": Part(pits),
+            "gantry": Part(_gantry(track)), "barriers": Part(_barriers(track, site, STREET_BARRIER_M if theme.street else BARRIER_M)), "trees": Part(forest),
+            "walls": walls, "roofs": roofs, "bridge": Part(_bridge(track, theme)),
+            "hills": Part(_hills(track, theme, rng))}
+
+
+class _Site:
+    """Knows where the road is and where objects already stand."""
+
+    def __init__(self, track):
+        self._road = cKDTree(track.centre)
+        self._half = np.maximum(track.w_left, track.w_right)
+        self._taken = np.zeros((0, 3))
+
+    def gap(self, points) -> np.ndarray:
+        """Metres from each point to the nearest road edge, anywhere on the lap."""
+        distance, i = self._road.query(points)
+        return distance - self._half[i]
+
+    def free(self, points, radius: float) -> np.ndarray:
+        if not len(self._taken):
+            return np.ones(len(points), dtype=bool)
+        apart = np.hypot(points[:, None, 0] - self._taken[None, :, 0], points[:, None, 1] - self._taken[None, :, 1])
+        return (apart > self._taken[None, :, 2] + radius).all(axis=1)
+
+    def claim(self, points, radius: float, margin: float) -> bool:
+        """Reserve the ground if it is free and at least `margin` metres off every road."""
+        points = np.atleast_2d(points)
+        if (self.gap(points) < margin).any() or not self.free(points, radius).all():
+            return False
+        self._taken = np.vstack([self._taken, np.column_stack([points, np.full(len(points), radius)])])
+        return True
+
+
+def _frame(track, s, side, setback):
+    """Point `setback` metres outside the road edge, the direction of travel, and the way out."""
+    right, left = track.widths_at(s)
+    x, y, heading = track.pose_at(s, side * ((left if side > 0 else right) + setback))
+    forward = np.array([np.cos(heading), np.sin(heading)])
+    return np.array([x, y]), forward, side * np.array([-forward[1], forward[0]])
+
+
+def _sides(track):
+    return (track.left, track.normal), (track.right, -track.normal)
+
+
+def _barriers(track, site, setback) -> MeshData:
+    """Steel rail on both sides, left out where it would cross another piece of road."""
+    parts = []
+    for edge, out in _sides(track):
+        line = edge + out * setback
+        clear = site.gap(line) > setback - 1.5
+        a, b = line, np.roll(line, -1, axis=0)
+        keep = clear & np.roll(clear, -1)
+        for low, high, tone in ((0.0, 0.35, 0.42), (0.35, 0.72, 0.74), (0.72, 1.1, 0.60)):
+            ring = np.stack([at(a, low), at(b, low), at(b, high), at(a, high)], axis=1)
+            parts.append(quads(ring[keep], (tone, tone, tone * 1.03)))
+    return merge(parts)
+
+
+def _stands(track, site, rng) -> MeshData:
+    """Grandstands along the start straight and outside the biggest corners."""
+    spots = [(k * (STAND_LENGTH_M + 6), -_pit_side(track)) for k in range(-3, 4)]
+    bend = np.abs(track.curvature)
+    for _ in range(CORNER_STANDS):
+        i = int(bend.argmax())
+        outside = -1 if track.curvature[i] > 0 else 1
+        spots += [(track.s[i] + shift, outside) for shift in (-45, 15)]
+        away = np.abs((track.s - track.s[i] + track.length / 2) % track.length - track.length / 2)
+        bend = np.where(away < 250, 0, bend)
+    return merge([_stand(*frame, rng) for s, side in spots if (frame := _stand_frame(track, site, s, side))])
+
+
+def _stand_frame(track, site, s, side):
+    front, forward, out = _frame(track, s, side, STAND_SETBACK_M)
+    depth = STAND_ROWS * ROW_DEPTH_M + 2
+    footprint = [front + forward * a * STAND_LENGTH_M / 2 + out * d
+                 for a in (-1, -0.5, 0, 0.5, 1) for d in (0, depth / 2, depth)]
+    return (front, forward, out) if site.claim(footprint, 6.0, BARRIER_M + 1.5) else None
+
+
+def _stand(front, forward, out, rng) -> MeshData:
+    rows, depth = np.arange(STAND_ROWS), STAND_ROWS * ROW_DEPTH_M
+    step_height = 1.2 + rows * ROW_RISE_M
+    steps = boxes(at(front + out * ((rows + 0.5) * ROW_DEPTH_M)[:, None], 0.0), forward,
+                  np.column_stack([np.full(STAND_ROWS, STAND_LENGTH_M), step_height, np.full(STAND_ROWS, ROW_DEPTH_M)]),
+                  (0.62, 0.63, 0.66))
+    r, c = np.nonzero(rng.random((STAND_ROWS, int(STAND_LENGTH_M / SEAT_M))) < 0.82)
+    seat = front + out * ((r + 0.5) * ROW_DEPTH_M)[:, None] + forward * ((c + 0.5) * SEAT_M - STAND_LENGTH_M / 2)[:, None]
+    crowd = boxes(at(seat, step_height[r]), forward, (0.48, 0.75, 0.3), SHIRTS[rng.integers(len(SHIRTS), size=len(r))])
+    heads = boxes(at(seat, step_height[r] + 0.75), forward, (0.22, 0.26, 0.22), (0.78, 0.58, 0.45))
+    top = 1.2 + depth / ROW_DEPTH_M * ROW_RISE_M + 4.2
+    back = boxes(at((front + out * (depth + 0.3))[None], 0), forward, (STAND_LENGTH_M, top, 0.4), (0.82, 0.84, 0.87))
+    roof = boxes(at((front + out * depth * 0.55)[None], top), forward, (STAND_LENGTH_M + 1, 0.35, depth + 2), (0.92, 0.93, 0.95))
+    ends = np.linspace(-STAND_LENGTH_M / 2 + 1, STAND_LENGTH_M / 2 - 1, 6)[:, None]
+    posts = boxes(at(front + out * depth * 0.75 + forward * ends, 0), forward, (0.3, top, 0.3), (0.55, 0.57, 0.6))
+    return merge([steps, crowd, heads, back, roof, posts])
+
+
+def _pit_side(track) -> int:
+    """Pits go inside the loop: left for an anticlockwise lap, right for a clockwise one."""
+    x, y = track.centre.T
+    return 1 if np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y) > 0 else -1
+
+
+def _pits(track, site) -> MeshData:
+    side, parts = _pit_side(track), []
+    for k in range(PIT_BAYS):
+        front, forward, out = _frame(track, (k - PIT_BAYS / 2) * PIT_BAY_M, side, PIT_SETBACK_M)
+        corners = [front + forward * a * PIT_BAY_M / 2 + out * d for a in (-1, 1) for d in (0, 14)]
+        if not site.claim(corners, 0.1, BARRIER_M + 1.5):
+            continue
+        fascia = [(0.80, 0.12, 0.12), (0.15, 0.30, 0.65)][k % 2]
+        for d, h, size, rgb in ((8.0, 0.0, (PIT_BAY_M, 4.6, 12), (0.88, 0.89, 0.91)),
+                                (1.9, 0.0, (PIT_BAY_M - 2.5, 3.6, 0.3), (0.10, 0.11, 0.13)),  # garage door
+                                (1.8, 3.8, (PIT_BAY_M, 0.6, 0.3), fascia),
+                                (8.8, 4.6, (PIT_BAY_M, 3.4, 10), (0.30, 0.42, 0.52)),         # glazed lounge
+                                (7.2, 8.0, (PIT_BAY_M + 0.2, 0.5, 15), (0.94, 0.95, 0.96))):
+            parts.append(boxes(at((front + out * d)[None], h), forward, size, rgb))
+    return merge(parts)
+
+
+def _gantry(track) -> MeshData:
+    """Start lights over the line."""
+    forward, out = track.tangent[0], track.normal[0]
+    left, right = track.w_left[0] + 2.5, track.w_right[0] + 2.5
+    centre = track.centre[0] + forward * 6
+    feet = centre + out * np.array([[left], [-right]])
+    middle = (centre + out * (left - right) / 2)[None]
+    lamps = middle + out * (np.arange(5) - 2)[:, None] * 1.3 - forward * 0.5
+    return merge([boxes(at(feet, 0), forward, (0.5, 7.4, 0.5), (0.35, 0.36, 0.40)),
+                  boxes(at(middle, 6.4), forward, (0.7, 1.4, left + right), (0.14, 0.15, 0.18)),
+                  boxes(at(lamps, 6.75), forward, (0.2, 0.7, 0.7), (0.95, 0.08, 0.05))])
+
+
+def _scatter(track, site, rng, count, near, far, radius) -> np.ndarray:
+    """Random clustered points `near` to `far` metres from the road and clear of other objects."""
+    clumps = track.centre[rng.integers(len(track.s), size=max(1, count // 12))]
+    clumps = clumps + rng.normal(0, far * 0.5, clumps.shape)
+    points = clumps[rng.integers(len(clumps), size=count * 5)] + rng.normal(0, 28, (count * 5, 2))
+    gap = site.gap(points)
+    points = points[(gap > near) & (gap < far)]
+    return points[site.free(points, radius)][:count]
+
+
+def _trees(track, site, theme, rng) -> tuple[MeshData, MeshData]:
+    spots = _scatter(track, site, rng, theme.trees, BARRIER_M + 8, 330, 5.0)
+    n = len(spots)
+    height = rng.uniform(8, 17, n) * (0.75 if theme.tree_kind == "palm" else 1.0)
+    tint = rng.uniform(0.78, 1.22, (n, 1)) * rng.uniform(0.93, 1.07, (n, 3))
+    return trees(theme.tree_kind, spots, height, rng.uniform(0, 2 * np.pi, n), tint), shadows(spots, height)
+
+
+def _buildings(track, site, theme, rng) -> tuple[Part, Part]:
+    low, high = theme.building_height
+    near, far = (160, 1100) if high > CITY_HEIGHT_M else (60, 600)
+    if theme.street:
+        near, far = STREET_FRONT_M, 500
+    spots = [p for p in _scatter(track, site, rng, theme.buildings * 4, near, far, 25.0) if site.claim(p, 24.0, near)]
+    spots = np.array(spots[: theme.buildings]).reshape(-1, 2)
+    n = len(spots)
+    if n == 0:
+        return Part(EMPTY, np.zeros((0, 2))), Part(EMPTY)
+    size = np.column_stack([rng.uniform(16, 34, n), low + (high - low) * rng.random(n) ** 2, rng.uniform(13, 24, n)])
+    turn = rng.uniform(0, np.pi, n)
+    block = boxes(at(spots, 0), np.column_stack([np.cos(turn), np.sin(turn)]), size, PAINT[rng.integers(len(PAINT), size=n)])
+    run = np.concatenate([size[:, 0], size[:, 0], size[:, 2], size[:, 2]]) / WINDOW_TILE_M
+    rise = np.tile(size[:, 1], 4) / WINDOW_TILE_M
+    uvs = np.zeros((4 * n, 4, 2))
+    uvs[:, 1:3, 0], uvs[:, 2:, 1] = run[:, None], rise[:, None]
+    split = 16 * n  # walls first, then roofs
+    is_wall = block.triangles.max(axis=1) < split
+    walls = MeshData(block.vertices[:split], block.triangles[is_wall], block.colors[:split])
+    roofs = MeshData(block.vertices[split:], block.triangles[~is_wall] - split, block.colors[split:] * [0.6, 0.6, 0.62, 1])
+    foot = np.repeat(spots, 4, axis=0)
+    return Part(walls, uvs.reshape(-1, 2), np.tile(foot, (4, 1))), Part(roofs, foot=foot)
+
+
+def _bridge(track, theme) -> MeshData:
+    """Grass banks and a deck edge under raised road, open where the lower road passes through."""
+    h = visual_height(track)
+    if not h.any():
+        return EMPTY
+    passing = np.zeros(len(h), dtype=bool)
+    for lower, _ in find_crossings(track):
+        x, y, _ = track.pose_at(lower)
+        passing |= (h > 0.3) & (np.hypot(*(track.centre - (x, y)).T) < 22)
+    parts = []
+    for edge, out in _sides(track):
+        foot = edge + out * np.minimum(1.6 * h, VERGE_M)[:, None]
+        for keep, bottom, low, rgb in (((h > 0.05) & ~passing, foot, 0 * h, np.array(theme.grass) * 0.9),
+                                       (passing, edge, h - 1.0, (0.62, 0.62, 0.64))):
+            top, base = at(edge, h - 0.02), at(bottom, low)
+            ring = np.stack([top, np.roll(top, -1, axis=0), np.roll(base, -1, axis=0), base], axis=1)
+            parts.append(quads(ring[keep], rgb))
+    return merge(parts)
+
+
+def _hills(track, theme, rng) -> MeshData:
+    """Three ridges on the horizon, paler with distance."""
+    low, high = track.centre.min(axis=0), track.centre.max(axis=0)
+    middle, reach = (low + high) / 2, float((high - low).max()) / 2
+    angle = np.linspace(0, 2 * np.pi, 360, endpoint=False)
+    i, j = np.arange(360), (np.arange(360) + 1) % 360
+    horizon, parts = np.array(theme.horizon), []
+    for distance, share, haze in ((6500, 1.0, 0.72), (5000, 0.62, 0.52), (3800, 0.34, 0.32)):
+        waves = sum(rng.uniform(0.4, 1) / k**0.75 * np.sin(k * angle + rng.uniform(0, 2 * np.pi))
+                    for k in (2, 3, 5, 8, 13, 21, 34, 55))
+        top = theme.hill_height * share * (0.25 + 0.75 * (waves - waves.min()) / np.ptp(waves))
+        ring = middle + (reach + distance) * np.column_stack([np.cos(angle), np.sin(angle)])
+        crest = np.array(theme.hill_colour) * (1 - haze) + horizon * haze
+        rgba = np.ones((720, 4))
+        rgba[:360, :3], rgba[360:, :3] = crest * 0.6 + horizon * 0.4, crest
+        parts.append(MeshData(np.vstack([at(ring, -60.0), at(ring, top)]),
+                              np.vstack([np.column_stack([i, j, i + 360]), np.column_stack([j, j + 360, i + 360])]), rgba))
+    return merge(parts)

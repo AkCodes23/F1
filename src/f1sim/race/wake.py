@@ -1,0 +1,99 @@
+"""Slipstream (less drag) and dirty air (less downforce) behind other cars.
+
+Downforce: published FIA CFD figures for a car following 10 m and 20 m behind, front axle to front
+axle (The Race, 26 Nov 2025, "Revealed: The data on F1's worsening dirty air problem"):
+    2019 cars      keeps 55% at 10 m, 65% at 20 m
+    2022 baseline  keeps 85% at 10 m, 95% at 20 m  (a magazine feature on issuu gives 82% and 96%)
+    2025 cars      keeps 65% at 10 m, 80% at 20 m
+    2026 baseline  keeps 80% at 10 m, 90% at 20 m  (projected, not measured on real cars)
+An exponential through the two points gives the other distances; that shape is an ESTIMATE.
+
+Drag: no public figure by distance was found for modern cars, so all drag numbers are ESTIMATES.
+They lie between 13% directly behind (a simple model, arXiv 2503.05421) and up to 23% very close
+(early-1990s car, Durham University study by J. Newbon).
+
+Width of the wake, the build-up beside the car and the fade-out far behind are ESTIMATES too.
+"""
+from __future__ import annotations
+
+from typing import NamedTuple
+
+import numpy as np
+from numba import njit
+
+from .groups import check_race, group, wrapped_gap
+
+FULL_WAKE_M = 5.6          # one car length: closer than this the cars overlap side by side
+FADE_START_M, FADE_END_M = 100.0, 150.0
+WAKE_HALF_WIDTH_M = 1.0    # standard deviation of the sideways profile at the car...
+WAKE_SPREAD = 0.04         # ...and how much it grows per metre behind
+
+
+class WakeParams(NamedTuple):
+    """Share lost by the following car, centre to centre, directly behind."""
+    downforce_loss_10m: float
+    downforce_loss_20m: float
+    drag_loss_10m: float
+    drag_loss_20m: float
+
+
+ERAS: dict[str, WakeParams] = {
+    "2019": WakeParams(0.45, 0.35, 0.23, 0.17),
+    "2022": WakeParams(0.15, 0.05, 0.15, 0.10),
+    "2025": WakeParams(0.35, 0.20, 0.18, 0.13),
+    "2026": WakeParams(0.20, 0.10, 0.18, 0.13),
+}
+DEFAULT = ERAS["2026"]
+
+
+def wake_effect(s: np.ndarray, lateral: np.ndarray, race: np.ndarray, active: np.ndarray,
+                lap_length: np.ndarray, params: WakeParams = DEFAULT) -> tuple[np.ndarray, np.ndarray]:
+    """(drag multiplier, downforce multiplier) per car, both 1 in clean air.
+
+    Distances follow the road, so a wake bends with the corner and never reaches another road.
+    With several cars ahead only the strongest wake counts.
+    """
+    if not all(0 < loss < 1 for loss in params) or params[0] <= params[1] or params[2] <= params[3]:
+        raise ValueError("wake losses must be between 0 and 1 and shrink with distance")
+    lap_length = np.asarray(lap_length, dtype=np.float64)
+    return _wake(np.asarray(s) % lap_length, np.asarray(lateral, dtype=np.float64), check_race(race),
+                 np.asarray(active, dtype=np.bool_), lap_length,
+                 *_decay(params.drag_loss_10m, params.drag_loss_20m),
+                 *_decay(params.downforce_loss_10m, params.downforce_loss_20m))
+
+
+def _decay(at_10m: float, at_20m: float) -> tuple[float, float]:
+    """(start, rate) of start * exp(-rate * gap) through both points."""
+    return at_10m * at_10m / at_20m, float(np.log(at_10m / at_20m)) / 10.0
+
+
+@njit(cache=True)
+def _smoothstep(t):
+    t = min(max(t, 0.0), 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+@njit(cache=True)
+def _wake(s, lateral, race, active, lap_length, drag_0, drag_rate, down_0, down_rate):
+    drag, down = np.ones(len(s)), np.ones(len(s))
+    cars, starts = group(race, active)
+    # Most the wake can take away in each 10 m band: lets us skip cars that cannot be the strongest
+    bands = 10.0 * np.arange(int(FADE_END_M / 10.0) + 1)
+    most_drag, most_down = drag_0 * np.exp(-drag_rate * bands), down_0 * np.exp(-down_rate * bands)
+    for r in range(len(starts) - 1):
+        row = cars[starts[r]:starts[r + 1]]
+        for a in row:
+            for b in row:
+                gap = wrapped_gap(s[a], s[b], lap_length[a])
+                if gap <= 0.0 or gap >= FADE_END_M:
+                    continue
+                band = int(gap * 0.1)
+                if 1.0 - drag[a] >= most_drag[band] and 1.0 - down[a] >= most_down[band]:
+                    continue
+                side = (lateral[b] - lateral[a]) / (WAKE_HALF_WIDTH_M + WAKE_SPREAD * gap)
+                shape = _smoothstep(gap / FULL_WAKE_M)
+                shape *= _smoothstep((FADE_END_M - gap) / (FADE_END_M - FADE_START_M))
+                fall = 0.5 * side * side
+                drag[a] = min(drag[a], 1.0 - shape * drag_0 * np.exp(-fall - drag_rate * gap))
+                down[a] = min(down[a], 1.0 - shape * down_0 * np.exp(-fall - down_rate * gap))
+    return drag, down
