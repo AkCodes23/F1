@@ -27,22 +27,34 @@ fastest real qualifying laps of 2023 to 2025.
 
 ![All twelve original circuits from the overview camera](docs/images/circuits.jpg)
 
-## Early results
+## First comparison
 
-Best lap at Spielberg after 15 minutes of tuning per algorithm (real pole: 62.94 s). One run per setting, so small
-gaps may be luck. The longer multi-circuit finals are still to run.
+Each algorithm trained for 40 minutes of wall-clock time. Pace is lap time divided by the real pole lap, so 1.00 is
+pole and lower is faster. The rule-based expert driver is shown for reference.
 
-| Algorithm | Best lap | Gap to real pole |
-|---|---|---|
-| Apprentice | 67.00 s | +4.06 s |
-| FastTD3 | 68.08 s | +5.14 s |
-| PPO | 68.65 s | +5.71 s |
-| FlashSAC | 74.55 s | +11.61 s |
-| TQC | 82.75 s | +19.81 s |
-| SAC | 86.73 s | +23.79 s |
-| CrossQ | 94.40 s | +31.46 s |
+| Algorithm | 14 circuits: completed | 14 circuits: pace | 14 circuits: crash rate | Realistic car, Spielberg: pace | 2 unseen circuits: completed |
+|---|---|---|---|---|---|
+| FlashSAC | 14 | 1.14 | 0.1% | 1.01 | 1 |
+| FastTD3 | 14 | 1.14 | 0.6% | 0.99 | 0 |
+| Apprentice | 14 | 1.08 | 1.0% | 0.99 | 0 |
+| PPO | 11 | 1.17 | 19% | 1.00 | 1 |
+| TQC | 11 | 1.35 | 13% | 1.19 | 2 |
+| SAC | 9 | 1.29 | 22% | 1.23 | 1 |
+| CrossQ | 0 | n/a | 96% | 1.45 | 0 |
+| *Rule-based expert* | *14* | *1.07* | *0.9%* | *1.05* | *2* |
 
-The apprentice learns from an expert's demonstrations first; every other algorithm starts from nothing.
+Silverstone and Suzuka are held out as the unseen circuits. How far to trust this:
+
+- **One run per algorithm.** Small gaps, such as FlashSAC against FastTD3, are ties.
+- **Laps at or under 1.00 do not mean the agents beat real drivers.** Most likely the simulated car is still slightly
+  too fast. The check against real lap data has not been done yet.
+- **Pace counts completed circuits only,** which flatters PPO, TQC and SAC.
+- **The apprentice starts from the expert's demonstrations,** so its lead is not learned from scratch. On 14 circuits it
+  roughly matches the expert.
+- **The best saved model of each run is used.** FastTD3 was unstable late in its realistic-car run.
+- **Equal time, not exactly equal compute.** FlashSAC ran faster after the others finished, other jobs shared the
+  machine during some runs, and the tuning setups were not identical.
+- **No algorithm generalises well yet** to circuits it has not trained on.
 
 ## Getting started
 
