@@ -1,6 +1,6 @@
 # Feature build, started 2026-12-19
 
-Features the owner picked, built side by side. Each group owns its files; nobody edits another group's files.
+Features chosen for the realism build, developed side by side. Each group owns its files; nobody edits another group's files.
 Shared files (`sim/batch.py`, `sim/dynamics.py`, `sim/kernel.py`, `sim/telemetry.py`, `viewer/session.py`,
 `viewer/race.py`, `pyproject.toml`) belong to the integrator.
 

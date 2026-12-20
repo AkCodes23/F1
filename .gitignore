@@ -18,6 +18,8 @@ out/
 
 # Real-lap telemetry from OpenF1: fetched locally, not redistributed
 data/reference/
+data/local/
+data/pit_lanes/
 
 # Generated caches and textures
 data/cache/

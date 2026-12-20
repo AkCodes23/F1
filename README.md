@@ -11,8 +11,8 @@ fastest real qualifying laps of 2023 to 2025.
 
 ## What is in it
 
-- **16 circuits** at 1:1 scale, with height and banking where a source gives them: Monza, Silverstone, Spa, Suzuka,
-  Melbourne, Catalunya, Budapest, Spielberg, Sakhir, Yas Marina, Montreal, Austin, Monaco, Singapore, Jeddah and Baku.
+- **23 of the 24 circuits of 2025** at 1:1 scale, with height and banking where a source gives them, and run-off,
+  barriers and catch fences from OpenStreetMap where they are mapped. Las Vegas is built but waits for a better width.
 - **Three cars.** A simple point-mass car for fast experiments; a 2025-style car whose parameters are fitted to real
   laps; and `f1-2025-calibrated`, which corrects its braking, power and drag after a check against real laps (see
   [`docs/CALIBRATION.md`](docs/CALIBRATION.md)). Optional effects, each off by default so earlier results stay
@@ -25,6 +25,7 @@ fastest real qualifying laps of 2023 to 2025.
   run side by side, so no method wins by getting more compute.
 - **Full races** of up to 22 cars: qualifying, parc fermé, pit stops and strategy, fuel and tyre saving, race control
   with yellow flags, safety cars, blue flags and penalties, and points. Race drivers follow a minimum-lap-time racing line.
+- **Season mode**: a whole championship, one weekend at a time, with power-unit parts that wear across rounds.
 - **Two viewers.** An Ursina viewer (pure Python) for live training and Grands Prix, with seven telemetry pages,
   click-to-onboard cameras and a car you can drive yourself. And an experimental Godot 4 viewer with TV cameras, an
   automatic TV director, a timing tower, original liveries and replays.
@@ -73,6 +74,8 @@ uv run f1sim-watch runs/<run> --expert # one driver at several stages of trainin
 uv run f1sim-drive --rival expert      # drive yourself against the expert
 uv run f1sim-live                      # watch every run that is training right now
 uv run python -m f1sim.viewer.grand_prix --cars 22 --laps 10 --drive   # a Grand Prix, with you on the grid
+uv run f1sim-season new --file seasons/first.json --cars 22   # start a season
+uv run f1sim-season next --file seasons/first.json            # run its next weekend
 uv run pytest                          # tests
 ```
 
@@ -110,8 +113,9 @@ when it is missing.
 ## Data and licences
 
 The code is under the MIT licence (see [`LICENSE`](LICENSE)). The circuit data keeps its own licences:
-TUMFTM racetrack-database under LGPL-3.0 ([`data/tracks/`](data/tracks/SOURCE.md)) and bacinger/f1-circuits under
-MIT ([`data/tracks_v2/`](data/tracks_v2/SOURCE.md)).
+TUMFTM racetrack-database under LGPL-3.0 ([`data/tracks/`](data/tracks/SOURCE.md)), bacinger/f1-circuits under
+MIT ([`data/tracks_v2/`](data/tracks_v2/SOURCE.md)), and run-off and barriers derived from OpenStreetMap,
+© OpenStreetMap contributors, under the Open Database License 1.0 ([`data/runoff/`](data/runoff/SOURCE.md)).
 
 This is an unofficial hobby project. It is not affiliated with Formula 1, the FIA or any team. F1 and Formula 1 are
-trademarks of Formula One Licensing B.V. Liveries in the viewer are original designs.
+trademarks of Formula One Licensing B.V. Teams, liveries and trackside boards in the viewer are invented.

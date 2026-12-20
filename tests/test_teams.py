@@ -1,4 +1,4 @@
-"""The eight real teams of the race window, and how the cars of a field are paired."""
+"""The eight teams of the race window (invented, no real ones), and how the cars of a field are paired."""
 import numpy as np
 import pytest
 
