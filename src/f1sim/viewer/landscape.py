@@ -1,4 +1,4 @@
-"""Procedural scenery around a circuit: trees, stands, pits, buildings, barriers and hills.
+"""Procedural scenery around a circuit: trees, stands, pits, buildings, barriers, fences, boards and hills.
 
 Pure numpy. It suits each circuit's setting but is invented: it does not copy the real buildings.
 """
@@ -17,9 +17,11 @@ from .pit_area import pit_area
 from .runoff_ground import runoff_ground
 from .shapes import EMPTY, at, boxes, merge, quads, shadows, trees
 from .themes import THEMES
+from .trackside import FENCE_BACK_M, barriers, boards, fences, sides
 
 VERGE_M, BARRIER_M, STREET_BARRIER_M = 14.0, 17.0, 3.5
 BARRIER_ROOM_M = 0.2  # from the painted or loose ground to the barrier
+BEHIND_FENCE_M = 3.0  # from the catch fence to anything that stands behind it
 STREET_FRONT_M = 34.0  # from a street circuit's edge to the middle of the nearest buildings
 STAND_LENGTH_M, STAND_ROWS, ROW_DEPTH_M, ROW_RISE_M, SEAT_M = 50.0, 12, 0.95, 0.62, 0.8
 STAND_SETBACK_M = 24.0
@@ -47,16 +49,20 @@ def build_landscape(track, name: str, teams=None) -> dict[str, Part]:
     site, area = _Site(track), pit_area(track)
     if area:
         site.reserve(area.ground())
+    setback = STREET_BARRIER_M if theme.street else BARRIER_M
+    lines = sides(track, site.gap, setback, area)
+    site.fence(np.column_stack([line.away for line in lines]))
     pits, feet = area.solids(teams) if area else (EMPTY, None)
     stands = _stands(track, site, rng, area)
-    setback = STREET_BARRIER_M if theme.street else BARRIER_M
     large, spots = landmarks(track, site, theme, np.random.default_rng(zlib.crc32(name.encode()) + 1))
     walls, roofs = _buildings(track, site, theme, rng)
     forest, shade = _trees(track, site, theme, rng)
+    barrier = np.column_stack([line.away for line in lines]) - BARRIER_ROOM_M
     return {"shadows": Part(shade), "stands": Part(stands), "pits": Part(pits, foot=feet),
-            "gantry": Part(_gantry(track, area)), "barriers": Part(_barriers(track, site, setback, area)), "trees": Part(forest),
+            "gantry": Part(_gantry(track, area)), "barriers": Part(barriers(lines, theme.street)), "trees": Part(forest),
+            "fences": Part(*fences(lines)), "boards": Part(*boards(lines)),
             "walls": walls, "roofs": roofs, "bridge": Part(_bridge(track, theme)),
-            "runoff": Part(runoff_ground(track, setback - BARRIER_ROOM_M, area, theme.runoff)),
+            "runoff": Part(runoff_ground(track, float(barrier.max()), area, theme.runoff, barrier)),
             "landmarks": Part(large, foot=spots), "hills": Part(_hills(track, theme, rng))}
 
 
@@ -67,6 +73,25 @@ class _Site:
         self._road = cKDTree(track.centre)
         self._half = np.maximum(track.w_left, track.w_right)
         self._taken = np.zeros((0, 3))
+        self._track = track
+        self._fence = np.zeros((len(track.s), 2))
+
+    def fence(self, away) -> None:
+        """(n, 2) metres from the road's edge, left and right, to the barrier: nothing may stand before its fence."""
+        self._fence = np.asarray(away, dtype=float) + FENCE_BACK_M + BEHIND_FENCE_M
+
+    def fence_at(self, s: float, side: int, reach: float = 0.0) -> float:
+        """Metres from the road's edge to where things may stand on side +1 (left) or -1 (right), the most within `reach`
+        metres of `s`."""
+        track = self._track
+        near = np.abs((track.s - s + track.length / 2) % track.length - track.length / 2) <= max(reach, track.length / len(track.s))
+        return float(self._fence[near, 0 if side > 0 else 1].max())
+
+    def behind_fence(self, points) -> np.ndarray:
+        """Whether each point lies behind the catch fence of the nearest piece of road."""
+        _, i = self._road.query(points)
+        lateral = ((points - self._track.centre[i]) * self._track.normal[i]).sum(axis=1)
+        return self.gap(points) >= self._fence[i, np.where(lateral > 0, 0, 1)]
 
     def gap(self, points) -> np.ndarray:
         """Metres from each point to the nearest road edge, anywhere on the lap."""
@@ -86,7 +111,7 @@ class _Site:
     def claim(self, points, radius: float, margin: float) -> bool:
         """Reserve the ground if it is free and at least `margin` metres off every road."""
         points = np.atleast_2d(points)
-        if (self.gap(points) < margin).any() or not self.free(points, radius).all():
+        if (self.gap(points) < margin).any() or not self.behind_fence(points).all() or not self.free(points, radius).all():
             return False
         self._taken = np.vstack([self._taken, np.column_stack([points, np.full(len(points), radius)])])
         return True
@@ -104,23 +129,6 @@ def _sides(track):
     return (track.left, track.normal), (track.right, -track.normal)
 
 
-def _barriers(track, site, setback, area) -> MeshData:
-    """Steel rail on both sides, left out where it would cross another piece of road. It goes round the pits."""
-    parts = []
-    for side, (edge, out) in zip((1, -1), _sides(track)):
-        away, wanted = np.full(len(edge), setback), np.ones(len(edge), dtype=bool)
-        if area:
-            away, wanted = area.rail(setback, side)
-        line = edge + out * away[:, None]
-        clear = wanted & (site.gap(line) > away - 1.5)
-        a, b = line, np.roll(line, -1, axis=0)
-        keep = clear & np.roll(clear, -1)
-        for low, high, tone in ((0.0, 0.35, 0.42), (0.35, 0.72, 0.74), (0.72, 1.1, 0.60)):
-            ring = np.stack([at(a, low), at(b, low), at(b, high), at(a, high)], axis=1)
-            parts.append(quads(ring[keep], (tone, tone, tone * 1.03)))
-    return merge(parts)
-
-
 def _stands(track, site, rng, area) -> MeshData:
     """Grandstands along the start straight and outside the biggest corners."""
     spots = [(k * (STAND_LENGTH_M + 6), -area.lane.side if area else 1) for k in range(-3, 4)]
@@ -135,7 +143,7 @@ def _stands(track, site, rng, area) -> MeshData:
 
 
 def _stand_frame(track, site, s, side):
-    front, forward, out = _frame(track, s, side, STAND_SETBACK_M)
+    front, forward, out = _frame(track, s, side, max(STAND_SETBACK_M, site.fence_at(s, side, STAND_LENGTH_M)))
     depth = STAND_ROWS * ROW_DEPTH_M + 2
     footprint = [front + forward * a * STAND_LENGTH_M / 2 + out * d
                  for a in (-1, -0.5, 0, 0.5, 1) for d in (0, depth / 2, depth)]
@@ -184,7 +192,7 @@ def _scatter(track, site, rng, count, near, far, radius) -> np.ndarray:
     points = clumps[rng.integers(len(clumps), size=count * 5)] + rng.normal(0, 28, (count * 5, 2))
     gap = site.gap(points)
     points = points[(gap > near) & (gap < far)]
-    return points[site.free(points, radius)][:count]
+    return points[site.free(points, radius) & site.behind_fence(points)][:count]
 
 
 def _trees(track, site, theme, rng) -> tuple[MeshData, MeshData]:

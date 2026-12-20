@@ -1,7 +1,7 @@
 """Gravel and asphalt beside the road, where data/runoff has them, as one mesh that lies on the ground. Pure numpy.
 
-Grass is the ground itself. How much of the data is mapped and how much an estimate: data/runoff/SOURCE.md. The barriers
-of the picture stand at a distance of their own, so the bands end there at the latest.
+Grass is the ground itself. How much of the data is mapped and how much an estimate: data/runoff/SOURCE.md. The bands end
+at the barriers of the picture (trackside.py), which stand where the data puts them.
 """
 from __future__ import annotations
 
@@ -27,8 +27,9 @@ INSIDE = np.vstack([np.eye(4), (np.eye(4) + np.roll(np.eye(4), 1, axis=1)) / 2, 
                     np.full((1, 4), 0.25)])
 
 
-def runoff_ground(track, reach: float, area, paint=None) -> MeshData:
-    """On flat ground. `reach`: where the bands end at the latest, in m beyond the road. `paint`: colour of the asphalt."""
+def runoff_ground(track, reach: float, area, paint=None, barrier=None) -> MeshData:
+    """On flat ground. `reach`: where the bands end at the latest, in m beyond the road. `paint`: colour of the asphalt.
+    `barrier`: (n, 2) where they end at each station, LEFT and RIGHT, if nearer than `reach`."""
     beside = load_runoff(track)
     if beside is None:
         return EMPTY
@@ -36,6 +37,8 @@ def runoff_ground(track, reach: float, area, paint=None) -> MeshData:
     parts = []
     for side, edge, out in ((LEFT, track.left, track.normal), (RIGHT, track.right, -track.normal)):
         until = np.minimum(beside.until[:, side], _room(track, edge, out, reach)[:, None])
+        if barrier is not None:
+            until = np.minimum(until, barrier[:, side, None])
         start = np.column_stack([np.zeros(len(until)), until[:, :-1]])
         for band in range(until.shape[1]):
             for name, rgb in colours.items():

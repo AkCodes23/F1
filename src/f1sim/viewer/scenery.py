@@ -11,7 +11,7 @@ from ursina.shaders import unlit_shader
 
 from f1sim.track.mesh import MeshData, build_roadside, build_track_meshes, edge_heights
 
-from . import textures
+from . import textures, trackside
 from .decals import sheet_texture
 from .landscape import GROUND_TILE_M, Part, build_landscape
 from .pit_area import clear_kerbs, clear_posts, graded, pit_area
@@ -51,7 +51,7 @@ def to_entity(data: MeshData, depth_offset: int = 0, uvs=None, **options) -> Ent
 @lru_cache(maxsize=None)
 def _texture(kind: str) -> Texture:
     """Tiling texture with mipmaps, so it does not shimmer at speed."""
-    made = Texture(getattr(textures, kind)(), filtering="mipmap")
+    made = Texture(getattr(textures if hasattr(textures, kind) else trackside, kind)(), filtering="mipmap")
     panda = made._texture
     panda.setWrapU(SamplerState.WM_repeat)
     panda.setWrapV(SamplerState.WM_repeat)
@@ -95,6 +95,7 @@ def draw_track(road, n_cars: int | None = None) -> list[Entity]:
     if area:
         solid += _pits(road, area, parts["pits"], teams)
         solid += _signs(road, area, teams, n_cars) if teams else []
+    solid += _trackside(terrain, parts)
     if len(parts["walls"].mesh.vertices):
         solid.append(to_entity(terrain.raised(parts["walls"].mesh, parts["walls"].foot), uvs=parts["walls"].uvs, texture=_texture("facade")))
     scene.fog_color = color.rgb(*theme.horizon)
@@ -107,6 +108,19 @@ def _runoff(terrain, mesh) -> list[Entity]:
     if not len(mesh.vertices):
         return []
     return [to_entity(settled(terrain.raised(mesh), terrain.at), RUNOFF_OFFSET, uvs=mesh.vertices[:, [0, 2]] / GROUND_TILE_M, texture=_texture("ground"))]
+
+
+def _trackside(terrain, parts) -> list[Entity]:
+    """Advertising boards, and the wire of the catch fences, which one sees through."""
+    made = []
+    if len(parts["boards"].mesh.vertices):
+        made.append(to_entity(terrain.raised(parts["boards"].mesh), uvs=parts["boards"].uvs, texture=_texture("board_texture")))
+    if len(parts["fences"].mesh.vertices):
+        wire = to_entity(terrain.raised(parts["fences"].mesh), uvs=parts["fences"].uvs, texture=_texture("fence_texture"))
+        wire.setTransparency(TransparencyAttrib.MAlpha)
+        wire.setDepthWrite(False)
+        made.append(wire)
+    return made
 
 
 def _pits(road, area, solids, teams) -> list[Entity]:

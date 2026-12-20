@@ -301,18 +301,19 @@ class PitArea:
         behind = self.garage + self.box_out * self.depth / 2
         return np.vstack([lane[::2], np.column_stack([behind, np.full(len(behind), 11.0)])])
 
-    def rail(self, setback: float, side: int | None = None) -> tuple[np.ndarray, np.ndarray]:
+    def rail(self, setback, side: int | None = None) -> tuple[np.ndarray, np.ndarray]:
         """Per station of the circuit: how far the barrier stands off the road, and whether there is one.
 
-        `side`: +1 left, -1 right; by default the side of the pits."""
+        `setback`: where it would stand without the pits, one figure or one per station. `side`: +1 left, -1 right; by
+        default the side of the pits."""
         track, side = self.track, side or self.lane.side
-        away, keep = np.full(len(track.s), setback), np.ones(len(track.s), dtype=bool)
+        away, keep = np.array(np.broadcast_to(setback, len(track.s)), dtype=float), np.ones(len(track.s), dtype=bool)
         edge, out = (track.left, track.normal) if side > 0 else (track.right, -track.normal)
         shifts, window = np.arange(0.5, RAIL_REACH_M, 0.5), self._road.window
         spots = edge[window, None] + out[window, None] * shifts[None, :, None]
         paved = self.covers(spots.reshape(-1, 2)).reshape(len(window), -1)
         furthest = np.where(paved.any(axis=1), shifts[len(shifts) - 1 - paved[:, ::-1].argmax(axis=1)], 0.0)
-        away[window] = np.maximum(setback, np.where(furthest > 0, furthest + RAIL_GAP_M, 0.0))
+        away[window] = np.maximum(away[window], np.where(furthest > 0, furthest + RAIL_GAP_M, 0.0))
         along = self.place(edge[window] + out[window] * away[window, None])[0]
         keep[window] = (along < self.garages[0] - 2) | (along > self.garages[1] + 2) | (furthest == 0)
         leap = np.abs(np.roll(away, -1) - away) > RAIL_LEAP_M
