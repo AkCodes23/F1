@@ -214,20 +214,20 @@ def test_models_drive_only_where_they_were_trained_and_on_the_car_they_know():
 
 def test_drivers_are_found_by_name_also_when_there_are_more_models_by_now(monkeypatch):
     sac, ppo, rules = Entrant("SAC", pace=0.7), Entrant("PPO", pace=0.6), Entrant("Rules")
-    monkeypatch.setattr("f1sim.viewer.field.trained_field", lambda: (sac, rules))
+    monkeypatch.setattr("f1sim.race.field.trained_field", lambda: (sac, rules))
     entries = sessions.new_entries()
     assert [e.name for e in entries] == ["SAC", "Rules"] and entries[0].team != entries[1].team
-    monkeypatch.setattr("f1sim.viewer.field.trained_field", lambda: (ppo, sac, rules))
+    monkeypatch.setattr("f1sim.race.field.trained_field", lambda: (ppo, sac, rules))
     assert sessions.field_of(entries, 0) == (sac, rules)
-    monkeypatch.setattr("f1sim.viewer.field.trained_field", lambda: (rules,))
+    monkeypatch.setattr("f1sim.race.field.trained_field", lambda: (rules,))
     with pytest.raises(ValueError, match="SAC"):
         sessions.field_of(entries, 0)
 
 
 def test_rule_based_drivers_come_two_to_a_team_and_keep_their_pace():
-    entries = sessions.new_entries(22)
+    entries = sessions.new_entries(16)
     teams = [e.team for e in entries]
-    assert len(set(teams)) == 11 and all(teams.count(t) == 2 for t in teams)
+    assert len(set(teams)) == 8 and all(teams.count(t) == 2 for t in teams)
     field = sessions.field_of(entries, 5)
     assert field == sessions.field_of(entries, 5) and field != sessions.field_of(entries, 6)
     assert all(0.92 <= e.pace <= 1 for e in field)

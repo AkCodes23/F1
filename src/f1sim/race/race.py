@@ -21,7 +21,7 @@ from .pitstops import PitStops
 from .order import DetectionLines, RaceOrder, count_overtakes, race_order
 from .realism import NOTHING
 from .trouble import Trouble
-from .wake import ERAS, wake_effect
+from .wake import ERAS, axles, wake_effect
 
 HARD_HIT = 14.0            # m/s closing speed that breaks the car (ESTIMATE)
 STANDING_MPS, STANDING_S = 2.0, 8.0    # slower than this for this long: stuck
@@ -47,6 +47,7 @@ class Race:
             raise ValueError("a race needs the realistic car")
         sim.free_drive = True  # going wide costs time, it does not stop the car
         self.laps, self.seed, self.wake = laps, seed, ERAS[era]
+        self.wake_shift = 0.0  # dirty air takes more from the front: race/wake.py `axles`; full_race sets it for the corrected car
         self.realism, self.starts = NOTHING, None  # human and race-day features (realism.py), off
         self.trouble = Trouble(sim)
         self.damage = self.trouble.damage
@@ -150,7 +151,10 @@ class Race:
         sim = self.sim
         drag, down = wake_effect(sim.s, sim.lateral, self._race, ~self.absent, self._lap, self.wake)
         sim.cond[:, COND["drag"]] = drag
-        sim.cond[:, COND["lift_front"]] = sim.cond[:, COND["lift_rear"]] = down
+        if self.wake_shift:
+            sim.cond[:, COND["lift_front"]], sim.cond[:, COND["lift_rear"]] = axles(down, sim.car.aero_front, self.wake_shift)
+        else:
+            sim.cond[:, COND["lift_front"]] = sim.cond[:, COND["lift_rear"]] = down
         allowed = np.zeros(sim.n_cars, dtype=bool)
         for i, (start, end) in enumerate(self.zones):
             inside = (sim.s - start) % self._lap < (end - start) % self._lap

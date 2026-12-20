@@ -18,13 +18,30 @@ SELECTION_CARS, SELECTION_SEED = 48, 123  # used during training to pick the bes
 REPORT_CARS, REPORT_SEED = 240, 2026     # fresh starts for reported figures, so selection cannot flatter them
 
 
+def _zero_schedule(_progress_remaining: float) -> float:
+    return 0.0
+
+
+# Inference-only load: bypass training schedule closures that may capture PosixPath on Linux runs.
+_INFERENCE_CUSTOM_OBJECTS = {
+    "learning_rate": 0.0,
+    "lr_schedule": _zero_schedule,
+    "clip_range": _zero_schedule,
+}
+
+
 def load_policy(path: Path):
     """Returns act(observations) -> actions. The run's config.json says which algorithm wrote the file."""
     from .algorithms import model_class
+    from .parallel import ParallelAgent
 
     path = Path(path)
     config = json.loads((path.parent / "config.json").read_text())
-    model = model_class(config["algo"]).load(path, device="cpu")
+    cls = model_class(config["algo"])
+    if isinstance(cls, type) and issubclass(cls, ParallelAgent):
+        model = cls.load(path, device="cpu")
+    else:
+        model = cls.load(path, device="cpu", custom_objects=_INFERENCE_CUSTOM_OBJECTS)
     act = lambda obs: model.predict(obs, deterministic=True)[0]
     act.racing = config.get("racing", False)  # trained among other cars: it wants what race/sights.py shows
     act.extras = tuple(name for name in config.get("extras", ()) if name != "past")

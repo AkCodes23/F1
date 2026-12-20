@@ -9,7 +9,8 @@ from panda3d.core import AntialiasAttrib, Filename, SamplerState, TransparencyAt
 from ursina import Entity, Mesh, Texture, Ursina, camera, color, scene, window
 from ursina.shaders import unlit_shader
 
-from f1sim.track.mesh import MeshData, build_roadside, build_track_meshes, edge_heights
+from f1sim.track.mesh import (MeshData, build_brake_boards, build_drs_lines, build_grid_boxes, build_roadside,
+                              build_rubber_groove, build_track_meshes, edge_heights)
 
 from . import textures, trackside
 from .decals import sheet_texture
@@ -26,7 +27,8 @@ WINDOW_SIZE = (1600, 900)
 SHADOW_OFFSET = 4   # shadows lie on the ground, whose triangles they do not match exactly
 TREE_SHADOWS = "tree shadows"  # by this name rain.py finds them: there are none under a grey sky
 RUNOFF_OFFSET = 1
-PAINT_OFFSETS = {"lines": 2, "kerbs": 2, "start": 3}
+GROOVE_ALPHA = 0.55
+PAINT_OFFSETS = {"groove": 1, "lines": 2, "kerbs": 2, "drs": 2, "start": 3, "grid": 3}
 
 
 def open_window(title: str, offscreen: bool = False) -> Ursina:
@@ -84,11 +86,9 @@ def draw_track(road, n_cars: int | None = None) -> list[Entity]:
     shade = to_entity(terrain.raised(parts["shadows"].mesh), SHADOW_OFFSET, name=TREE_SHADOWS)
     shade.setTransparency(TransparencyAttrib.MAlpha)
     shade.setDepthWrite(False)
-    paint = build_track_meshes(track, height, road.bank)
-    paint["kerbs"] = clear_kerbs(paint["kerbs"], area)
     solid = [ground, shade, *_runoff(terrain, parts["runoff"].mesh), _road(track, *edge_heights(track, height, road.bank)),
-             to_entity(clear_posts(build_roadside(track, height)["posts"], area))]
-    solid += [to_entity(paint[key], offset) for key, offset in PAINT_OFFSETS.items()]
+             to_entity(clear_posts(build_roadside(track, height)["posts"], area)),
+             *_track_paint(road, height, area)]
     solid += [to_entity(terrain.raised(parts[name].mesh, parts[name].foot)) for name in ("stands", "barriers", "trees", "roofs", "bridge", "landmarks")
               if len(parts[name].mesh.vertices)]
     solid.append(to_entity(area.raised(road, parts["gantry"]) if area else terrain.raised(parts["gantry"].mesh)))
@@ -101,6 +101,41 @@ def draw_track(road, n_cars: int | None = None) -> list[Entity]:
     scene.fog_color = color.rgb(*theme.horizon)
     set_haze(True)
     return backdrop + solid
+
+
+def _track_paint(road, height, area) -> list[Entity]:
+    """Road markings, rubber groove, DRS lines, starting grid boxes, and braking boards."""
+    track = road.track
+    paint = build_track_meshes(track, height, road.bank)
+    paint["kerbs"] = clear_kerbs(paint["kerbs"], area)
+    paint["groove"] = build_rubber_groove(track, height, road.bank)
+    paint["drs"] = build_drs_lines(track, _drs_zones(road), height, road.bank)
+    paint["grid"] = build_grid_boxes(track, height, road.bank)
+    made = []
+    for key, offset in PAINT_OFFSETS.items():
+        if not len(paint[key].vertices):
+            continue
+        entity = to_entity(paint[key], offset)
+        if key == "groove":
+            entity.setTransparency(TransparencyAttrib.MAlpha)
+            entity.setColorScale(1, 1, 1, GROOVE_ALPHA)
+            entity.setDepthWrite(False)
+        made.append(entity)
+    brake_boards = build_brake_boards(track, height)
+    if len(brake_boards.vertices):
+        made.append(to_entity(brake_boards))
+    return made
+
+
+def _drs_zones(road) -> tuple[tuple[float, float], ...]:
+    """(start_s, end_s) tuples extracted from road.drs boolean mask, preserving wrap-around."""
+    drs = np.asarray(road.drs, dtype=bool)
+    if not drs.any() or drs.all():
+        return ()
+    s = road.track.s
+    starts = np.flatnonzero(drs & ~np.roll(drs, 1))
+    ends = np.flatnonzero(~drs & np.roll(drs, 1))
+    return tuple((float(s[i]), float(s[ends[np.searchsorted(ends, i) % len(ends)]])) for i in starts)
 
 
 def _runoff(terrain, mesh) -> list[Entity]:

@@ -48,9 +48,10 @@ class Use:
     failed: tuple[bool, ...]        # the engine broke
 
     def __post_init__(self):
-        if type(self.number) is not int or type(self.sprint) is not bool or len(self.stress) != len(self.failed):
+        if (not isinstance(self.number, int) or isinstance(self.number, bool)
+                or not isinstance(self.sprint, bool) or len(self.stress) != len(self.failed)):
             raise ValueError("a weekend needs a number, whether it had a sprint, and the same cars in both lists")
-        if not all(isinstance(s, (int, float)) and 0 <= s < 10 for s in self.stress) or not all(type(f) is bool for f in self.failed):
+        if not all(isinstance(s, (int, float)) and 0 <= s < 10 for s in self.stress) or not all(isinstance(f, bool) for f in self.failed):
             raise ValueError("stress must be between 0 and 10, and failed true or false")
 
 
@@ -93,7 +94,7 @@ class Parts:
 
     def __post_init__(self):
         numbers = [u.number for u in self.weekends]
-        if type(self.cars) is not int or self.cars < 1 or numbers != sorted(set(numbers)) or any(n < 1 for n in numbers):
+        if not isinstance(self.cars, int) or isinstance(self.cars, bool) or self.cars < 1 or numbers != sorted(set(numbers)) or any(n < 1 for n in numbers):
             raise ValueError("parts need at least one car, and weekends with rising numbers")
         if any(len(u.stress) != self.cars for u in self.weekends):
             raise ValueError(f"every weekend needs all {self.cars} cars")

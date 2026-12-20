@@ -7,7 +7,7 @@ from f1sim.car.setup import Setup, tuned
 from f1sim.sim.batch import BatchSim
 from f1sim.sim.garage import Garage
 from f1sim.sim.power_unit import PowerUnit
-from f1sim.sim.telemetry import Telemetry, channels
+from f1sim.sim.telemetry import Channel, Telemetry, channels
 from f1sim.sim.weather import Sky, Weather
 from f1sim.viewer.pages import fill, pages
 
@@ -91,3 +91,30 @@ def test_a_race_reports_places_gaps_and_stops():
     old = session.sim
     session.restart()  # just opened: nothing to run again
     assert session.sim is old
+
+
+def test_engine_page_shows_mguh_direct_power_only_when_modelled():
+    base = channels(CAR, wearing=True)
+    engine_base = next(p for p in pages(base) if p.title == "Engine and battery")
+    assert "MGU-H direct" not in {f.title for f in engine_base.figures}
+
+    unmodelled = (*base, Channel("mguh_direct_power", "ERS", "kW", "direct", None))
+    engine_unmodelled = next(p for p in pages(unmodelled) if p.title == "Engine and battery")
+    assert "MGU-H direct" not in {f.title for f in engine_unmodelled.figures}
+
+    modelled = (*base, Channel("mguh_direct_power", "ERS", "kW", "direct", lambda p: 0.0))
+    engine_modelled = next(p for p in pages(modelled) if p.title == "Engine and battery")
+    fig = next(f for f in engine_modelled.figures if f.title == "MGU-H direct")
+    assert fill(fig.pattern, {"mguh_direct_power": 42.0}) == "42 kW"
+
+
+def test_race_session_surfaces_mguh_direct_power_and_dirty_air():
+    from f1sim.viewer.grand_prix import RaceSession
+    session = RaceSession("Spielberg", cars=2, laps=1)
+    for _ in range(5):
+        session.step()
+    offered = {p.title: {f.title for f in p.figures} for p in pages(session.telemetry.channels)}
+    assert "MGU-H direct" in offered["Engine and battery"]
+    assert "Dirty air" in offered["Race"]
+    now = session.telemetry.latest(0)
+    assert np.isfinite(now["mguh_direct_power"]) and np.isfinite(now["dirty_air"])

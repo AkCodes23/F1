@@ -16,8 +16,8 @@ from f1sim.sim.tyre_laps import race_lap, stint
 from f1sim.sim.wearing import matched_engine
 
 LAPS = 70
-WARM, EARLY = 3, 20        # laps between which the steady loss is read
-FALLEN_OFF = 0.5           # s beyond the steady loss
+WARM_SEARCH, FIT_LAPS = 15, 15  # start after each tyre's peak grip so warm-up never flattens the slope
+FALLEN_OFF = 0.5                 # s beyond the steady loss
 TARGET = Path(__file__).resolve().parents[1] / "src/f1sim/race/tyre_plans.py"
 HEAD = '''"""What the pit wall expects of the 2025 tyres at each circuit. Written by tools/make_tyre_plans.py: do not edit the table.
 
@@ -48,18 +48,24 @@ def plan(circuit: str) -> tuple:
     lap = race_lap(circuit, car)
     seconds = lap.seconds(stint(lap, for_circuit(circuit, matched_engine(car)), LAPS).grip)
     ages = np.arange(LAPS)
-    lines = [np.polyfit(ages[WARM:EARLY], seconds[WARM:EARLY, tyre], 1) for tyre in range(3)]
+    warms = [int(np.argmin(seconds[:WARM_SEARCH, tyre])) for tyre in range(3)]
+    lines = [np.polyfit(ages[w:w + FIT_LAPS], seconds[w:w + FIT_LAPS, tyre], 1) for tyre, w in enumerate(warms)]
     found = []
-    for tyre, (wear, new) in enumerate(lines):
+    for tyre, (w, (wear, new)) in enumerate(zip(warms, lines)):
         off = np.flatnonzero(seconds[:, tyre] - (new + wear * ages) > FALLEN_OFF)
-        off = off[off > WARM]
+        off = off[off > w]
         found.append((round(float(new - lines[1][1]), 2) + 0.0, round(max(float(wear), 0.0), 3), int(off[0]) if len(off) else LAPS))
     return tuple(found)
 
 
 def main() -> None:
+    from f1sim.track.road import circuits
+
     rows = []
+    known = circuits(race_car(CORRECTED, "Spielberg"))
     for circuit in CIRCUITS:
+        if circuit not in known:
+            continue
         rows.append(f'    "{circuit}": {plan(circuit)},\n')
         print(rows[-1], end="", flush=True)
     TARGET.write_text(HEAD + "".join(rows) + TAIL, encoding="utf-8", newline="\n")

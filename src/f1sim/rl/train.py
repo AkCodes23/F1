@@ -168,6 +168,7 @@ def parse(arguments=None) -> argparse.Namespace:
     parser.add_argument("--processes", type=int, default=4, help="with --racing: so many share the circuits")
     parser.add_argument("--decay", action="store_true", help="shrink the learning rate over the budget")
     parser.add_argument("--randomise", action="store_true", help="randomise grip, drag and fuel per episode for generalisation")
+    parser.add_argument("--race-focus", action="store_true", help="encourage wheel-to-wheel racing rewards and tighter starts (racing.py)")
     parser.add_argument("--device", choices=["cpu", "cuda"], help="default: the GPU where it helps and is available")
     parser.add_argument("--upgraded", action="store_true", help="the learner upgrades of upgrades.py (after the 2026-12-20 round)")
     parser.add_argument("--name", help="run folder name")
@@ -183,6 +184,8 @@ def parse(arguments=None) -> argparse.Namespace:
         parser.error(f"{args.algo} has these variants: {', '.join(VARIANTS[args.algo])}")
     if args.extras and not args.racing:
         parser.error("--extras belong to --racing")
+    if args.race_focus and not args.racing:
+        parser.error("--race-focus belongs to --racing")
     args.decay = args.decay or bool(args.stage)
     return args
 
@@ -204,7 +207,7 @@ def main() -> None:
         from .split import SplitRacingVecEnv
         extras = known(set(args.extras) - {"past"})
         env = exam = SplitRacingVecEnv(args.tracks, cars, args.car, args.seed, args.processes, extras=extras,
-                                       randomise=args.randomise)
+                                       randomise=args.randomise, **({"race_focus": True} if args.race_focus else {}))
     else:
         env, exam = F1VecEnv(args.tracks, cars, args.car, args.seed, randomise=args.randomise), None
     budget = Budget(folder, args.tracks, args.car, args.minutes, args.evaluations, exam)

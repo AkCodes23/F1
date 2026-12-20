@@ -15,8 +15,8 @@ def put(race, car, s, lateral=0.0, speed=50.0):
 
 
 def test_the_field_starts_on_the_grid_in_order():
-    race = Race("Monza", cars=22)
-    assert race.order.position.tolist() == list(range(1, 23))
+    race = Race("Monza", cars=16)
+    assert race.order.position.tolist() == list(range(1, 17))
     np.testing.assert_allclose(-np.diff(race.distance), 8.0, atol=1e-6)
     assert not race.sim.off.any() and (race.sim.v == 0).all()
 
@@ -84,7 +84,7 @@ def test_drs_needs_a_car_within_a_second_at_detection():
 
 
 def test_a_race_starts_and_runs_without_a_pile_up():
-    race = Race("Spielberg", cars=22, laps=2, seed=0)
+    race = Race("Spielberg", cars=16, laps=2, seed=0)
     drivers = RaceDrivers(race)
     for _ in range(20 * 100):
         race.step(drivers.act())
@@ -114,7 +114,7 @@ def test_the_race_ends_when_everyone_still_running_has_finished():
 
 
 def test_leaving_the_grid_is_not_a_lap_on_the_tyres():
-    race = Race("Spielberg", cars=22, laps=2, wearing=True)
+    race = Race("Spielberg", cars=16, laps=2, wearing=True)
     drivers = RaceDrivers(race)
     while race.distance.min() < 10 and race.t < 60:
         race.step(drivers.act())

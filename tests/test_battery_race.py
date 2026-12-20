@@ -1,5 +1,4 @@
 """The battery over a race: spent on the best places of the lap, and no more than each lap gives back."""
-import numpy as np
 import pytest
 
 from f1sim.race.full_race import full_race
@@ -19,14 +18,15 @@ def test_cars_of_a_race_on_the_corrected_car_manage_their_battery_and_trained_on
 def test_the_battery_lasts_and_the_motor_still_helps_after_many_laps():
     session = RaceSession("Spielberg", cars=1, laps=9)
     race, state, at_line, used = session.race, session.sim.condition.state, [], []
-    capacity, lap, spent = session.sim.condition.car_params[0].store_capacity, 0, 0.0
+    capacity, lap, peak = session.sim.condition.car_params[0].store_capacity, 0, 0.0
     while not race.finished and race.t < 900:
-        before = state.deployed[0]
+        peak = max(peak, float(state.deployed[0]))
         session.step()
         if race.laps_done[0] > lap:
             lap = race.laps_done[0]
             at_line.append(state.charge[0] / capacity)
-            used.append(before / 1e6)
+            used.append(peak / 1e6)
+            peak = 0.0
     assert len(at_line) == 9
     assert all(0.35 < share < 0.95 for share in at_line[2:])  # the first stop, on lap 2 or 3, leaves it nearly full
     assert at_line[-1] == pytest.approx(at_line[-3], abs=0.08)  # it has settled
@@ -47,3 +47,33 @@ def test_a_player_can_choose_how_the_battery_is_used_and_the_driver_takes_it_bac
 
 def test_the_old_modes_keep_their_numbers():
     assert ERS_MODES[:5] == ("auto", "harvest", "balanced", "deploy", "off")
+
+
+def test_budget_smooths_alternating_income_swings_and_resets_on_renew():
+    import numpy as np
+    from f1sim.sim.energy_plan import Budget
+
+    budget = Budget(np.array([2.0e6]), np.array([4.0e6]), np.array([4.0e6]))
+    # Lap 1: income appears low (1.5 MJ) at charge 2.4 MJ (on target)
+    budget.update(np.array([0]), np.array([2.0e6]), np.array([3.5e6]))
+    budget.update(np.array([1]), np.array([0.0]), np.array([3.5e6]))
+    after_low = float(budget.joules[0])
+    # Lap 2: income swings high (2.5 MJ) at charge 2.4 MJ (on target)
+    budget.update(np.array([1]), np.array([2.0e6]), np.array([4.0e6]))
+    budget.update(np.array([2]), np.array([0.0]), np.array([4.0e6]))
+    after_high = float(budget.joules[0])
+    assert 1.5e6 < after_low < 2.5e6
+    assert abs(after_high - after_low) < 1.0e6
+    budget.renew(0, 4.0e6)
+    assert budget.joules[0] == pytest.approx(2.0e6)
+
+
+def test_budget_ignores_non_sequential_lap_jumps_from_place():
+    import numpy as np
+    from f1sim.sim.energy_plan import Budget
+
+    budget = Budget(np.array([2.0e6]), np.array([4.0e6]), np.array([4.0e6]))
+    budget.update(np.array([3]), np.array([2.0e6]), np.array([4.0e6]))
+    assert budget.joules[0] == pytest.approx(2.0e6)
+    budget.update(np.array([4]), np.array([0.0]), np.array([4.0e6]))
+    assert budget.joules[0] == pytest.approx(2.0e6 + 0.4 * (4.0e6 - 2.4e6))

@@ -153,7 +153,7 @@ def test_cars_on_slicks_come_in_for_intermediates_and_stay_on_the_wet_road():
 
 
 def start_tyres(**weather):
-    race = Race("Spielberg", cars=22, laps=6, wearing=True, pits=True, fuel=12.0, effects=[Sky(Weather(**weather))])
+    race = Race("Spielberg", cars=16, laps=6, wearing=True, pits=True, fuel=12.0, effects=[Sky(Weather(**weather))])
     return set(race.pits.choose_start_tyres(6))
 
 
@@ -202,3 +202,32 @@ def test_safety_car_and_vsc_lower_current_pit_loss_without_changing_future_pit_l
     race.distance[0] = 0.0
     assert not decide(replace(green, age=8, laps_left=12), race.pits.model).pit
     assert decide(replace(sc, age=8, laps_left=12, pit_loss=green.pit_loss - 10.0), race.pits.model).pit
+
+
+def test_closed_pit_lane_skips_strategist_and_damage_calls():
+    from f1sim.sim.damage import Damage
+
+    calls = []
+
+    def counting_strategist(now, model):
+        calls.append(now)
+        return Decision(None, 0.0, "")
+
+    race = Race("Spielberg", cars=1, laps=5, wearing=True, pits=True, fuel=20, effects=[Damage()])
+    race.pits._strategist = counting_strategist
+    race.place(0, distance=race.pits.lane.entry_s - 350.0, speed=55.0)
+    race.damage.nose[0] = 1.0
+    assert race.trouble.must_stop[0]
+
+    race.pits.closed = True
+    for _ in range(5):
+        race.pits.before_step()
+    assert calls == []
+    assert race.pits.calls[0] == -1
+    assert race.pits.log == []
+
+    race.pits.closed = False
+    race.pits.before_step()
+    assert len(calls) == 1
+    assert race.pits.calls[0] >= 0
+    assert len(race.pits.log) == 1 and race.pits.log[0][2].reason == "damage"

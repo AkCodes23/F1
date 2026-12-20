@@ -4,8 +4,8 @@ import numpy as np
 from f1sim.race.conduct import RacingDrivers
 from f1sim.race.control import RaceControl
 from f1sim.race.full_race import full_race
-from f1sim.race.giving_way import POSTS
-from f1sim.race.paths import LINE
+from f1sim.race.giving_way import IN_WAY_M, POSTS
+from f1sim.race.paths import LEFT, LINE, RIGHT
 from f1sim.race.realism import NOTHING, Realism
 
 
@@ -49,3 +49,73 @@ def test_the_car_behind_is_by_sooner_than_without():
         return next((k for k, (_, gap, *_) in enumerate(seen) if gap > 5), len(seen))
 
     assert passed_after(Realism(blue_flags=True)) < passed_after(NOTHING)
+
+
+def test_uncalm_rule_driver_keeps_usual_line_and_is_not_marked_could():
+    race = full_race("Monza", 2, 12, realism=Realism(blue_flags=True))
+    race.pits.own_call[:] = True
+    lap = race.sim.tracks[0].length
+    race.place(0, 3 * lap + 200.0, 0.0, 60.0)
+    race.place(1, 2 * lap + 260.0, 0.0, 60.0)
+    control = RaceControl(race)
+    drivers = RacingDrivers(race, control, pace=np.array([0.98, 0.94]), fast=True)
+    race.sim.lateral[0] = float(drivers.paths.lateral(LINE, race.sim.s[0]))
+    drivers.rules[:] = True
+    drivers._calm = np.ones(2, dtype=bool)
+    drivers._straight = lambda c, seconds: True
+    control.update()
+    drivers.way.update(np.zeros(2, dtype=bool), np.full(2, -1))
+    assert drivers.way.wanted[1]
+    assert drivers.way._clear_side(1, 60.0, 400.0) != LINE
+
+    drivers._calm[1] = False
+    drivers.rules[1] = True
+    chosen = drivers.way.path(1, np.array([0]), control.ahead[1], LINE)
+    assert chosen == LINE
+    assert not drivers.way._could[1]
+    assert drivers.way.side[1] == LINE
+
+    drivers._calm[1] = True
+    chosen_calm = drivers.way.path(1, np.array([0]), control.ahead[1], LINE)
+    assert chosen_calm != LINE
+    assert drivers.way._could[1]
+    assert drivers.way.side[1] == chosen_calm
+
+    drivers.way._could[1] = False
+    drivers.way.side[1] = LINE
+    drivers._calm[1] = False
+    drivers.rules[1] = False
+    chosen_human = drivers.way.path(1, np.array([0]), control.ahead[1], LINE)
+    assert chosen_human != LINE
+    assert drivers.way._could[1]
+    assert drivers.way.side[1] == LINE
+
+
+def test_clear_side_excludes_lapping_cars_physical_lateral_side():
+    race = full_race("Sakhir", 2, 12, realism=Realism(blue_flags=True))
+    race.pits.own_call[:] = True
+    lap = race.sim.tracks[0].length
+    race.place(0, 3 * lap + 4240.0, 0.0, 60.0)
+    race.place(1, 2 * lap + 4300.0, 0.0, 60.0)
+    control = RaceControl(race)
+    drivers = RacingDrivers(race, control, pace=np.array([0.98, 0.94]), fast=True)
+    control.update()
+    drivers.way.update(np.zeros(2, dtype=bool), np.full(2, -1))
+    assert drivers.way.wanted[1]
+    drivers.expert.path[0] = LINE
+    places = race.sim.s[1] + np.linspace(0.7 * 60.0, 3.0 * 60.0, 6)
+    line_ahead = drivers.paths.lateral(LINE, places)
+    left_room = np.abs(drivers.paths.lateral(LEFT, places) - line_ahead).min()
+    right_room = np.abs(drivers.paths.lateral(RIGHT, places) - line_ahead).min()
+    assert left_room > IN_WAY_M and right_room > IN_WAY_M
+
+    line_at_0 = float(drivers.paths.lateral(LINE, race.sim.s[0]))
+    race.sim.lateral[0] = line_at_0 + 1.0
+    assert drivers.way._clear_side(1, 60.0, 400.0) == RIGHT
+
+    race.sim.lateral[0] = line_at_0 - 1.0
+    assert drivers.way._clear_side(1, 60.0, 400.0) == LEFT
+
+    drivers.expert.path[0] = LEFT
+    race.sim.lateral[0] = line_at_0 - 1.0
+    assert drivers.way._clear_side(1, 60.0, 400.0) == LINE

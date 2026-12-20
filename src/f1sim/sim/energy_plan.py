@@ -16,6 +16,7 @@ BRAKING = -2.0               # m/s^2 in the speed profile: below this the car br
 CORNERING = 0.8              # share of the cornering grip in use above which full throttle is not possible [E]
 KEPT_CHARGE = 0.6            # charge at the line that a race aims for: room to defend and room to recover [E]
 CORRECTION = 0.4             # share of the distance to it that one lap makes up [E]
+INCOME_SMOOTH = 0.5          # exponential smoothing weight on per-lap measured income to damp full-store clipping [E]
 
 
 class LapPlan(NamedTuple):
@@ -63,18 +64,21 @@ class Budget:
 
     def __init__(self, income: np.ndarray, capacity: np.ndarray, most: np.ndarray):
         self.joules, self._capacity, self._most = income.copy(), capacity, most
+        self._base_income, self._income = income.copy(), income.copy()
         self._laps = np.zeros(len(income), dtype=np.int64)
         self._spent, self._charge = np.zeros(len(income)), capacity.copy()
 
     def update(self, laps: np.ndarray, deployed: np.ndarray, charge: np.ndarray) -> None:
         """Before each step, with the laps done, J spent since the line and J in the battery."""
-        crossed = laps > self._laps
+        crossed = laps == self._laps + 1
         if crossed.any():
-            income = self._spent + charge - self._charge
-            wanted = income + CORRECTION * (charge - KEPT_CHARGE * self._capacity)
+            measured = self._spent + charge - self._charge
+            self._income = np.where(crossed, (1.0 - INCOME_SMOOTH) * self._income + INCOME_SMOOTH * measured, self._income)
+            wanted = self._income + CORRECTION * (charge - KEPT_CHARGE * self._capacity)
             self.joules = np.where(crossed, np.clip(wanted, 0.0, self._most), self.joules)
             self._charge = np.where(crossed, charge, self._charge)
         self._laps, self._spent = laps.copy(), deployed.copy()
 
     def renew(self, c: int, charge: float) -> None:
         self._laps[c], self._spent[c], self._charge[c] = 0, 0.0, charge
+        self._income[c] = self.joules[c] = self._base_income[c]

@@ -1,9 +1,16 @@
 """Tests for RL evaluation CLI, equal-steps edge cases, randomisation, and multi-seed job generation."""
+import base64
 import json
+import pathlib
+import pickle
+import warnings
+import zipfile
 
+import gymnasium as gym
 import numpy as np
+import pytest
 
-from f1sim.rl import compare, env, evaluate, tune
+from f1sim.rl import algorithms, compare, env, evaluate, tune
 
 
 def test_evaluate_main_reads_car_and_racing_config(tmp_path, monkeypatch, capsys):
@@ -97,3 +104,111 @@ def test_tune_stage_jobs_supports_multiple_seeds(tmp_path, monkeypatch):
     assert jobs[1][jobs[1].index("--name") + 1] == "racing_many_ppo_s1"
     assert jobs[1][jobs[1].index("--seed") + 1] == "1"
     assert "--randomise" in jobs[0]
+
+
+class _PosixPathReduce:
+    """Pickles as pathlib.PosixPath('/tmp/cloud') so Windows deserialization raises NotImplementedError."""
+
+    def __reduce__(self):
+        return (pathlib.PosixPath, ("/tmp/cloud",))
+
+
+def _inject_posixpath_schedules(zip_path: pathlib.Path, keys: tuple[str, ...]) -> None:
+    payload = base64.b64encode(pickle.dumps(_PosixPathReduce())).decode("ascii")
+    tmp_zip = zip_path.with_suffix(".tmp.zip")
+    with zipfile.ZipFile(zip_path, "r") as src, zipfile.ZipFile(tmp_zip, "w") as dst:
+        for item in src.infolist():
+            raw = src.read(item.filename)
+            if item.filename == "data":
+                data = json.loads(raw)
+                for key in keys:
+                    data[key] = {":serialized:": payload}
+                raw = json.dumps(data).encode("utf-8")
+            dst.writestr(item, raw)
+    tmp_zip.replace(zip_path)
+
+
+def test_load_policy_avoids_posixpath_warnings_for_sb3_schedules(tmp_path):
+    from stable_baselines3 import PPO
+
+    class _DummyEnv(gym.Env):
+        def __init__(self):
+            self.observation_space = gym.spaces.Box(-1.0, 1.0, shape=(4,), dtype=np.float32)
+            self.action_space = gym.spaces.Box(-1.0, 1.0, shape=(2,), dtype=np.float32)
+
+        def reset(self, *, seed=None, options=None):
+            return np.zeros(4, dtype=np.float32), {}
+
+        def step(self, action):
+            return np.zeros(4, dtype=np.float32), 0.0, False, False, {}
+
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "config.json").write_text(json.dumps({"algo": "ppo", "racing": False}))
+    model_path = run / "best.zip"
+    PPO("MlpPolicy", _DummyEnv(), n_steps=8, batch_size=4, n_epochs=1, device="cpu").save(model_path)
+    _inject_posixpath_schedules(model_path, ("learning_rate", "lr_schedule", "clip_range"))
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        act = evaluate.load_policy(model_path)
+
+    posix_warnings = [w for w in caught if "PosixPath" in str(w.message)]
+    assert not posix_warnings, [str(w.message) for w in posix_warnings]
+    actions = act(np.zeros((3, 4), dtype=np.float32))
+    assert actions.shape == (3, 2)
+    assert np.all(np.isfinite(actions))
+    assert np.all((actions >= -1.0) & (actions <= 1.0))
+
+
+def test_load_policy_skips_custom_objects_for_parallel_agents(tmp_path, monkeypatch):
+    from f1sim.rl.parallel import ParallelAgent
+
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "config.json").write_text(json.dumps({"algo": "flashsac"}))
+    model_path = run / "best.zip"
+    model_path.write_bytes(b"")
+    seen = {}
+
+    class _FakeParallel(ParallelAgent):
+        @classmethod
+        def load(cls, path, device="cpu"):
+            seen["args"] = (path, device)
+            return cls.__new__(cls)
+
+        def predict(self, obs, deterministic=True):
+            return np.zeros((len(obs), 2), dtype=np.float32), None
+
+    monkeypatch.setattr(algorithms, "model_class", lambda algo: _FakeParallel)
+    act = evaluate.load_policy(model_path)
+    assert seen == {"args": (model_path, "cpu")}
+    assert np.all(act(np.zeros((2, 4), dtype=np.float32)) == 0.0)
+
+
+@pytest.mark.parametrize(
+    "rel_path",
+    [
+        "out/cloud_runs/racing_ppo/latest.zip",
+        "out/cloud_runs/racing_apprentice/latest.zip",
+    ],
+)
+def test_load_policy_live_cloud_checkpoints_zero_posixpath_warnings(rel_path):
+    from f1sim.rl.racing import RacingEpisodes
+
+    ckpt = pathlib.Path(__file__).resolve().parents[1] / rel_path
+    if not ckpt.exists():
+        pytest.skip(f"Cloud checkpoint missing: {ckpt}")
+    config = json.loads((ckpt.parent / "config.json").read_text())
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        act = evaluate.load_policy(ckpt)
+    posix_warnings = [w for w in caught if "PosixPath" in str(w.message)]
+    assert not posix_warnings, [str(w.message) for w in posix_warnings]
+    field = RacingEpisodes(
+        config["tracks"][0], 1, np.random.default_rng(0), config.get("car", "f1"),
+        10**9, racers=1, rivals=0, extras=act.extras,
+    )
+    actions = act(field.observe())
+    assert np.all(np.isfinite(actions))
+    assert np.all((actions >= -1.0) & (actions <= 1.0))

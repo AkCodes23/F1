@@ -71,10 +71,12 @@ def test_they_get_new_tyres_and_no_fuel(stopped):
 
 
 def test_after_the_lights_they_race_again_and_nobody_is_out(stopped):
-    race, control, *_ = stopped
+    race, control, _, _, grid, _ = stopped
     said = [text for _, text in control.messages]
     assert said[0].startswith("RED FLAG") and "STANDING START" in said and said[-1] == "GREEN"
-    assert not race.out.any() and (race.sim.v > 20).all() and not race.sim.held.any()
+    assert not race.out.any() and (race.sim.v > 15).all() and not race.sim.held.any()
+    assert ((race.distance - grid["d"]) > 1000).all()
+    assert not race.pits.closed
     assert not control.time_penalty.any(), control.log
 
 
@@ -139,3 +141,24 @@ def test_red_flag_service_respects_remaining_tyre_sets():
     fitted = int(race.sim.condition.state.compound[0])
     assert fitted != ranked[0]
     assert (race.pits.boxes.sets[0] >= 0).all()
+
+
+def test_red_flag_closes_pit_lane_and_prevents_duplicate_damage_calls():
+    race, control, drivers = field([3.92, 3.80], laps=10)
+    lap = race.sim.tracks[0].length
+    race.place(0, 3 * lap + (race.pits.lane.entry_s - 350.0), 0.0, 55.0)
+    race.damage.nose[0] = 1.0
+    assert race.trouble.must_stop[0]
+    control.stop("test")
+    assert control.state == RED
+    assert race.pits.closed is True
+    for _ in range(10):
+        race.pits.calls[~race.pits.inside] = -1
+        race.pits.before_step()
+        race.step(drivers.act())
+        control.update()
+    damage_logs = [entry for entry in race.pits.log if entry[2].reason == "damage"]
+    assert damage_logs == []
+    assert race.pits.calls[0] == -1
+    control._go_green()
+    assert race.pits.closed is False

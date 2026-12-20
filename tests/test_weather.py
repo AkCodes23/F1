@@ -1,4 +1,6 @@
 """Air, wind, rain and the track surface (sim/weather.py)."""
+import warnings
+
 import numpy as np
 import pytest
 
@@ -129,3 +131,41 @@ def test_impossible_weather_is_rejected(bad):
 def test_the_simple_car_has_no_effects():
     with pytest.raises(ValueError, match="dynamic"):
         BatchSim(["Monza"], 1, "f1", effects=[Sky()])
+
+
+@pytest.mark.parametrize("depth", [0.0, 0.5, 4.0])
+@pytest.mark.parametrize("speed", [0.0, 60.0, 95.0])
+def test_wet_grip_emits_no_runtime_warning(depth, speed):
+    n = 16
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        for tread in (0, 1, 2):
+            out = wet_grip(np.full(n, depth), np.full(n, speed), np.full(n, tread, dtype=np.int64))
+            assert out.shape == (n,) and np.all(np.isfinite(out))
+            assert np.all((out > 0.0) & (out <= 1.0))
+    runtime = [w for w in caught if issubclass(w.category, RuntimeWarning)]
+    assert not runtime, [str(w.message) for w in runtime]
+
+
+def test_wet_grip_handles_mixed_and_tiny_speeds_without_warning():
+    depths = np.full(16, 0.5)
+    speeds = np.array([0.0, -0.0, 1e-200, 1e-10, 0.5, 1.0, 30.0, 60.0] * 2)
+    treads = np.array([0, 1, 2, 0] * 4, dtype=np.int64)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = wet_grip(depths, speeds, treads)
+    runtime = [w for w in caught if issubclass(w.category, RuntimeWarning)]
+    assert not runtime, [str(w.message) for w in runtime]
+    assert np.all(np.isfinite(out))
+
+
+@pytest.mark.parametrize("water", [0.0, 1.0])
+@pytest.mark.parametrize("speed", [0.0, 60.0, 95.0])
+def test_grip_at_speed_emits_no_runtime_warning(water, speed):
+    sim, sky = straight(Weather(water=water), n=16, speed=speed, wearing=True)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = sky.grip_at_speed(sim, 70.0)
+    runtime = [w for w in caught if issubclass(w.category, RuntimeWarning)]
+    assert not runtime, [str(w.message) for w in runtime]
+    assert out.shape == (16,) and np.all(np.isfinite(out))

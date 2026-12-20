@@ -1,6 +1,6 @@
 """A whole race with everything simulated: python -m f1sim.viewer.grand_prix --laps 10
 
-One car for each trained algorithm and one for the rules. --drive adds a car for you, --cars 22 fills the grid with
+One car for each trained algorithm and one for the rules. --drive adds a car for you, --cars 16 fills the grid with
 rule-based drivers instead. G takes the wheel of the car you follow, at any moment, and gives it back. V chooses the
 weather, E the use of your battery, K shows the last pit stop again, P turns the telemetry pages. Pit stops, tyres, fuel,
 battery, set-ups, weather, ride height, damage, and race control with flags, safety car and penalties. A table of all
@@ -8,6 +8,7 @@ stops goes to out/pit_stops.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple, Sequence
@@ -17,6 +18,7 @@ import numpy as np
 from f1sim.car.params import CARS
 from f1sim.car.race_car import CORRECTED
 from f1sim.race.control import GREEN, ControlParams
+from f1sim.race.field import mixed_field
 from f1sim.race.full_race import full_race
 from f1sim.race.models import ModelDrivers
 from f1sim.race.red_flag import race_control
@@ -25,10 +27,12 @@ from f1sim.race.stop_log import write_stops
 from f1sim.race.telemetry import race_channels
 from f1sim.race.time_gaps import TimeGaps
 from f1sim.sim.climate import RoadHeat
+from f1sim.sim.cooling import Cooling
 from f1sim.sim.forecast import Forecast
 from f1sim.sim.power_unit import PowerUnit
-from f1sim.sim.telemetry import Telemetry
+from f1sim.sim.telemetry import Channel, Telemetry
 from f1sim.sim.weather import Sky, Weather
+from f1sim.sim.wheels import Wheels
 
 from .field import Entrant, trained_field
 from .liveries import LIVERIES, line_up
@@ -39,6 +43,24 @@ from .timing import clock
 CAR = CORRECTED         # corrected against real laps; "f1-2025" is the one that drivers were trained with
 
 BATTERY_MODES = ("race", "deploy", "harvest")  # that a player chooses from
+DIRTY_AIR_TEMP_C = 35.0  # intake-air rise in full wake [E], matching sim/full.py
+
+
+def _apply_realism(sim, split_yaw: bool, dirty_air_heating: bool) -> None:
+    """Enable opt-in Wheels/Cooling realism flags on this session without changing full_race defaults."""
+    for effect in sim.effects:
+        if split_yaw and isinstance(effect, Wheels):
+            effect.params = replace(effect.params, split_yaw=True)
+        elif dirty_air_heating and isinstance(effect, Cooling):
+            effect.params = replace(effect.params, dirty_air_temp=DIRTY_AIR_TEMP_C)
+
+
+def _mguh_direct_channels(sim) -> tuple[Channel, ...]:
+    """Expose direct MGU-H feed when the wearing/condition model is active."""
+    if sim.condition is None:
+        return ()
+    return (Channel("mguh_direct_power", "ERS", "kW", "from the exhaust turbine straight to the motor",
+                    lambda p: p.sim.condition.outputs.mguh_direct_power / 1e3),)
 
 
 class TowerRow(NamedTuple):
@@ -69,9 +91,12 @@ class RaceSession(Session):
 
     stop_log: Path | None = None    # folder for a table of all pit stops
 
-    def __init__(self, track: str, cars: int = 22, laps: int = 10, weather: Weather | None = None, seed: int = 0,
-                 log: Path | None = None, car: str = CAR, field: Sequence[Entrant] | None = None, player: bool = False):
+    def __init__(self, track: str, cars: int = 16, laps: int = 10, weather: Weather | None = None, seed: int = 0,
+                 log: Path | None = None, car: str = CAR, field: Sequence[Entrant] | None = None, player: bool = False,
+                 split_yaw: bool = False, dirty_air_heating: bool = False, aggressive: bool = False):
         self.laps, self.weather, self.seed, self.log = laps, weather, seed, log
+        self.split_yaw, self.dirty_air_heating = split_yaw, dirty_air_heating
+        self.aggressive = aggressive
         self.field = tuple(field) if field else tuple(Entrant(f"Rules {k}") for k in range(1, cars + 1))
         self._models = field is not None
         self._further = player
@@ -89,13 +114,14 @@ class RaceSession(Session):
                        for entrant, policy in zip(self.field, policies)] + ["Your car"] * self._further
         self._names = [label.replace(" (rules)", "") for label in self.labels]
         self.race = full_race(track, n_cars, self.laps, car, self.weather, self.seed)
+        _apply_realism(self.race.sim, self.split_yaw, self.dirty_air_heating)
         self._unit = next(e for e in self.race.sim.effects if isinstance(e, PowerUnit))
         self._battery = self._unit.mode(0)[1]  # how the car's own driver uses it
         sky = next(e for e in self.race.sim.effects if isinstance(e, Sky))
         self.forecast = Forecast(sky, sky.weather if any(isinstance(e, RoadHeat) for e in self.race.sim.effects) else None)
         saving = Saving(self.race)
-        # The rules drive behind a safety car: in a short race there would be little left to see of the models
-        self.control = race_control(self.race, ControlParams(neutralise=not self._models))
+        # Short model fields skip safety cars; full 8+ car grids run full flags, VSC, safety car, and red flags
+        self.control = race_control(self.race, ControlParams(neutralise=not self._models or len(self.field) >= 8))
         policies += [None] * self._further
         if self.player is not None:
             self.race.pits.own_call[self.player] = True
@@ -104,10 +130,12 @@ class RaceSession(Session):
         self.gaps = TimeGaps(self.race.distance, self.laps * self.sim.tracks[0].length)
         self._started = self.race.order.position.copy()
         self._logged, self._began = 0, datetime.now().strftime("%Y-%m-%d_%H%M%S")
-        self.drivers = ModelDrivers(self.race, self.control, policies, saving=saving, pace=pace, fast=True)
+        driver_opts = {"aggressive": True} if self.aggressive else {}
+        self.drivers = ModelDrivers(self.race, self.control, policies, saving=saving, pace=pace, fast=True, **driver_opts)
         self.keys = KeyboardControl()
         self.telemetry = Telemetry(self.sim, KEEP_SAMPLES, self.log, self._names,
-                                   (*race_channels(self.race), *self.control.channels(), *saving.channels()))
+                                   (*race_channels(self.race), *self.control.channels(), *saving.channels(),
+                                    *_mguh_direct_channels(self.sim)))
         self._opened_at = self.race.t  # below zero while the lights of a start are still to come
 
     def _same_car(self) -> str:
@@ -257,6 +285,14 @@ class RaceSession(Session):
         return f"+{down} lap{'s' if down > 1 else ''}" if down else f"+{times[c] - times[first]:.1f} s"
 
 
+def _print_mixed_lineup(field: Sequence[Entrant]) -> None:
+    """Print each grid slot and the algorithm or rules driver assigned to it."""
+    print("Mixed grid lineup:")
+    for pos, entrant in enumerate(field, 1):
+        kind = "model" if entrant.policy is not None else "rules"
+        print(f"  P{pos:02d}: {entrant.name} ({kind}, pace={entrant.pace:.3f}, car={entrant.car})")
+
+
 def main() -> None:
     from .launch import check_track, parser as options, run  # opens the graphics library, which the session does not need
     parser = options("A race with everything simulated: one car for each trained algorithm, and the rules.")
@@ -268,18 +304,26 @@ def main() -> None:
     parser.add_argument("--water", type=float, default=0.0, metavar="MM", help="mm of water on the road at the start")
     parser.add_argument("--wind", type=float, default=0.0, metavar="MPS", help="m/s")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--split-yaw", action="store_true", help="enable asymmetric left/right grip yaw torque")
+    parser.add_argument("--dirty-air-heating", action="store_true", help="enable dirty-air intake heating")
+    parser.add_argument("--mixed", action="store_true", help="fill the grid with different trained algorithms")
+    parser.add_argument("--aggressive", action="store_true", help="pass aggressive=True to ModelDrivers")
     args = parser.parse_args()
-    field = None if args.cars else trained_field()
-    args.car = args.car or (CAR if args.drive or args.cars else field[0].car)
+    field = mixed_field(args.cars or 16) if args.mixed else (None if args.cars else trained_field())
+    args.car = args.car or (CAR if args.drive or (args.cars and not args.mixed) else field[0].car)
     if not CARS[args.car].dynamic:
         parser.error(f"a race needs the {CAR} car")
     most = 2 * len(LIVERIES) - args.drive
     if args.cars is not None and not 1 <= args.cars <= most or args.laps < 1:
         parser.error(f"--cars must be between 1 and {most}, --laps at least 1")
     check_track(parser, args)
+    if args.mixed:
+        _print_mixed_lineup(field)
     asked = args.rain or args.water or args.wind
     weather = Weather(rain=args.rain, water=args.water, wind=args.wind, gusts=0.2 * args.wind) if asked else None  # the circuit's
-    session = RaceSession(args.track, args.cars or 0, args.laps, weather, args.seed, args.log, args.car, field, args.drive)
+    session = RaceSession(args.track, args.cars or 0, args.laps, weather, args.seed, args.log, args.car, field,
+                          args.drive, split_yaw=args.split_yaw, dirty_air_heating=args.dirty_air_heating,
+                          aggressive=args.aggressive)
     session.stop_log = Path("out/pit_stops")
     run(args, session, "Race: ",
          "Tab: switch car    T: telemetry    P: next page    G: drive this car    R: next race    Esc: quit")

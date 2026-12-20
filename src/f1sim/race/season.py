@@ -236,7 +236,7 @@ def _list(data) -> list:
 
 
 def _whole(value) -> int:
-    if type(value) is not int:  # True is an int as well
+    if not isinstance(value, int) or isinstance(value, bool):  # True is an int as well
         raise TypeError(f"expected a whole number, got {value!r}")
     return value
 

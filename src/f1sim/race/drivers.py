@@ -17,8 +17,8 @@ from f1sim.sim.weather import Sky
 from .braking import BrakingRoom
 from .easing import EDGE_ROOM_M, Easing, keep_on_road
 from .lessons import Lessons
-from .overtaking import (ALONGSIDE_S, BEFORE_BRAKING_S, BOOST_S, CHASE_S, DARE, DEFENDS, FIRST_LAP_S, FOLLOW_S, HELPED_MPS,
-                         LEAVE_ROOM_S, TOW_LASTS_S, Boost, Corners, Trail, attack, follow, threatened)
+from .overtaking import (AGGRESSIVE, BEFORE_BRAKING_S, FIRST_LAP_S, HELPED_MPS, LEAVE_ROOM_S, STANDARD,
+                         TOW_LASTS_S, Boost, Corners, DrivingStyle, Trail, attack, follow, threatened)
 from .paths import GRIP_LEVELS, LEFT, LINE, RIGHT, STEP_M, WET_LEVELS, paths_for
 from .race import Race
 from .saving import Saving, metres_to_braking
@@ -48,6 +48,7 @@ WET_JUDGED_AT = 60.0       # m/s: the speed for which a driver judges a wet road
 HEAVY_JUDGED_AT = 60.0     # m/s: the same for a car heavy with fuel
 TRUST_PER_S = 0.02         # grip a driver dares to add each second as the road improves
 PIT_BRAKING = 15.0         # m/s^2: brake for the pit lane when this much is needed
+PIT_SIDE_M = 400.0         # m before the pit entry from which a car that was called in keeps to the side of the lane [E]
 STOP_SHORT_M = 14.0        # room to steer round a stranded car when stopping behind it
 CREEP = 4.0                # m/s past it
 PARK = -4.0                # m/s^2 for a car that has broken down
@@ -62,8 +63,9 @@ class RaceDrivers:
     racing line of least lap time (track/fast_line.py)."""
 
     def __init__(self, race: Race, pace: np.ndarray | None = None, saving: Saving | None = None,
-                 fast: bool = False):
+                 fast: bool = False, aggressive: bool = False):
         self.race = race
+        self._style: DrivingStyle = AGGRESSIVE if aggressive else STANDARD
         n = race.sim.n_cars
         self._sky = next((e for e in race.sim.effects if isinstance(e, Sky)), None)
         self._levels = GRIP_LEVELS if self._sky is None and race.damage is None else WET_LEVELS
@@ -71,7 +73,7 @@ class RaceDrivers:
         self.felt = np.ones(n)  # share of the usual grip each driver counts on in this weather
         self.expert = ExpertDriver(race.sim, levels=self.paths.plans)
         self.expert.releases_brakes = any(isinstance(e, Airflow) for e in race.sim.effects)
-        drawn = np.random.default_rng(race.seed).normal(PACE_MEAN, PACE_SPREAD, n).clip(0.92, 1.0)
+        drawn = np.random.default_rng(race.seed).normal(PACE_MEAN, self._style.pace_spread, n).clip(0.92, 1.0)
         self.pace = drawn if pace is None else np.asarray(pace, dtype=float)
         self._easing = Easing(n)
         self._in_lane = np.zeros(n, dtype=bool)  # in the pit lane a step ago
@@ -82,7 +84,7 @@ class RaceDrivers:
         self._room = None if old else BrakingRoom(race, self.expert, self._corners, GAP_S)
         self.lessons = Lessons(n, self._corners.starts, self.paths.length) if len(self._corners.starts) > 1 else None
         self._defends = np.zeros(n, dtype=np.int64)  # the path a car took to defend, until the corner is behind it
-        self._boost, self._chasing = Boost(race.sim), np.zeros(n, dtype=bool)
+        self._boost, self._chasing = Boost(race.sim, self._style), np.zeros(n, dtype=bool)
         self._attacks = np.zeros(n, dtype=bool)  # out of the slipstream beside a slower car
         self._luck, self._alert = np.random.default_rng([race.seed, 1]), np.ones(n, dtype=bool)
         middle = 0.5 * (race.sim.left - race.sim.right)
@@ -120,7 +122,7 @@ class RaceDrivers:
             expert.path[c] = self._choose(c, others, ahead[c])
             expert.most_accel[c] = min(self._follow(c, others, ahead[c]), self._pit_entry(c), self._lift(c),
                                        PARK if self._parking[c] else np.inf)
-            grip[c] *= self._air(c, others, ahead[c]) * (DARE if self._chasing[c] or self._attacks[c] else 1.0)
+            grip[c] *= self._air(c, others, ahead[c]) * (self._style.dare if self._chasing[c] or self._attacks[c] else 1.0)
         self._boost.use(self._chasing)
         expert.brakes = self._brakes()
         moved = (expert.path != path) | self._rejoining()
@@ -238,6 +240,10 @@ class RaceDrivers:
         wanted = self._wanted(c, others, ahead)
         return wanted if self._calm[c] else self.expert.path[c]
 
+    def _for_pits(self, c: int) -> bool:
+        """Called in and near the entry: on the far side of the road the lane would sweep it across the track."""
+        return self.race.pits is not None and self.race.pits.speed_cap(c)[0] < PIT_SIDE_M
+
     def _wanted(self, c: int, others: np.ndarray, ahead: np.ndarray) -> int:
         sim, path = self.race.sim, self.expert.path
         now = path[c]
@@ -248,28 +254,32 @@ class RaceDrivers:
             return RIGHT if left == len(beside) else LEFT if left == 0 else now
         if self._parking[c]:
             return LEFT if sim.lateral[c] > 0.5 * (sim.left[c] - sim.right[c]) else RIGHT
+        if self._for_pits(c):
+            return LEFT if self.race.pits.lane.side > 0 else RIGHT
         wrecks = [o for o in others if self._stranded[o] and ahead[o] > -OVERLAP_M]
         if wrecks:  # one after the other: there may be no path that is clear of all
             nearest = min(ahead[o] for o in wrecks)
             return self._round(now, [o for o in wrecks if ahead[o] < nearest + OVERLAP_M])
-        front = [o for o in others if 0 < ahead[o] < max(25.0, PASS_WITHIN_S * sim.v[c])
+        st = self._style
+        front = [o for o in others if 0 < ahead[o] < max(25.0, st.pass_within_s * sim.v[c])
                  and abs(sim.lateral[o] - self.paths.lateral(LINE, sim.s[o])) < IN_WAY_M]
         if not front:
             return self._guard(c, others, ahead)
         leader = min(front, key=lambda o: ahead[o])
-        faster = sim.v[c] - sim.v[leader] > CLOSING or self.pace[c] - self.pace[leader] > FASTER or sim.v[leader] < 0.5 * sim.v[c]
+        faster = (sim.v[c] - sim.v[leader] > st.closing or self.pace[c] - self.pace[leader] > st.faster
+                  or sim.v[leader] < 0.5 * sim.v[c])
         if not faster:
             return self._guard(c, others, ahead)
         to_braking, turn = self._corners.ahead_of(sim.s[c])
         closing = sim.v[c] - sim.v[leader]
-        self._chasing[c] = ahead[leader] < BOOST_S * sim.v[c] and to_braking > BEFORE_BRAKING_S[0] * sim.v[c]
+        self._chasing[c] = ahead[leader] < st.boost_s * sim.v[c] and to_braking > BEFORE_BRAKING_S[0] * sim.v[c]
         gains = closing > 0
         helped = sim.drs[c] or self._boost.on[c]
         if helped:  # held back by the car ahead it does not show yet
             closing = max(closing, HELPED_MPS)
         later = max(self.pace[c] - self.pace[leader], 0.0) * self._corners.braking_m(sim.s[c])  # more grip brakes later
         go = attack(ahead[leader], sim.v[c], closing, to_braking, sim.car.length, now != LINE, later,
-                    np.inf if helped else TOW_LASTS_S)
+                    np.inf if helped else TOW_LASTS_S, style=st)
         if now == LINE and to_braking < SETTLED_S * sim.v[c]:  # too late to be settled on another path when braking
             return LINE
         side = self._side(c, leader, to_braking, turn) if go and now == LINE else now
@@ -298,16 +308,18 @@ class RaceDrivers:
             if to_braking < BEFORE_BRAKING_S[1] * sim.v[c] or not self._calm[c]:
                 return self._defends[c]
             self._defends[c] = LINE
-        beside = [o for o in others if self._attacked[o] and 0 < -ahead[o] < ALONGSIDE_S * sim.v[c]]
+        st = self._style
+        beside = [o for o in others if self._attacked[o] and 0 < -ahead[o] < st.alongside_s * sim.v[c]]
         if beside and 0.5 * SETTLED_S * sim.v[c] < to_braking < LEAVE_ROOM_S * sim.v[c] and self._calm[c]:
             self._defends[c] = RIGHT if self.expert.path[max(beside, key=lambda o: ahead[o])] == LEFT else LEFT
             return self._defends[c]
-        chasers = [o for o in others if ahead[o] < 0 and threatened(-ahead[o], sim.v[c], sim.v[o] - sim.v[c], to_braking)]
+        chasers = [o for o in others if ahead[o] < 0
+                   and threatened(-ahead[o], sim.v[c], sim.v[o] - sim.v[c], to_braking, style=st)]
         if to_braking < BEFORE_BRAKING_S[0] * sim.v[c]:  # one decision for each corner
             self._alert[c] = True
         if chasers and self._alert[c] and self._may_defend(c) and self._straight(c):
             self._alert[c] = False
-            if self._luck.random() < DEFENDS:
+            if self._luck.random() < st.defends:
                 self._defends[c] = LEFT if turn > 0 else RIGHT
         return self._defends[c]
 
@@ -343,7 +355,7 @@ class RaceDrivers:
     def _follow(self, c: int, others: np.ndarray, ahead: np.ndarray) -> float:
         """Highest acceleration that keeps a safe gap to every car in this car's way."""
         sim, path = self.race.sim, self.expert.path[c]
-        near = (CHASE_S if self._chasing[c] else FOLLOW_S) + FIRST_LAP_S * (self.race.laps_done[c] < 1)
+        near = (self._style.chase_s if self._chasing[c] else self._style.follow_s) + FIRST_LAP_S * (self.race.laps_done[c] < 1)
         v, brakes = sim.v[c], SURE_BRAKES * float(sim.car._at("stop", max(sim.v[c], 1.0)))
         most = np.inf
         for o in others:
@@ -365,7 +377,7 @@ class RaceDrivers:
                 kept = by_distance
             elif gap < TIGHT_M:
                 kept = min(kept, by_distance)
-            elif closing < CLOSING:  # it is getting away, as at the start: no need to be as slow as it was here
+            elif closing < self._style.closing:  # it is getting away, as at the start: no need to be as slow as it was here
                 kept = max(kept, by_distance)
             most = min(most, kept)
             if self._room is not None and not self._stranded[o]:  # room to brake behind it for the next corner
