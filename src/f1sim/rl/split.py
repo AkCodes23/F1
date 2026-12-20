@@ -41,8 +41,15 @@ class Workers:
         self.made = [self._answer(line) for line in self._lines]
 
     def ask(self, name: str, arguments: list[tuple] | None = None) -> list:
+        self.send(name, arguments)
+        return self.receive()
+
+    def send(self, name: str, arguments: list[tuple] | None = None) -> None:
+        """Starts the call in all processes without waiting, so the caller can work meanwhile; `receive` collects it."""
         for line, given in zip(self._lines, arguments or [()] * len(self._lines)):
             line.send((name, given))
+
+    def receive(self) -> list:
         return [self._answer(line) for line in self._lines]
 
     @staticmethod
@@ -140,8 +147,11 @@ class SplitRacingVecEnv(F1VecEnv):
     def reset(self):
         return np.concatenate(self._workers.ask("reset"))
 
+    def step_async(self, actions):
+        self._workers.send("step", [(a,) for a in np.split(np.asarray(actions), self._ends)])
+
     def step_wait(self):
-        parts = self._workers.ask("step", [(a,) for a in np.split(np.asarray(self._actions), self._ends)])
+        parts = self._workers.receive()
         obs, reward, done = (np.concatenate([part[k] for part in parts]) for k in range(3))
         infos = [{} for _ in range(self.num_envs)]
         for i, info in zip(np.flatnonzero(done), (info for part in parts for info in part[3])):

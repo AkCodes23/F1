@@ -391,10 +391,11 @@ def train(agent: ParallelAgent, env, keep_going) -> None:
     obs, steps = env.reset(), 0
     while keep_going(agent, steps):
         action = agent.explore(obs)
-        fresh, reward, done, infos = env.step(action)
+        env.step_async(action)
+        agent.learn(keep_going.progress)  # while the circuits drive; it misses only the step in flight
+        fresh, reward, done, infos = env.step_wait()
         next_obs, truncated = fresh.copy(), np.zeros(len(done), dtype=np.float32)
         for c in np.flatnonzero(done):
             next_obs[c], truncated[c] = infos[c]["terminal_observation"], infos[c]["TimeLimit.truncated"]
         agent.observe(obs, action, reward, next_obs, done * (1 - truncated), truncated)
-        agent.learn(keep_going.progress)
         obs, steps = fresh, steps + len(done)
