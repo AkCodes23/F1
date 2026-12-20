@@ -52,6 +52,7 @@ class Outputs(NamedTuple):
     ers_drive_power: np.ndarray  # W to add to the drivetrain (no brake harvest in it)
     ers_available: np.ndarray    # W that full deployment would give now
     mguh_power: np.ndarray       # W the MGU-H put into the store during the step
+    mguh_direct_power: np.ndarray  # W the MGU-H fed straight to the MGU-K during the step, past the store
 
 
 MAX_POWER = 1.0e7       # W, larger inputs are treated as this
@@ -174,7 +175,7 @@ def supply(room, request, turbine, p):
 @inlined
 def use_ers(c, request, engine, brake_rear, dt, s, o, p):
     """Move energy between store, MGU-K and MGU-H. Returns the power taken from the rear brakes."""
-    charge, drive, harvest, from_brakes = s.charge[c], 0.0, 0.0, 0.0
+    charge, drive, harvest, from_brakes, fed = s.charge[c], 0.0, 0.0, 0.0, 0.0
     turbine = engine * p.mguh_power
     if request > 0.0:
         room = max(min(charge, p.deploy_limit - s.deployed[c]), 0.0)
@@ -183,6 +184,7 @@ def use_ers(c, request, engine, brake_rear, dt, s, o, p):
             taken = min(stored * dt, room)
             drive = (direct + taken / dt) * p.mguk_efficiency
             turbine -= direct
+            fed = direct
         else:
             drive = min(deploy_power(room, request, p), room * p.mguk_efficiency / dt)
             taken = drive / p.mguk_efficiency * dt
@@ -200,6 +202,7 @@ def use_ers(c, request, engine, brake_rear, dt, s, o, p):
     mguh = min(turbine * min(1.0, room / p.ers_taper), room / dt)
     s.charge[c] = min(max(charge + mguh * dt, 0.0), p.store_capacity)
     o.mguh_power[c] = mguh
+    o.mguh_direct_power[c] = fed
     o.ers_power[c] = drive - harvest
     o.ers_drive_power[c] = drive - (harvest - from_brakes)
     return from_brakes

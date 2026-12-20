@@ -253,3 +253,15 @@ public copy: `data/local/`, and `TEAMS` in `viewer/liveries.py` with its test `t
 barriers keep their own distance (17 m, 3.5 m in streets), not that of the data, so wider run-off is cut off there.
 `viewer/landmarks.py` adds dunes, knolls and a stadium [E]: invented, not the shape or place of a real one.
 Switches per circuit: `runoff`, `mounds`, `arena` in `viewer/themes.py`.
+
+Braking zones (2026-12-20, `race/braking.py`, calibrated car only; to be merged after the training round): following by time
+told a car that was a little late to go up to 1.2 times the leader's speed there, right into the braking zone, and the check
+that followed asked for more braking than the car has (111 m/s^2 against about 30 at Spielberg's Turn 3). Now a car behind
+keeps the speed from which 85% of its own brakes, less the downforce lost in the leader's air, stop it behind a leader that
+brakes as hard as it can to the corner's speed. Full races (viewer set-up, 16 cars, 5 laps, seeds 10 to 29, not used for
+anything else) at Spielberg, Mexico City, Imola and Silverstone: contacts 413 against 250, in braking zones 212 against 113,
+control steps in contact 6570 against 3946, cars out 107 against 82, passes 3460 against 3350; fewer contacts in 49 races,
+more in 22. `"f1-2025"` is not affected.
+Open: a spin on lap 1 at Imola near 1150 m (the edge rule in `RaceDrivers._keep_on_road` moves the target 1.3 m in 0.2 s
+after a change of path) and a weave at Spielberg 2600 to 2800 m from lap 2 on, also with one car alone (the expert's
+steering swings with the rear slip between 2 and 10 degrees).

@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import numpy as np
 
+from f1sim.car.params import CARS
 from f1sim.sim.dynamics import FORCE
 from f1sim.sim.airflow import Airflow
 from f1sim.sim.expert import ExpertDriver
 from f1sim.sim.weather import Sky
 
+from .braking import BrakingRoom
 from .easing import EDGE_ROOM_M, Easing, keep_on_road
 from .lessons import Lessons
 from .overtaking import (ALONGSIDE_S, BEFORE_BRAKING_S, BOOST_S, CHASE_S, DARE, DEFENDS, FIRST_LAP_S, FOLLOW_S, HELPED_MPS,
@@ -51,6 +53,8 @@ CREEP = 4.0                # m/s past it
 PARK = -4.0                # m/s^2 for a car that has broken down
 WEAKEST_BRAKES = 0.3       # share of the braking torque below which the foot no longer presses harder [E]
 PACE_MEAN, PACE_SPREAD = 0.97, 0.015   # drivers' share of the expert's grip
+LOOSE_REAR = 1.0           # a rear with less grip than the front counts this much lower again: the car turns unstable
+                           # there, and with the brakes eased in a slide it cannot slow (Spielberg s 2700, worn softs) [E]
 
 
 class RaceDrivers:
@@ -74,6 +78,8 @@ class RaceDrivers:
         self._shift = self._shifts() if self.expert.releases_brakes else None
         self._trail = Trail(n, self.paths.length)
         self._corners = Corners(self.expert.plans[LINE], self.expert._bend[LINE, :self.expert._n[LINE]], self.paths.length)
+        old = race.sim.car is CARS["f1-2025"]  # trained drivers and their results belong to it: unchanged
+        self._room = None if old else BrakingRoom(race, self.expert, self._corners, GAP_S)
         self.lessons = Lessons(n, self._corners.starts, self.paths.length) if len(self._corners.starts) > 1 else None
         self._defends = np.zeros(n, dtype=np.int64)  # the path a car took to defend, until the corner is behind it
         self._boost, self._chasing = Boost(race.sim), np.zeros(n, dtype=bool)
@@ -148,7 +154,10 @@ class RaceDrivers:
         now = np.ones(sim.n_cars) if self._sky is None else self._sky.grip_at_speed(sim, WET_JUDGED_AT)
         if sim.condition is not None:
             out = sim.condition.outputs
-            now = now * np.minimum(out.grip_front, out.grip_rear) * _heavy(sim)
+            rear = out.grip_rear
+            if self.expert.releases_brakes:  # the corrected car, after the training round of 2026-12-21
+                rear = rear - LOOSE_REAR * np.maximum(out.grip_front - rear, 0.0)
+            now = now * np.minimum(out.grip_front, rear) * _heavy(sim)
         if self.race.damage is not None:
             now = now * self.race.trouble.grip()
         self.felt = np.minimum(np.minimum(now, 1.0), self.felt + TRUST_PER_S * sim.dt)
@@ -359,6 +368,8 @@ class RaceDrivers:
             elif closing < CLOSING:  # it is getting away, as at the start: no need to be as slow as it was here
                 kept = max(kept, by_distance)
             most = min(most, kept)
+            if self._room is not None and not self._stranded[o]:  # room to brake behind it for the next corner
+                most = min(most, self._room.most(c, o, gap, self.felt))
             if closing > 0 and closing**2 > brakes * gap:  # brake now, or it will take more than half the brakes
                 most = min(most, min(its, 0.0) - closing**2 / (2 * max(gap, 0.5)))
         return most

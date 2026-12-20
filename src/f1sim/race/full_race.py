@@ -23,6 +23,9 @@ from .slow_stops import SlowStops
 from .tyre_plans import stint_model
 
 FUEL_PER_KM, SPARE_KG = 0.34, 2.0  # kg; measured at Spielberg, and what is left at the flag [E]
+# The corrected car with RACE_DAY burnt a median 0.296 (Monza), 0.305 (Spielberg) and 0.287 kg/km (Silverstone) on green laps [M],
+# docs/BUG_HUNT_2026-12-20.md, and winners had 23 to 31 kg left with 0.34. The highest of the three, rounded up. Needs the laptop check
+CORRECTED_FUEL_PER_KM = 0.31
 
 
 def full_race(track: str, cars: int, laps: int, car: str = CORRECTED, weather: Weather | None = None, seed: int = 0,
@@ -58,4 +61,5 @@ def full_race(track: str, cars: int, laps: int, car: str = CORRECTED, weather: W
 
 def race_fuel(track: str, laps: int, car: str = CORRECTED) -> float:
     """kg for the race, and no more than the tank holds."""
-    return min(FUEL_PER_KM * laps * load_road(track, CARS[car]).track.length / 1000 + SPARE_KG, ConditionParams().max_fuel)
+    per_km = CORRECTED_FUEL_PER_KM if car == CORRECTED else FUEL_PER_KM
+    return min(per_km * laps * load_road(track, CARS[car]).track.length / 1000 + SPARE_KG, ConditionParams().max_fuel)
