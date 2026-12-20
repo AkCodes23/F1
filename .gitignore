@@ -35,3 +35,8 @@ godot/circuits/*.png
 .idea/
 .DS_Store
 Thumbs.db
+
+# Team logos are kept while the repo is private (RULES.md)
+!data/local/
+data/local/*
+!data/local/logos/

@@ -1,6 +1,6 @@
 """The teams and their colours, as data for any viewer.
 
-TEAMS are eight teams, for fields of up to 16 cars. LIVERIES are eleven invented
+TEAMS are eight real teams, for fields of up to 16 cars; names and colours belong to them. LIVERIES are eleven invented
 ones for a full grid: no name, colour scheme, number or logo of theirs is meant to be that of a real team or sponsor.
 The body colours are spread over lightness and over blue-yellow, the two differences that people with red-green
 colour blindness see as well as everyone else. The second car of a team carries a light marker on its roll hoop.
@@ -50,7 +50,17 @@ LIVERIES: tuple[Livery, ...] = (
     Livery("Fernhollow", "FRN", (0, 120, 96), (250, 170, 150), WHITE, "nose", (48, 95), "shield"),
 )
 
-TEAMS: tuple[Livery, ...] = LIVERIES[:8]   # a smaller field has eight teams; this copy has no real ones
+# Colours and numbers of 2025 and 2026, by eye [E]
+TEAMS: tuple[Livery, ...] = (
+    Livery("Red Bull", "RBR", (22, 32, 92), (226, 12, 52), WHITE, "nose", (3, 6), "hexagon"),
+    Livery("Mercedes", "MER", (196, 202, 206), (0, 190, 172), INK, "sweep", (63, 12)),
+    Livery("McLaren", "MCL", (255, 128, 0), INK, INK, "tail", (1, 81), "diamond"),
+    Livery("Ferrari", "FER", (208, 0, 22), WHITE, WHITE, "spine", (16, 44), "shield"),
+    Livery("Audi", "AUD", (74, 77, 84), (245, 5, 55), WHITE, "halves", (27, 5), "hexagon"),
+    Livery("Williams", "WIL", (10, 62, 196), (110, 200, 255), WHITE, "sweep", (23, 55), "diamond"),
+    Livery("Aston Martin", "AMR", (0, 92, 78), (206, 220, 0), WHITE, "spine", (14, 18)),
+    Livery("Alpine", "ALP", (250, 128, 186), (0, 105, 200), INK, "halves", (10, 43), "shield"),
+)
 
 
 def badges(n_cars: int) -> tuple[Livery, ...]:

@@ -1,4 +1,4 @@
-"""The eight teams of the race window (invented, no real ones), and how the cars of a field are paired."""
+"""The eight real teams of the race window, and how the cars of a field are paired."""
 import numpy as np
 import pytest
 
@@ -18,6 +18,12 @@ def test_mates_know_each_other_and_share_a_team(cars):
     for c in np.flatnonzero(mate >= 0):
         assert mate[mate[c]] == c != mate[c] and team_of(c, cars) == team_of(mate[c], cars)
     assert (mate >= 0).sum() == 2 * max(cars - team_count(cars), 0)
+
+
+def test_the_eight_teams_have_the_names_that_were_asked_for():
+    names = [t.team for t in TEAMS]
+    assert names == ["Red Bull", "Mercedes", "McLaren", "Ferrari", "Audi", "Williams", "Aston Martin", "Alpine"]
+    assert len({t.code for t in TEAMS}) == 8 and len({n for t in TEAMS for n in t.numbers}) == 16
 
 
 def test_a_field_of_up_to_sixteen_wears_the_real_teams_and_a_bigger_one_the_invented():
