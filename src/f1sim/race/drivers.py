@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import numpy as np
 
+from f1sim.car.params import CARS
 from f1sim.sim.dynamics import FORCE
 from f1sim.sim.airflow import Airflow
 from f1sim.sim.expert import ExpertDriver
 from f1sim.sim.weather import Sky
 
+from .braking import BrakingRoom
 from .easing import EDGE_ROOM_M, Easing, keep_on_road
 from .lessons import Lessons
 from .overtaking import (ALONGSIDE_S, BEFORE_BRAKING_S, BOOST_S, CHASE_S, DARE, DEFENDS, FIRST_LAP_S, FOLLOW_S, HELPED_MPS,
@@ -74,6 +76,8 @@ class RaceDrivers:
         self._shift = self._shifts() if self.expert.releases_brakes else None
         self._trail = Trail(n, self.paths.length)
         self._corners = Corners(self.expert.plans[LINE], self.expert._bend[LINE, :self.expert._n[LINE]], self.paths.length)
+        old = race.sim.car is CARS["f1-2025"]  # trained drivers and their results belong to it: unchanged
+        self._room = None if old else BrakingRoom(race, self.expert, self._corners, GAP_S)
         self.lessons = Lessons(n, self._corners.starts, self.paths.length) if len(self._corners.starts) > 1 else None
         self._defends = np.zeros(n, dtype=np.int64)  # the path a car took to defend, until the corner is behind it
         self._boost, self._chasing = Boost(race.sim), np.zeros(n, dtype=bool)
@@ -359,6 +363,8 @@ class RaceDrivers:
             elif closing < CLOSING:  # it is getting away, as at the start: no need to be as slow as it was here
                 kept = max(kept, by_distance)
             most = min(most, kept)
+            if self._room is not None and not self._stranded[o]:  # room to brake behind it for the next corner
+                most = min(most, self._room.most(c, o, gap, self.felt))
             if closing > 0 and closing**2 > brakes * gap:  # brake now, or it will take more than half the brakes
                 most = min(most, min(its, 0.0) - closing**2 / (2 * max(gap, 0.5)))
         return most
