@@ -53,6 +53,8 @@ CREEP = 4.0                # m/s past it
 PARK = -4.0                # m/s^2 for a car that has broken down
 WEAKEST_BRAKES = 0.3       # share of the braking torque below which the foot no longer presses harder [E]
 PACE_MEAN, PACE_SPREAD = 0.97, 0.015   # drivers' share of the expert's grip
+LOOSE_REAR = 1.0           # a rear with less grip than the front counts this much lower again: the car turns unstable
+                           # there, and with the brakes eased in a slide it cannot slow (Spielberg s 2700, worn softs) [E]
 
 
 class RaceDrivers:
@@ -152,7 +154,10 @@ class RaceDrivers:
         now = np.ones(sim.n_cars) if self._sky is None else self._sky.grip_at_speed(sim, WET_JUDGED_AT)
         if sim.condition is not None:
             out = sim.condition.outputs
-            now = now * np.minimum(out.grip_front, out.grip_rear) * _heavy(sim)
+            rear = out.grip_rear
+            if self.expert.releases_brakes:  # the corrected car, after the training round of 2026-12-21
+                rear = rear - LOOSE_REAR * np.maximum(out.grip_front - rear, 0.0)
+            now = now * np.minimum(out.grip_front, rear) * _heavy(sim)
         if self.race.damage is not None:
             now = now * self.race.trouble.grip()
         self.felt = np.minimum(np.minimum(now, 1.0), self.felt + TRUST_PER_S * sim.dt)
