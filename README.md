@@ -98,8 +98,9 @@ orbits, scroll zooms and Esc quits. See [`godot/README.md`](godot/README.md) for
 
 ## Real-lap reference data
 
-Lap-time and corner checks compare against real qualifying laps from [OpenF1](https://openf1.org). That telemetry is
-not included here. Fetch it for your own use with `uv run python tools/fetch_real_laps.py`; tests that need it skip
+Lap-time and corner checks compare against real laps from [OpenF1](https://openf1.org). Some values in the code and
+data are derived from it (track heights, pit-stop and wind statistics, the car calibration) and are credited where
+used. The raw telemetry is not included here. Fetch it for your own use with `uv run python tools/fetch_real_laps.py`; tests that need it skip
 when it is missing.
 
 ## Known limits

@@ -15,7 +15,7 @@ Banking is positive where the left edge is higher, so a banked left-hand bend is
 | Road and widths of Monza, Silverstone, Spa, Suzuka, Budapest, Spielberg, Sakhir, Montreal, Austin | TUMFTM racetrack-database, unchanged, see `data/tracks/SOURCE.md` | LGPL-3.0, text in `data/tracks/LICENSE` |
 | Road of Yas Marina, Melbourne, Catalunya, Monaco, Singapore, Jeddah, Baku | github.com/bacinger/f1-circuits, commit fda4a2f74728fa033c81ba8d3b628966a4a095d2, corrected as described below | MIT, notice below |
 | Start line of Yas Marina, Melbourne, Catalunya | transferred from the older TUMFTM layout | LGPL-3.0 |
-| Height, DRS zones, corrections of road and widths, start line of the four new circuits | fastest qualifying lap of 2023-2025, OpenF1 (openf1.org), `tools/fetch_real_laps.py` | **open question**: that script keeps the laps for use on this computer, "not for redistribution". The files here contain values derived from them. Settle this before publishing the folder. |
+| Height, DRS zones, corrections of road and widths, start line of the four new circuits | fastest qualifying lap of 2023-2025, OpenF1 (openf1.org), `tools/fetch_real_laps.py` | Derived values only, credited to OpenF1. The raw laps are not in this repository. |
 | Widths of the seven rebuilt circuits | "Reference width" in the FIA list of licensed circuits, 2025-10-02 (fia.com/sites/default/files/circuits_fia20251002.pdf) | single facts |
 
 The f1-circuits author names a Google My Maps drawing as the initial source. The MIT licence is the author's own statement.
@@ -73,7 +73,7 @@ circuit, so it can show a wrong shape, but the widenings have no measurement beh
 
 Shanghai, MexicoCity, SaoPaulo (Interlagos), Imola, Lusail, Miami, LasVegas, Zandvoort. Built the same way; the files of the
 first sixteen did not change. `clock_offset` in the build script still uses the first nine circuits only. The licences are
-those of the table above, with the same open question about OpenF1.
+those of the table above.
 
 | Circuit | Road and widths | Length against the FIA figure [1] | Height difference, published | Reference lap |
 |---|---|---|---|---|

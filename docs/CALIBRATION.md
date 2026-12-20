@@ -8,8 +8,8 @@ Measured 2026-12-20. The car "f1-2025" was left as it is: old results and traine
     python -m f1sim.validate_car --proposed       the ideal lap only, with more detail
     python -m f1sim.validate_car --fit            the fit of power, drag, flap, brakes and traction
 
-The figures here are derived from OpenF1 laps that are kept for use on this computer, not for redistribution. Settle that
-before publishing this file, as for `data/tracks_v2/SOURCE.md`.
+The figures here are fitted to OpenF1 laps (openf1.org). The raw laps are not in this repository; fetch them for your
+own use with `tools/fetch_real_laps.py`.
 
 There were two rounds. Round 1 set power, drag, flap, brakes and traction, and left the tyres alone because our racing line
 was too slow to judge them. Round 2 came after the line of least lap time (`track/fast_line.py`). It is made anew for every car

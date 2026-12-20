@@ -4,7 +4,7 @@ Built by `tools/build_runoff.py` on 2026-12-20 from `data/local/osm`, in the coo
 
 **Map data (c) OpenStreetMap contributors, Open Database License 1.0** (openstreetmap.org/copyright). These files are derived
 from that database: whoever publishes them must keep this credit and offer them under the ODbL. The map was laid on the road's
-coordinates, whose own open question is in `data/tracks_v2/SOURCE.md`.
+coordinates in `data/tracks_v2`.
 
 ## Files
 
