@@ -62,6 +62,8 @@ class StoppableControl(RaceControl):
         if not order or race.laps - race.laps_done[order[0]] - 1 < LEAST_LAPS:
             return self._end()
         self.state, self._since, self._ready_for, self._sc_d = RED, race.t, 0.0, np.nan
+        if race.pits is not None:
+            race.pits.closed = True
         self._slot[:], self._parked[:], self.exempt[:] = -1, False, False
         self._slot[order] = np.arange(len(order))
         self._down = np.maximum((now[order[0]] - now) // self._lap - 1, 0).astype(np.int64)   # [R] 58.4
@@ -166,6 +168,13 @@ class StoppableControl(RaceControl):
             self._end() if flooded else self._resume(starts)
             if flooded:
                 self.state, sim.held[self._parked] = GREEN, False
+                if race.pits is not None:
+                    race.pits.closed = False
+
+    def _go_green(self) -> None:
+        super()._go_green()
+        if self.race.pits is not None:
+            self.race.pits.closed = False
 
     def _roll(self, c: int) -> None:
         """One step towards its place, slowing down evenly."""

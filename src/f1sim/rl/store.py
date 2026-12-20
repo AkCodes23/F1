@@ -35,6 +35,18 @@ def read_manifest(folder: Path) -> dict:
     return json.loads(path.read_text()) if path.exists() else {}
 
 
+def read_progress(run: Path) -> list[dict]:
+    """Evaluations so far. A last line that is still being written is skipped."""
+    log = Path(run) / "progress.jsonl"
+    rows = []
+    for line in log.read_text().splitlines() if log.exists() else []:
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            break
+    return rows
+
+
 def is_finished(folder: Path) -> bool:
     """Used up its time. Runs from before manifests existed left a last.zip at the end."""
     return read_manifest(folder).get("finished", False) or (Path(folder) / "last.zip").exists()

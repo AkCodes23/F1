@@ -98,8 +98,8 @@ class Weather:
 def grip_in_water(depth, speed, tread):
     depth = max(depth, 0.0)
     film = 1 - WET_LOSS[tread] * depth / (depth + WETTED_MM[tread])
-    clears = CLEARS_MM[tread] * (FLOAT_SPEED / max(abs(speed), 1.0)) ** 2
-    over = max(depth / clears - 1, 0.0)
+    s = max(abs(speed), 1.0)
+    over = max(depth * s * s / (CLEARS_MM[tread] * FLOAT_SPEED * FLOAT_SPEED) - 1, 0.0)
     return film * (1 - FLOAT_LOSS * over / (1 + over))
 
 

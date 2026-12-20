@@ -1,4 +1,4 @@
-"""Starting grid: 22 slots in two staggered columns on any circuit.
+"""Starting grid: 16 slots (8 teams of two) in two staggered columns on any circuit.
 
 FIA 2026 Sporting Regulations B5.1 (issue 4): staggered 1 x 1, rows 16 m apart, so 8 m from one
 position to the next.
@@ -11,7 +11,7 @@ import numpy as np
 
 from f1sim.track.model import Track
 
-CARS = 22
+CARS = 16
 SLOT_SPACING_M = 8.0
 FIRST_GAP_M = 3.0       # ESTIMATE: pole car's nose to the start line
 EDGE_MARGIN_M = 0.8     # ESTIMATE: road left free beside the car

@@ -23,7 +23,7 @@ def race_channels(race) -> tuple[Channel, ...]:
         Channel("drs_allowed", "race", "", "1 inside a zone after being within a second at its detection line",
                 lambda p: race.sim.drs_allowed),
         Channel("tow", "race", "%", "drag saved in the slipstream", lost("drag")),
-        Channel("dirty_air", "race", "%", "downforce lost behind other cars", lost("lift_front")),
+        Channel("dirty_air", "race", "%", "downforce lost behind other cars, both axles", lambda p: _dirty_air(race)),
         Channel("passes", "race", "", "places gained by overtaking", lambda p: race.passes),
         Channel("contacts", "race", "", "touches with other cars", lambda p: race.hits),
     )
@@ -47,3 +47,9 @@ def _gap_behind(order) -> np.ndarray:
     follows = order.position > 1
     by_place[order.position[follows]] = order.gap_ahead_s[follows]
     return _known(by_place[order.position + 1], order.position > 0)
+
+
+def _dirty_air(race) -> np.ndarray:
+    """% of the whole car's downforce lost; the front may lose more than the rear (race/wake.py `axles`)."""
+    front, cond = race.sim.car.aero_front, race.sim.cond
+    return 100 * (1 - (front * cond[:, COND["lift_front"]] + (1 - front) * cond[:, COND["lift_rear"]]))

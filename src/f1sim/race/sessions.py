@@ -26,7 +26,7 @@ QUALIFYING_SHARE = 1 / 3
 SPRINT_SHARE = 100 / 305      # a sprint is about 100 km long and a race 305 km
 ATTEMPT_S = 400.0             # a car that takes longer for a lap from standing and a flying one gives up [E]
 RACE_LAP_S, RACE_SPARE_S = 300.0, 600.0  # a race that takes longer than this per lap, and this on top, is ended [E]
-FULL_FIELD = 22
+FULL_FIELD = 16
 
 
 class TimedLap(NamedTuple):
@@ -113,9 +113,9 @@ def _race(simulator: Simulator, weekend: Weekend, event: Round, name: str, seed:
 # ---------------------------------------------------------------- the real simulator
 
 def new_entries(cars: int | None = None) -> tuple[Entry, ...]:
-    """Who can race: the trained models and the rules, or so many rule-based drivers, two to a team. Teams are those of the liveries."""
-    from f1sim.viewer.field import trained_field
-    from f1sim.viewer.liveries import line_up
+    """Who can race: the trained models and the rules, or so many rule-based drivers, two to a team. Teams are those of the roster."""
+    from .field import trained_field
+    from .roster import line_up
 
     names = None if cars else [entrant.name for entrant in trained_field()]
     return tuple(Entry(row["name"], row["team"]) for row in line_up(cars or len(names), names))
@@ -125,8 +125,9 @@ def field_of(entries: Sequence[Entry], seed: int) -> tuple:
     """The drivers of a season in its order, found by name: there may be more models by now, or fewer. The pace of a
     rule-based driver stays the same all season."""
     from f1sim.race.drivers import PACE_MEAN, PACE_SPREAD
-    from f1sim.viewer.field import Entrant, trained_field
-    from f1sim.viewer.liveries import line_up
+
+    from .field import Entrant, trained_field
+    from .roster import line_up
 
     pace = np.random.default_rng(seed).normal(PACE_MEAN, PACE_SPREAD, FULL_FIELD).clip(0.92, 1.0)
     known = {row["name"]: Entrant(row["name"], pace=float(p)) for row, p in zip(line_up(FULL_FIELD), pace)}
@@ -148,7 +149,7 @@ class RealSimulator:
     failed: tuple[bool, ...] = ()
 
     def __init__(self, field: Sequence):
-        from f1sim.viewer.grand_prix import CAR
+        from f1sim.car.race_car import CORRECTED as CAR
 
         self.field = tuple(field)
         self.models = any(entrant.policy for entrant in self.field)
@@ -170,7 +171,8 @@ class RealSimulator:
 
         if not cars:
             return []
-        effects, density = [], None
+        effects = []
+        density = None
         if self.car == CORRECTED:
             weather = replace(Weather(), altitude=FACTS[track].altitude_m)
             density = weather.density
@@ -250,7 +252,7 @@ def _alone(sim, policies: Sequence, pace: np.ndarray) -> Callable[[np.ndarray], 
     if sky is not None and sim.car.dynamic:
         ratio = sky.weather.density / AIR_DENSITY
         if abs(ratio - 1.0) > 1e-4:
-            plan_car = replace(sim.car, drag_area=sim.car.drag_area * ratio, lift_area=sim.car.lift_area * ratio)  # [P]
+            plan_car = replace(sim.car, drag_area=sim.car.drag_area * ratio, lift_area=sim.car.lift_area * ratio)
     expert = ExpertDriver(sim, levels=[[plan_for(sim.names[0], plan_car, grip, True)] for grip in GRIP_LEVELS])
     expert.level[:] = np.interp(-pace * GRIP_LEVELS[0], -np.array(GRIP_LEVELS), np.arange(len(GRIP_LEVELS)))
     models = np.array([policy is not None for policy in policies])

@@ -1,10 +1,11 @@
-"""Fixes to the corrected car after the training round of 2026-12-21: fuel load and the MGU-H in the log.
+"""Fixes to the corrected car after the training round of 2026-12-21: fuel load, dirty air on each axle, the MGU-H in the log.
 "f1" and "f1-2025" keep everything as it was."""
 import numpy as np
 import pytest
 
 from f1sim.car.condition import Condition, ConditionParams
 from f1sim.race.full_race import CORRECTED_FUEL_PER_KM, FUEL_PER_KM, race_fuel
+from f1sim.race.wake import FRONT_SHIFT, axles
 
 
 def test_the_corrected_car_starts_with_what_it_burns_and_the_trained_cars_keep_their_fuel():
@@ -15,6 +16,30 @@ def test_the_corrected_car_starts_with_what_it_burns_and_the_trained_cars_keep_t
     # Assert: 2 kg spare on top of each car's rate
     assert (corrected - 2) / (trained - 2) == pytest.approx(CORRECTED_FUEL_PER_KM / FUEL_PER_KM)
     assert CORRECTED_FUEL_PER_KM < FUEL_PER_KM
+
+
+def test_dirty_air_takes_more_from_the_front_and_the_same_from_the_whole_car():
+    # Arrange
+    down, share = np.array([1.0, 0.8, 0.65]), 0.44
+    # Act
+    front, rear = axles(down, share)
+    # Assert
+    np.testing.assert_allclose(share * front + (1 - share) * rear, down)
+    assert front[0] == rear[0] == 1.0
+    assert np.all(front[1:] < down[1:]) and np.all(rear[1:] > down[1:])
+    balance = share * front[2] / down[2]
+    assert balance / share == pytest.approx(1 - FRONT_SHIFT * 0.35)  # 10% less front share at 10 m behind a 2025 car
+
+
+def test_without_a_shift_both_axles_lose_alike():
+    front, rear = axles(np.array([0.7]), 0.44, shift=0.0)
+    np.testing.assert_allclose(front, rear)
+
+
+@pytest.mark.parametrize("bad", [(0.0, 0.29), (1.0, 0.29), (0.44, 1.0), (0.44, -0.1)])
+def test_axles_refuse_impossible_shares(bad):
+    with pytest.raises(ValueError):
+        axles(np.array([0.8]), *bad)
 
 
 def test_the_turbine_power_that_goes_straight_to_the_motor_is_logged():

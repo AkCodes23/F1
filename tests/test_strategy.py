@@ -235,3 +235,12 @@ def test_actions_and_decisions_translate_both_ways():
         decision_of(len(ACTIONS))
     np.testing.assert_array_equal(allowed(at()), True)
     np.testing.assert_array_equal(allowed(at(laps_left=0)), [True] + [False] * 5)
+
+
+@pytest.mark.parametrize("track", ["Monza", "MexicoCity", "Montreal", "Monaco", "Sakhir", "Spielberg"])
+def test_tyre_plan_lives_and_hard_wear_are_not_inverted_by_warmup(track):
+    from f1sim.race.tyre_plans import stint_model
+
+    soft, medium, hard = stint_model(track, 80.0).paces[:3]
+    assert soft.life <= medium.life <= hard.life
+    assert soft.wear > medium.wear > hard.wear > 0.005

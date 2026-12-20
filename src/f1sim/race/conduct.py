@@ -17,9 +17,10 @@ from .team_orders import TeamOrders
 
 
 class RacingDrivers(ObedientDrivers):
-    def __init__(self, race, control: RaceControl, has_model: np.ndarray | None = None, **options):
+    def __init__(self, race, control: RaceControl, has_model: np.ndarray | None = None,
+                 aggressive: bool = False, **options):
         """`has_model` (bool per car): cars of trained models, which have no bad days."""
-        super().__init__(race, control, **options)
+        super().__init__(race, control, aggressive=aggressive, **options)
         n, real = race.sim.n_cars, race.realism
         self.rules = np.ones(n, dtype=bool)   # False for a car that a person drives
         self.starts = race.starts = Starts(race) if real.starts else None

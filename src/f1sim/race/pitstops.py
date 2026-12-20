@@ -58,6 +58,7 @@ class PitStops:
         self.pit_loss = self._loss(ideal)
         self.neutral_share = np.ones(n)  # speed share under VSC/SC, updated by RaceControl [P]
         self.boxes = None
+        self.closed = False
         self.inside, self.calls = np.zeros(n, dtype=bool), np.full(n, -1)
         self.stops, self.used = np.zeros(n, dtype=np.int64), [() for _ in range(n)]
         self.log: list[tuple[int, int, Decision]] = []  # (car, laps done at the stop, why)
@@ -95,6 +96,8 @@ class PitStops:
 
     def before_step(self) -> None:
         """Ask the strategist for every car that nears the entry."""
+        if self.closed:
+            return
         race, sim = self.race, self.race.sim
         to_entry = (self.lane.entry_s - sim.s) % self._lap
         near = to_entry < ASK_M

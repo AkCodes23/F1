@@ -13,6 +13,12 @@ They lie between 13% directly behind (a simple model, arXiv 2503.05421) and up t
 (early-1990s car, Durham University study by J. Newbon).
 
 Width of the wake, the build-up beside the car and the fade-out far behind are ESTIMATES too.
+
+Balance (`axles`, used for the corrected car only): the loss is not even. Behind a 2010s car in the wind tunnel and in CFD
+the front lost most, and the front's share of the downforce fell by up to 11% at one car length while the car lost about
+38% of its downforce (J. Newbon, D. Sims-Williams, R. Dominy, SAE Int. J. Passeng. Cars 10(1), 2017, Durham University):
+FRONT_SHIFT = 0.11 / 0.38 of the share per unit of downforce lost [R for that car]. That the ground effect cars of 2022-25
+shift their balance by as much is an ESTIMATE; the direction, understeer in dirty air, is what drivers of those cars report.
 """
 from __future__ import annotations
 
@@ -44,6 +50,15 @@ ERAS: dict[str, WakeParams] = {
     "2026": WakeParams(0.20, 0.10, 0.18, 0.13),
 }
 DEFAULT = ERAS["2026"]
+FRONT_SHIFT = 0.29         # relative loss of the front's share per unit of downforce lost, see above
+
+
+def axles(down: np.ndarray, front_share: float, shift: float = FRONT_SHIFT) -> tuple[np.ndarray, np.ndarray]:
+    """(front, rear) downforce multipliers whose sum keeps `down` of the car's downforce, with the front losing more."""
+    if not 0 < front_share < 1 or not 0 <= shift < 1:
+        raise ValueError("front_share must lie between 0 and 1, shift from 0 to below 1")
+    front = down * (1.0 - shift * (1.0 - down))
+    return front, (down - front_share * front) / (1.0 - front_share)
 
 
 def wake_effect(s: np.ndarray, lateral: np.ndarray, race: np.ndarray, active: np.ndarray,

@@ -72,6 +72,14 @@ WEAR_COST = 24.0            # for a whole stint's wear: half a stint (10 laps) w
 FUEL_KG = (5.0, 70.0)
 MOST_WORN = 0.8             # tyres at the start of a run, where 1 is the end of a normal stint
 DRY = ("soft", "medium", "hard")
+RACE_FOCUS_PASS_REWARD = 1.5
+SLIPSTREAM_BONUS = 0.008
+SLIPSTREAM_GAP_S = (0.15, 1.0)
+BATTLE_BONUS = 0.015
+BATTLE_OVERLAP_M = 6.0
+PEDAL_CHANGE_COST = 0.004
+RACE_FOCUS_FROM_GRID = 0.30
+RACE_FOCUS_NEAR_M = (8.0, 28.0)
 
 
 class RacingEpisodes:
@@ -79,11 +87,13 @@ class RacingEpisodes:
     after `episode_steps` a race starts anew elsewhere."""
 
     def __init__(self, track: str, n_cars: int, rng, car: str = CORRECTED, episode_steps: int = EPISODE_STEPS,
-                 racers: int = RACERS, rivals: int = 1, extras: tuple[str, ...] = (), randomise: bool = False):
+                 racers: int = RACERS, rivals: int = 1, extras: tuple[str, ...] = (), randomise: bool = False,
+                 race_focus: bool = False):
         if n_cars % racers:
             raise ValueError(f"{n_cars} cars cannot be split into races of {racers}")
         self.sim = sim = _race_sim(track, n_cars, car, int(rng.integers(2**31)))
-        self.rng, self.episode_steps, self.racers, self.randomise = rng, episode_steps, racers, randomise
+        self.rng, self.episode_steps, self.racers = rng, episode_steps, racers
+        self.randomise, self.race_focus = randomise, race_focus
         self._grip_scale, self._drag_scale = np.ones(n_cars), np.ones(n_cars)
         self.sky = next(e for e in sim.effects if isinstance(e, Sky))
         self.race, self.present = np.arange(n_cars) // racers, np.ones(n_cars, dtype=bool)
@@ -91,7 +101,7 @@ class RacingEpisodes:
         self.sections, self._row = Sections(n_cars, [sim.tracks[0].length], 2), np.zeros(n_cars, dtype=np.int64)
         self._line = _line_offsets(track, sim)
         self.steps, self.stalled = np.zeros((2, n_cars), dtype=np.int64)
-        self.last_steer = np.zeros(n_cars)
+        self.last_steer, self.last_pedal = np.zeros(n_cars), np.zeros(n_cars)
         self.clock = rng.integers(0, episode_steps // 2, n_cars // racers)  # races do not all end at once
         self._placed, self._touching, self._started = np.zeros((3, n_cars), dtype=bool)
         self._slots, self._wear = np.zeros(n_cars, dtype=np.int64), np.zeros(n_cars)
@@ -146,7 +156,7 @@ class RacingEpisodes:
         self.cockpit.usual(np.array([c]))
         self.sections.restart(c)
         self._passes.forget(np.array([c]))
-        self.steps[c] = self.stalled[c] = self.last_steer[c] = 0
+        self.steps[c] = self.stalled[c] = self.last_steer[c] = self.last_pedal[c] = 0
         self._placed[c] = self._started[c] = True
         self._wear[c] = self._worn()[c]
 
@@ -175,13 +185,14 @@ class RacingEpisodes:
         self.sections.best[:] = self.sections.last[:] = np.nan
         self.sections.restart(np.arange(self.sim.n_cars))
         self.crashes[:], self.hits[:], self.passes[:], self._touching[:] = 0.0, 0, 0, False
-        self.steps[:], self.stalled[:], self.last_steer[:], self._wear = 0, 0, 0.0, self._worn()
+        self.steps[:], self.stalled[:], self.last_steer[:], self.last_pedal[:], self._wear = 0, 0, 0.0, 0.0, self._worn()
 
     def _new_race(self, races: np.ndarray) -> None:
         """Where the next start of these races is: on the grid, in a drawn order, or somewhere on the road."""
+        from_grid = RACE_FOCUS_FROM_GRID if self.race_focus else FROM_GRID
         for r in races:
             cars = np.flatnonzero(self.race == r)
-            self._from_grid[r] = self.rng.integers(GRID_FROM) if self.rng.random() < FROM_GRID else -1
+            self._from_grid[r] = self.rng.integers(GRID_FROM) if self.rng.random() < from_grid else -1
             self._slots[cars], self._started[cars] = self.rng.permutation(self.racers), False
             self.present[cars] = not (self.solo_share and self.rng.random() < self.solo_share)
         self.clock[races] = 0
@@ -192,9 +203,10 @@ class RacingEpisodes:
         """Shortly ahead of or behind another car of the race, and which; or anywhere if it has none yet or is too crowded."""
         mates = np.flatnonzero((self.race == self.race[c]) & self._placed & self.present & (np.arange(len(self.race)) != c))
         length, rng = self._length[c], self.rng
+        near_m = RACE_FOCUS_NEAR_M if self.race_focus else NEAR_M
         for _ in range(TRIES if len(mates) else 0):
             mate = rng.choice(mates)
-            s = (self.sim.s[mate] + rng.choice([-1, 1]) * rng.uniform(*NEAR_M)) % length
+            s = (self.sim.s[mate] + rng.choice([-1, 1]) * rng.uniform(*near_m)) % length
             if (np.abs(_wrapped(self.sim.s[mates] - s, length)) > CLEAR_M).all():
                 return float(s), mate
         if self.crashes.sum() >= 1.0 and rng.random() < PRACTICE:
@@ -237,9 +249,13 @@ class RacingEpisodes:
                   - STEER_CHANGE_COST * np.abs(actions[:, 0] - self.last_steer)
                   - CONTACT_COST * touch * np.where(self._touching, STILL_TOUCHING, 1.0) * np.where(ran_into, 1.0, 1 / 3)
                   + self.rewards_share * (self._for_places(gaps) + self._for_time() - self._for_line() - WEAR_COST * self._more_wear()))
+        if self.race_focus:
+            reward = (reward - PEDAL_CHANGE_COST * np.abs(actions[:, 1] - self.last_pedal)
+                      + self.rewards_share * self._for_racing(self._gaps(), touch))
         if self.flags:
             reward -= self.flags.cost()
         self.last_steer = actions[:, 0].astype(float)
+        self.last_pedal = actions[:, 1].astype(float)
         self.hits += touch & ~self._touching
         self._touching = touch
         self._note_crashes(terminated)
@@ -291,7 +307,21 @@ class RacingEpisodes:
         self.passes += np.maximum(settled, 0)
         if self.flags and (slow := self.flags.no_passing).any():
             settled = np.where(slow, -Passes.made(*seen).sum(axis=2).ravel(), settled)
-        return PASS_REWARD * settled
+        pass_reward = RACE_FOCUS_PASS_REWARD if self.race_focus else PASS_REWARD
+        return pass_reward * settled
+
+    def _for_racing(self, gaps: np.ndarray, touch: np.ndarray) -> np.ndarray:
+        """Clean slipstream/drafting and wheel-to-wheel battle bonuses on track without contact."""
+        if self.racers == 1:
+            return np.zeros(self.sim.n_cars)
+        sim = self.sim
+        valid = ~np.eye(self.racers, dtype=bool) & self.present.reshape(-1, self.racers)[:, None, :]
+        gap_s = gaps / np.maximum(sim.v, 1.0).reshape(-1, self.racers, 1)
+        low, high = SLIPSTREAM_GAP_S
+        drafting = (valid & (gap_s >= low) & (gap_s <= high)).any(axis=2).ravel()
+        battling = (valid & (np.abs(gaps) < BATTLE_OVERLAP_M)).any(axis=2).ravel()
+        clean = self.present & ~sim.off & ~touch
+        return clean * (SLIPSTREAM_BONUS * drafting + BATTLE_BONUS * battling)
 
     def _for_time(self) -> np.ndarray:
         sim = self.sim
@@ -312,14 +342,15 @@ class RacingVecEnv(F1VecEnv):
     """Races on several circuits for the learners: the same number of cars on each, all seen as one row of cars."""
 
     def __init__(self, tracks, n_envs: int, car: str = CORRECTED, seed=0, episode_steps: int = EPISODE_STEPS,
-                 racers: int = RACERS, extras: tuple[str, ...] = (), randomise: bool = False):
+                 racers: int = RACERS, extras: tuple[str, ...] = (), randomise: bool = False,
+                 race_focus: bool = False):
         """`seed`: a number, or a list with the seed of each circuit."""
         learners = racers - 1
         if n_envs % (len(tracks) * learners):
             raise ValueError(f"{n_envs} cars do not fill races with {learners} learners on {len(tracks)} circuits")
         each, seeds = n_envs // len(tracks), seed if isinstance(seed, list) else np.random.SeedSequence(seed).spawn(len(tracks))
         self.fields = [RacingEpisodes(track, each // learners * racers, np.random.default_rng(s), car, episode_steps, racers,
-                                      extras=extras, randomise=randomise)
+                                      extras=extras, randomise=randomise, race_focus=race_focus)
                        for track, s in zip(tracks, seeds)]
         self._each, self._returns, self.render_mode = each, np.zeros(n_envs), None
         self._actions_each = action_size(extras)

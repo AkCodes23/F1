@@ -226,3 +226,105 @@ def test_the_quick_expert_drives_like_the_usual_one(field):
         quick.level = np.full(4, level)
         for tables in (quick._speeds, quick._accels):
             assert quick._planned(tables, place) == pytest.approx(ExpertDriver._planned(quick, tables, place))
+
+
+def _focus_pair():
+    base = RacingEpisodes("Spielberg", 4, np.random.default_rng(0), CAR, racers=4, rivals=0, race_focus=False)
+    focus = RacingEpisodes("Spielberg", 4, np.random.default_rng(0), CAR, racers=4, rivals=0, race_focus=True)
+    for f in (base, focus):
+        for c in range(4):
+            f.spawn(c)
+        for c, s in enumerate((200.0, 1000.0, 2400.0, 3400.0)):
+            put(f, c, s)
+    return base, focus
+
+
+def test_race_focus_awards_higher_pass_reward_while_default_is_unchanged():
+    base, focus = _focus_pair()
+    for f in (base, focus):
+        put(f, 0, 60.0, 2.5, 45.0)
+        put(f, 1, 61.0, -2.5, 30.0)
+    for _ in range(HELD_STEPS + 5):
+        b_gaps, f_gaps = base._gaps(), focus._gaps()
+        base.sim.step(COAST)
+        focus.sim.step(COAST)
+        b_places, f_places = base._for_places(b_gaps), focus._for_places(f_gaps)
+        if b_places.any() or f_places.any():
+            break
+    assert b_places.tolist() == [0.5, -0.5, 0, 0]
+    assert f_places.tolist() == [1.5, -1.5, 0, 0]
+
+
+def test_race_focus_adds_slipstream_and_battle_bonuses_only_when_clean():
+    base, focus = _focus_pair()
+    # Car 0 is 20 m behind car 1 at 40 m/s (0.5 s gap -> slipstream bonus +0.008).
+    # Car 2 is 3 m beside car 3 (|ds| < 6.0 m -> battle bonus +0.015 each).
+    for f in (base, focus):
+        put(f, 0, 200.0, -2.0, 40.0)
+        put(f, 1, 220.0, -2.0, 40.0)
+        put(f, 2, 1000.0, -2.5, 40.0)
+        put(f, 3, 1003.0, 2.5, 40.0)
+    r_base, _, _ = base.step(COAST)
+    r_focus, _, _ = focus.step(COAST)
+    assert r_focus[0] - r_base[0] == pytest.approx(0.008, abs=1e-6)
+    assert r_focus[1] - r_base[1] == pytest.approx(0.0, abs=1e-6)
+    assert r_focus[2] - r_base[2] == pytest.approx(0.015, abs=1e-6)
+    assert r_focus[3] - r_base[3] == pytest.approx(0.015, abs=1e-6)
+
+
+def test_race_focus_skips_bonuses_when_off_track_or_touching():
+    base, focus = _focus_pair()
+    width = focus.sim.left[0] + focus.sim.right[0]
+    for f in (base, focus):
+        put(f, 0, 200.0, f.sim.left[0] + 0.2 * width, 40.0)  # off track, drafting car 1
+        put(f, 1, 220.0, 0.0, 40.0)
+        put(f, 2, 1000.0, 0.0, 50.0)  # runs into car 3
+        put(f, 3, 1005.7, 0.0, 42.0)
+    r_base, _, _ = base.step(COAST)
+    r_focus, _, _ = focus.step(COAST)
+    assert focus.sim.off[0] and focus.hits[2] and focus.hits[3]
+    assert r_focus[0] - r_base[0] == pytest.approx(0.0, abs=1e-6)
+    assert r_focus[2] - r_base[2] == pytest.approx(0.0, abs=1e-6)
+    assert r_focus[3] - r_base[3] == pytest.approx(0.0, abs=1e-6)
+
+
+def test_race_focus_penalises_pedal_jerk_and_uses_tighter_starts():
+    base, focus = _focus_pair()
+    actions = np.zeros((4, 2))
+    actions[0, 1] = 1.0
+    r_base, _, _ = base.step(actions)
+    r_focus, _, _ = focus.step(actions)
+    assert r_focus[0] - r_base[0] == pytest.approx(-0.004, abs=1e-6)
+    assert focus.last_pedal[0] == pytest.approx(1.0)
+    # Tighten pack starts: compare _free_place distances around car 0 and grid start rates.
+    for f in (base, focus):
+        f._placed[:] = False
+        f._placed[0] = True
+        put(f, 0, 1000.0, 0.0, 40.0)
+        f.reseed(np.random.default_rng(7))
+    b_gaps = np.array([abs(base._free_place(1)[0] - 1000.0) for _ in range(200)])
+    f_gaps = np.array([abs(focus._free_place(1)[0] - 1000.0) for _ in range(200)])
+    assert 14.0 <= b_gaps.min() and b_gaps.max() <= 45.0
+    assert 8.0 <= f_gaps.min() and f_gaps.max() <= 28.0
+    b_grid, f_grid = [], []
+    for f, out in ((base, b_grid), (focus, f_grid)):
+        f.reseed(np.random.default_rng(11))
+        for _ in range(400):
+            f._new_race(np.array([0]))
+            out.append(f._from_grid[0] >= 0)
+    assert 0.10 < np.mean(b_grid) < 0.21
+    assert 0.24 < np.mean(f_grid) < 0.37
+
+
+def test_tune_racing_aggressive_preset_and_train_flag():
+    from f1sim.rl import train, tune
+
+    preset = tune.EXPERIMENTS["racing_aggressive"]
+    assert "--race-focus" in preset and "--upgraded" in preset and "--randomise" in preset
+    assert "Silverstone" not in preset and "Suzuka" not in preset
+    assert tune.EXPERIMENTS["racing_aggressive"] == [
+        "--racing", "--upgraded", "--randomise", "--race-focus", "--car", "f1-2025-calibrated",
+        "--tracks", *tune.RACING_MANY_CIRCUITS,
+    ]
+    assert train.parse(["--racing", "--race-focus"]).race_focus is True
+    assert train.parse(["--racing"]).race_focus is False

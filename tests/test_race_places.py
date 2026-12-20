@@ -30,11 +30,11 @@ def assert_on_road(track, g):
 
 def test_grid_cars_are_fully_on_the_road_and_do_not_touch(track):
     g = grid.starting_grid(track)
-    assert len(g.s) == 22
+    assert len(g.s) == grid.CARS == 16
     assert_on_road(track, g)
-    zero, one = np.zeros(22), np.ones(22)
+    zero, one = np.zeros(16), np.ones(16)
     hit = contact.resolve_contacts(g.x, g.y, g.heading, zero, zero, zero, 800 * one, 1200 * one,
-                                   LENGTH * one, WIDTH * one, np.zeros(22, int), np.ones(22, bool))
+                                   LENGTH * one, WIDTH * one, np.zeros(16, int), np.ones(16, bool))
     np.testing.assert_array_equal(hit.x, g.x)
     np.testing.assert_array_equal(hit.y, g.y)
 
@@ -138,3 +138,15 @@ def test_pit_side_and_speed_limit():
     assert pitlane.pit_lane(monza, speed_limit_kmh=60).speed_limit == pytest.approx(60 / 3.6)
     with pytest.raises(ValueError, match="side"):
         pitlane.pit_lane(monza, side="up")
+
+
+def test_a_full_field_is_eight_teams_of_two():
+    """Decided 2026-12-21: 16 cars everywhere, not 22."""
+    import inspect
+
+    from f1sim.race import sessions
+    from f1sim.viewer.grand_prix import RaceSession
+
+    assert grid.CARS == sessions.FULL_FIELD == 16
+    assert len(grid.starting_grid(load_track("Spielberg")).s) == 16
+    assert inspect.signature(RaceSession).parameters["cars"].default == 16

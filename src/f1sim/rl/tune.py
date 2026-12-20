@@ -39,6 +39,8 @@ EXPERIMENTS: dict[str, list[str]] = {
     "realistic_car": ["--tracks", "Spielberg", "--car", "f1-2025"],
     "racing": ["--racing", "--car", "f1-2025-calibrated", "--tracks", *RACING_CIRCUITS],
     "racing_many": ["--racing", "--randomise", "--car", "f1-2025-calibrated", "--tracks", *RACING_MANY_CIRCUITS],
+    "racing_aggressive": ["--racing", "--upgraded", "--randomise", "--race-focus", "--car", "f1-2025-calibrated",
+                          "--tracks", *RACING_MANY_CIRCUITS],
 }
 TUNING_EVALUATIONS, FINAL_EVALUATIONS = 15, 40
 

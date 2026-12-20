@@ -100,3 +100,93 @@ def test_trees_and_stands_stand_behind_the_catch_fence(name):
         fence = np.where(beyond > 0, distances[i, LEFT], distances[i, RIGHT]) + FENCE_BACK_M
         # the nearest station's figure is not quite that of the place, and the pits move the barrier
         assert (np.abs(beyond) > fence + BEHIND_FENCE_M - 3.0).mean() > 0.99, part
+
+
+def test_drs_zones_helper_handles_empty_normal_and_wrapping_masks():
+    from types import SimpleNamespace
+    from f1sim.viewer.scenery import _drs_zones
+
+    s = np.array([0.0, 10.0, 20.0, 30.0, 40.0, 50.0])
+    make = lambda mask: SimpleNamespace(track=SimpleNamespace(s=s), drs=np.array(mask, dtype=bool))
+    assert _drs_zones(make([False] * 6)) == ()
+    assert _drs_zones(make([True] * 6)) == ()
+    assert _drs_zones(make([False, True, True, False, True, False])) == ((10.0, 30.0), (40.0, 50.0))
+    assert _drs_zones(make([True, True, False, False, True, True])) == ((40.0, 20.0),)
+
+
+def test_draw_track_wires_detail_meshes_and_skips_empty(monkeypatch):
+    from types import SimpleNamespace
+    from f1sim.viewer import scenery
+
+    assert scenery.PAINT_OFFSETS == {"groove": 1, "lines": 2, "kerbs": 2, "drs": 2, "start": 3, "grid": 3}
+
+    calls = []
+
+    class FakeEntity:
+        def __init__(self, tag, depth_offset, data):
+            self.tag, self.depth_offset, self.data = tag, depth_offset, data
+            self.transparency = self.color_scale = self.depth_write = None
+
+        def setBin(self, *args): pass
+        def setDepthTest(self, *args): pass
+        def setDepthWrite(self, flag): self.depth_write = flag
+        def setTransparency(self, mode): self.transparency = mode
+        def setColorScale(self, *args): self.color_scale = args
+
+    def fake_to_entity(data, depth_offset=0, uvs=None, **options):
+        entity = FakeEntity(options.get("name", ""), depth_offset, data)
+        calls.append(entity)
+        return entity
+
+    monkeypatch.setattr(scenery, "to_entity", fake_to_entity)
+    monkeypatch.setattr(scenery, "_sky", lambda *a, **k: FakeEntity("sky", 0, None))
+    monkeypatch.setattr(scenery, "_road", lambda *a, **k: FakeEntity("road", 0, None))
+    monkeypatch.setattr(scenery, "_texture", lambda kind: kind)
+    monkeypatch.setattr(scenery, "_trackside", lambda *a, **k: [])
+    monkeypatch.setattr(scenery, "_pits", lambda *a, **k: [])
+    monkeypatch.setattr(scenery, "_signs", lambda *a, **k: [])
+    monkeypatch.setattr(scenery, "set_haze", lambda on: None)
+    monkeypatch.setattr(scenery, "window", SimpleNamespace(color=None))
+    monkeypatch.setattr(scenery, "scene", SimpleNamespace(fog_color=None))
+
+    recorded = {}
+    def wrap_builder(name, fn):
+        def inner(*args, **kwargs):
+            out = fn(*args, **kwargs)
+            recorded[name] = out
+            return out
+        return inner
+
+    monkeypatch.setattr(scenery, "build_grid_boxes", wrap_builder("grid", scenery.build_grid_boxes))
+    monkeypatch.setattr(scenery, "build_rubber_groove", wrap_builder("groove", scenery.build_rubber_groove))
+    monkeypatch.setattr(scenery, "build_drs_lines", wrap_builder("drs", scenery.build_drs_lines))
+    monkeypatch.setattr(scenery, "build_brake_boards", wrap_builder("brake_boards", scenery.build_brake_boards))
+
+    # 1. Track with DRS zones (calibrated car)
+    road_drs = load_road("Monza", CARS["f1-2025-calibrated"])
+    scenery.draw_track(road_drs, n_cars=16)
+    assert recorded["groove"].vertices.shape[0] > 0
+    assert recorded["drs"].vertices.shape[0] > 0
+    assert recorded["grid"].vertices.shape[0] > 0
+    assert recorded["brake_boards"].vertices.shape[0] > 0
+    groove_ent = next(e for e in calls if e.data is recorded["groove"])
+    drs_ent = next(e for e in calls if e.data is recorded["drs"])
+    grid_ent = next(e for e in calls if e.data is recorded["grid"])
+    boards_ent = next(e for e in calls if e.data is recorded["brake_boards"])
+    assert groove_ent.depth_offset == 1 and groove_ent.depth_write is False and groove_ent.transparency is not None
+    assert drs_ent.depth_offset == 2
+    assert grid_ent.depth_offset == 3
+    assert boards_ent.depth_offset == 0
+
+    # 2. Track without DRS zones: empty DRS mesh is skipped cleanly
+    from f1sim.track.road import flattened
+    calls.clear()
+    recorded.clear()
+    road_flat = flattened(road_drs)
+    scenery.draw_track(road_flat, n_cars=16)
+    assert len(recorded["drs"].vertices) == 0
+    assert all(e.data is not recorded["drs"] for e in calls)
+    assert any(e.data is recorded["grid"] for e in calls)
+    assert any(e.data is recorded["groove"] for e in calls)
+    assert any(e.data is recorded["brake_boards"] for e in calls)
+

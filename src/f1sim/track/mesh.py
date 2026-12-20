@@ -12,6 +12,8 @@ import numpy as np
 from .model import Track
 
 ASPHALT = (0.20, 0.21, 0.23, 1.0)
+RUBBER = (0.12, 0.12, 0.13, 1.0)
+DRS_GREEN = (0.10, 0.78, 0.30, 1.0)
 WHITE = (0.93, 0.93, 0.93, 1.0)
 RED = (0.80, 0.10, 0.10, 1.0)
 BLACK = (0.05, 0.05, 0.05, 1.0)
@@ -23,6 +25,16 @@ KERB_BLOCK_M = 4.0
 START_DEPTH_M = 2.0
 START_SQUARES = 12
 LINE_LIFT_M = 0.04         # paint sits just above the road to avoid flicker
+GROOVE_LIFT_M = 0.02       # rubber sits above asphalt, below white paint lines
+GROOVE_BASE_W, GROOVE_MAX_W, GROOVE_CURVATURE = 1.6, 2.8, 1 / 90
+GROOVE_LOOKAHEAD_M, GROOVE_SHIFT_M, GROOVE_MARGIN_M = 60.0, 1.4, 0.4
+GRID_FRONT_M, GRID_SIDE_M, GRID_WIDTH_M, GRID_LINE_M = 2.9, 4.5, 2.4, 0.18
+DRS_BAND_M, DRS_BORDER_M = 0.5, 0.2
+BRAKE_CURVATURE, BRAKE_APPROACH_CURVATURE = 1 / 90, 1 / 180
+BRAKE_APPROACH_M, BRAKE_MIN_GAP_M = (30.0, 80.0), 200.0
+BRAKE_DISTANCES_M = (150.0, 100.0, 50.0)
+BRAKE_BOARD_W, BRAKE_BOARD_H, BRAKE_BOARD_BOTTOM_M = 1.2, 0.8, 0.5
+BRAKE_BOARD_OFFSET_M, BRAKE_POST_SIZE_M = 2.0, 0.08
 GRASS_BANDS = ((0.25, 0.38, 0.20, 1.0), (0.33, 0.47, 0.26, 1.0))
 VERGE_WIDTH_M, BAND_M = 14.0, 12.0
 POST_EVERY_M, POST_OFFSET_M, POST_HEIGHT_M, POST_SIZE_M = 25.0, 2.5, 1.1, 0.25
@@ -113,12 +125,162 @@ def build_roadside(track: Track, height=None) -> dict[str, MeshData]:
     return {"verge": verge, "posts": _merge(posts)}
 
 
+def build_grid_boxes(track: Track, height=None, bank=None, cars: int = 16) -> MeshData:
+    """White F1 starting grid U-brackets at every slot of starting_grid(track, cars)."""
+    from f1sim.race.grid import starting_grid
+
+    base_h = visual_height(track) if height is None else height
+    grid = starting_grid(track, cars)
+    half_w, w = GRID_WIDTH_M / 2, GRID_LINE_M
+    lift = 2 * LINE_LIFT_M
+    parts = []
+    for s, lat in zip(grid.s, grid.lateral):
+        front, back = s + GRID_FRONT_M, s + GRID_FRONT_M - GRID_SIDE_M
+        parts += [
+            _road_quad(track, front - w, front, lat + half_w, lat - half_w, base_h, bank, lift, WHITE),
+            _road_quad(track, back, front, lat + half_w, lat + half_w - w, base_h, bank, lift, WHITE),
+            _road_quad(track, back, front, lat - half_w + w, lat - half_w, base_h, bank, lift, WHITE),
+        ]
+    return _merge(parts)
+
+
+def build_rubber_groove(track: Track, height=None, bank=None) -> MeshData:
+    """Dark rubbered-in racing groove, widest near corners and braking zones."""
+    base_h = visual_height(track) if height is None else height
+    k = track.curvature
+    step = track.length / len(k)
+    ahead = max(1, int(round(GROOVE_LOOKAHEAD_M / step)))
+    stride = max(1, ahead // 6)
+    zone = np.maximum.reduce([np.abs(np.roll(k, -d)) for d in range(0, ahead + 1, stride)])
+    weight = np.clip(zone / GROOVE_CURVATURE, 0.0, 1.0)
+    half_w = 0.5 * (GROOVE_BASE_W + (GROOVE_MAX_W - GROOVE_BASE_W) * weight)
+    shift = np.clip(k / GROOVE_CURVATURE, -1.0, 1.0) * GROOVE_SHIFT_M
+    lo = -track.w_right + half_w + GROOVE_MARGIN_M
+    hi = track.w_left - half_w - GROOVE_MARGIN_M
+    mid = np.clip(shift, np.minimum(lo, hi), np.maximum(lo, hi))
+    left_lat, right_lat = mid + half_w, mid - half_w
+    left = track.centre + track.normal * left_lat[:, None]
+    right = track.centre + track.normal * right_lat[:, None]
+    tilt = 0.0 if bank is None else np.tan(bank)
+    h_left = base_h + left_lat * tilt + GROOVE_LIFT_M
+    h_right = base_h + right_lat * tilt + GROOVE_LIFT_M
+    return _strip(left, right, (h_left, h_right), np.tile(RUBBER, (len(base_h), 1)))
+
+
+def build_drs_lines(track: Track, zones, height=None, bank=None) -> MeshData:
+    """Green and white DRS activation and end lines across the road at each (start, end) zone."""
+    if not zones:
+        return _empty_mesh()
+    base_h = visual_height(track) if height is None else height
+    parts = []
+    for start_s, end_s in zones:
+        rs, ls = track.widths_at(start_s)
+        re, le = track.widths_at(end_s)
+        parts += [
+            _road_quad(track, start_s, start_s + DRS_BAND_M, ls - LINE_WIDTH_M, -rs + LINE_WIDTH_M, base_h, bank, LINE_LIFT_M, DRS_GREEN),
+            _road_quad(track, start_s + DRS_BAND_M, start_s + DRS_BAND_M + DRS_BORDER_M, ls - LINE_WIDTH_M, -rs + LINE_WIDTH_M, base_h, bank, LINE_LIFT_M, WHITE),
+            _road_quad(track, end_s - DRS_BAND_M, end_s - DRS_BORDER_M, le - LINE_WIDTH_M, -re + LINE_WIDTH_M, base_h, bank, LINE_LIFT_M, DRS_GREEN),
+            _road_quad(track, end_s - DRS_BORDER_M, end_s, le - LINE_WIDTH_M, -re + LINE_WIDTH_M, base_h, bank, LINE_LIFT_M, WHITE),
+        ]
+    return _merge(parts)
+
+
+def build_brake_boards(track: Track, height=None) -> MeshData:
+    """150 m, 100 m, and 50 m braking marker boards beside the road before heavy corners."""
+    base_h = visual_height(track) if height is None else height
+    parts = []
+    for idx in _brake_entries(track):
+        side = -1 if track.curvature[idx] > 0 else 1  # outside edge of the corner
+        for count, dist in zip((3, 2, 1), BRAKE_DISTANCES_M):
+            s = (track.s[idx] - dist) % track.length
+            right, left = track.widths_at(s)
+            lat = (left + BRAKE_BOARD_OFFSET_M) if side > 0 else (-right - BRAKE_BOARD_OFFSET_M)
+            half_w = BRAKE_BOARD_W / 2
+            if any(track.project(*track.pose_at(s, lat + d)[:2]).on_track for d in (-half_w, 0.0, half_w)):
+                continue
+            parts.append(_brake_board(track, s, lat, count, base_h))
+    return _merge(parts)
+
+
+def _brake_entries(track: Track) -> list[int]:
+    """Station indices where heavy corners (|k| > 1/90) begin from straighter track."""
+    abs_k = np.abs(track.curvature)
+    step = track.length / len(abs_k)
+    tight = abs_k > BRAKE_CURVATURE
+    near, far = int(round(BRAKE_APPROACH_M[0] / step)), int(round(BRAKE_APPROACH_M[1] / step))
+    accepted: list[int] = []
+    for i in np.flatnonzero(tight & ~np.roll(tight, 1)):
+        approach = abs_k[(np.arange(i - far, i - near)) % len(abs_k)]
+        if len(approach) and approach.mean() >= BRAKE_APPROACH_CURVATURE:
+            continue
+        if accepted and abs(track.wrap_delta(float(track.s[i] - track.s[accepted[-1]]))) < BRAKE_MIN_GAP_M:
+            continue
+        accepted.append(int(i))
+    if len(accepted) > 1 and abs(track.wrap_delta(float(track.s[accepted[0]] - track.s[accepted[-1]]))) < BRAKE_MIN_GAP_M:
+        accepted.pop()
+    return accepted
+
+
+def _brake_board(track: Track, s: float, lat: float, count: int, base_h: np.ndarray) -> MeshData:
+    """One 1.2 x 0.8 m white/red/black braking board on two short posts, facing oncoming cars."""
+    cx, cz, heading = track.pose_at(s, lat)
+    tx, tz = np.cos(heading), np.sin(heading)
+    nx, nz = -tz, tx
+    ground = float(np.interp(s % track.length, track.s, base_h, period=track.length))
+    hw, y0, y1 = BRAKE_BOARD_W / 2, ground + BRAKE_BOARD_BOTTOM_M, ground + BRAKE_BOARD_BOTTOM_M + BRAKE_BOARD_H
+    parts = [_box_at(cx + nx * dx, ground, cz + nz * dx, BRAKE_POST_SIZE_M, BRAKE_BOARD_BOTTOM_M, BLACK)
+             for dx in (-hw * 0.65, hw * 0.65)]
+    parts += [
+        _face_quad(cx, cz, (nx, nz), (tx, tz), -hw, hw, y0, y1, -0.03, WHITE),
+        _face_quad(cx, cz, (nx, nz), (tx, tz), -hw, hw, y0, y1, 0.03, BLACK),
+        _face_quad(cx, cz, (nx, nz), (tx, tz), -hw, hw, y0, y0 + 0.09, -0.04, RED),
+        _face_quad(cx, cz, (nx, nz), (tx, tz), -hw, hw, y1 - 0.09, y1, -0.04, RED),
+    ]
+    bar_w, gap = 0.14, 0.28
+    for i in range(count):
+        mid = (i - (count - 1) / 2) * gap
+        parts.append(_face_quad(cx, cz, (nx, nz), (tx, tz), mid - bar_w / 2, mid + bar_w / 2, y0 + 0.16, y1 - 0.16, -0.04, BLACK))
+    return _merge(parts)
+
+
 def _post(x: float, base: float, z: float, colour) -> MeshData:
-    r = POST_SIZE_M / 2
+    return _box_at(x, base, z, POST_SIZE_M, POST_HEIGHT_M, colour)
+
+
+def _box_at(x: float, base: float, z: float, size: float, height: float, colour) -> MeshData:
+    r = size / 2
     ring = [(x - r, z - r), (x + r, z - r), (x + r, z + r), (x - r, z + r)]
-    vertices = np.array([(a, base + up, b) for up in (0.0, POST_HEIGHT_M) for a, b in ring])
+    vertices = np.array([(a, base + up, b) for up in (0.0, height) for a, b in ring])
     sides = [t for i in range(4) for t in ((i, (i + 1) % 4, i + 4), ((i + 1) % 4, (i + 1) % 4 + 4, i + 4))]
     return MeshData(vertices, np.array(sides + [(4, 5, 6), (4, 6, 7)]), np.tile(colour, (8, 1)))
+
+
+def _face_quad(cx, cz, normal, tangent, u0, u1, y0, y1, depth, colour) -> MeshData:
+    nx, nz = normal
+    tx, tz = tangent
+    pts = [(cx + nx * u + tx * depth, y, cz + nz * u + tz * depth) for u, y in ((u0, y0), (u1, y0), (u1, y1), (u0, y1))]
+    return MeshData(np.array(pts), np.array([[0, 1, 2], [0, 2, 3]]), np.tile(colour, (4, 1)))
+
+
+def _empty_mesh() -> MeshData:
+    return MeshData(np.empty((0, 3)), np.empty((0, 3), dtype=int), np.empty((0, 4)))
+
+
+def _surface_height(track: Track, s: float, lateral: float, base_h: np.ndarray, bank) -> float:
+    s_mod = s % track.length
+    h = float(np.interp(s_mod, track.s, base_h, period=track.length))
+    tilt = 0.0 if bank is None else float(np.interp(s_mod, track.s, np.tan(bank), period=track.length))
+    return h + lateral * tilt
+
+
+def _road_quad(track: Track, s0: float, s1: float, lat_l: float, lat_r: float,
+               base_h: np.ndarray, bank, lift: float, colour) -> MeshData:
+    corners = [(s0, lat_l), (s1, lat_l), (s1, lat_r), (s0, lat_r)]
+    verts = []
+    for s, lat in corners:
+        x, y, _ = track.pose_at(s, lat)
+        verts.append((x, _surface_height(track, s, lat, base_h, bank) + lift, y))
+    return MeshData(np.array(verts), np.array([[0, 1, 3], [1, 2, 3]]), np.tile(colour, (4, 1)))
 
 
 def _strip(left, right, height, colors, keep=None) -> MeshData:
@@ -141,6 +303,9 @@ def _blocks(left, right, height, colors, keep) -> MeshData:
 
 
 def _merge(parts: list[MeshData]) -> MeshData:
+    parts = [p for p in parts if len(p.vertices)]
+    if not parts:
+        return _empty_mesh()
     offsets = np.cumsum([0] + [len(p.vertices) for p in parts[:-1]])
     return MeshData(np.vstack([p.vertices for p in parts]),
                     np.vstack([p.triangles + o for p, o in zip(parts, offsets)]),

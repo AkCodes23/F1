@@ -118,9 +118,69 @@ def test_models_that_trained_in_races_take_the_place_of_the_others(tmp_path, mon
         manifest = {"tracks": ["Monza"], "car": car, "best": {"laps": [lap, {"flying_s": None, "reference_s": 60.0}]}}
         (tmp_path / name / "manifest.json").write_text(json.dumps(manifest))
     run("realistic_car_ppo", "f1-2025", 66.0, 64.0)
-    assert [e.car for e in field.trained_field(tmp_path)] == ["f1-2025"] * 2
+    assert [e.car for e in field.trained_field(tmp_path, extra_roots=())] == ["f1-2025"] * 2
     run("racing_ppo", "f1-2025-calibrated", 80.0, 79.0)
     run("racing_sac", "f1-2025-calibrated", 90.0, 79.0)
-    found = field.trained_field(tmp_path)
+    found = field.trained_field(tmp_path, extra_roots=())
     assert [e.name for e in found] == ["PPO", "SAC", "Rules"] and {e.car for e in found} == {"f1-2025-calibrated"}
     assert found[0].pace > found[1].pace
+
+
+def test_trained_field_scans_extra_roots_dedups_and_falls_back_to_latest(tmp_path, monkeypatch):
+    import json
+    from f1sim.race import field as race_field
+
+    monkeypatch.setattr("f1sim.rl.evaluate.load_policy", lambda path: f"{path.parent.parent.name}/{path.parent.name}/{path.name}")
+    primary = tmp_path / "runs"
+    cloud = tmp_path / "cloud"
+
+    def make_run(base, name, zip_name, flying, reference=79.0, include_best=True):
+        run_dir = base / name
+        run_dir.mkdir(parents=True)
+        (run_dir / zip_name).write_text("")
+        lap = {"flying_s": flying, "reference_s": reference}
+        manifest = {"tracks": ["Spielberg"], "car": "f1-2025-calibrated"}
+        if include_best:
+            manifest["best"] = {"laps": [lap]}
+        else:
+            manifest["latest"] = {"laps": [lap]}
+        (run_dir / "manifest.json").write_text(json.dumps(manifest))
+
+    make_run(primary, "racing_sac", "best.zip", 82.0)
+    make_run(cloud, "racing_sac", "best.zip", 75.0)
+    make_run(cloud, "racing_ppo", "latest.zip", 81.0, include_best=False)
+    # Missing manifest should be skipped without crashing.
+    (cloud / "racing_tqc").mkdir(parents=True)
+    (cloud / "racing_tqc" / "best.zip").write_text("")
+
+    found = race_field.trained_field(primary, extra_roots=(cloud,))
+    by_name = {e.name: e for e in found}
+    assert set(by_name) == {"SAC", "PPO", "Rules"}
+    assert by_name["SAC"].policy == "runs/racing_sac/best.zip"
+    assert by_name["PPO"].policy == "cloud/racing_ppo/latest.zip"
+    assert found[-1].name == "Rules"
+
+
+def test_mixed_field_fills_16_cars_with_distinct_trained_algorithms(tmp_path, monkeypatch):
+    import json
+    from f1sim.race import field as race_field
+
+    monkeypatch.setattr("f1sim.rl.evaluate.load_policy", lambda path: path.parent.name)
+    for algo, flying in [("fasttd3", 78.0), ("flashsac", 79.0), ("sac", 80.0),
+                         ("tqc", 81.0), ("ppo", 82.0), ("apprentice", 83.0)]:
+        run_dir = tmp_path / f"racing_{algo}"
+        run_dir.mkdir()
+        (run_dir / "best.zip").write_text("")
+        manifest = {
+            "tracks": ["Spielberg"],
+            "car": "f1-2025-calibrated",
+            "best": {"laps": [{"flying_s": flying, "reference_s": 78.0}]},
+        }
+        (run_dir / "manifest.json").write_text(json.dumps(manifest))
+
+    grid = race_field.mixed_field(16, root=tmp_path, extra_roots=())
+    assert len(grid) == 16
+    assert len({e.name for e in grid}) == 16
+    model_names = {e.name for e in grid if e.policy is not None}
+    assert {"FastTD3", "FlashSAC", "SAC", "TQC", "PPO", "Apprentice"} <= model_names
+    assert grid[-1].policy is None and grid[-1].name.startswith("Rules")

@@ -131,7 +131,7 @@ ENGINE = Page("Engine and battery", (
     Figure("Battery", "{ers_charge:.0f}%"), Figure("Used this lap", "{ers_used_lap:.2f} MJ"),
     Figure("Braking gave back", "{ers_recovered_lap:.2f} MJ"),
     Figure("Motor", "{ers_deploy:+.0f} kW"), Figure("From braking", "{ers_harvest:.0f} kW"),
-    Figure("From turbine", "{turbine_power:.0f} kW"),
+    Figure("From turbine", "{turbine_power:.0f} kW"), Figure("MGU-H direct", "{mguh_direct_power:.0f} kW"),
     Figure("Fuel", "{fuel_mass:.1f} kg"), Figure("Fuel flow", "{fuel_flow:.0f} kg/h"), Figure("Car mass", "{car_mass:.0f} kg"),
     Figure("At the wheels", "{engine_power:.0f} kW"), Figure("Coolant", "{engine_temp:.0f} C"),
     Figure("Heat protection", "{engine_protection:.0f}% power"), Figure("Engine braking", "{engine_braking:.0f} kW"),

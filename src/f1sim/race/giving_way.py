@@ -17,13 +17,14 @@ from .overtaking import FOLLOW_M
 from .paths import LEFT, LINE, RIGHT
 
 IN_WAY_M = 2.3         # as in drivers.py
+SIDE_M = 0.5           # m from the racing line before a car counts as occupying that side [E]
 POSTS = 3              # sectors of race control that may pass before a driver who could have made way gets a penalty [E]
 PENALTY = "5 s"        # [R]
 STRAIGHT_S = 1.2       # the road has to be straight for this long to start with it [E]
 SETTLED_S = 1.6        # s before the braking point after which nobody starts to make way [E]
 MOVE_S = 0.7           # s to be out of the way
 SAFE_S = 1.2           # the car behind must not arrive sooner than this while the one ahead moves over [E]
-EASE, LIFT = -1.5, -6.0 # m/s^2 while the other goes by: as much as it takes on this straight, less than lifting off fully [E]
+EASE, LIFT = -1.5, -10.0 # m/s^2 while the other goes by: up to ~1g off-throttle aero+engine lift [P]/[E]
 FORGET_S = 2.0         # s: with the other car further back than this, the matter is closed [E]
 BACK_M = 15.0          # with the other car further back than this at a corner, the line is used again [E]
 
@@ -62,7 +63,7 @@ class GivingWay:
                 self.took.append(int(self.posts[c]))
         self.posts[over] = 0
         self._could[over] = False
-        self.posts += self.wanted & (control.sector != self._sector)
+        self.posts += (self._blue | self._asked) & (control.sector != self._sector)
         self._sector = control.sector.copy()
         self.side[~self.wanted] = LINE
         self._punish()
@@ -84,6 +85,7 @@ class GivingWay:
             if to_braking > 0 or back < BACK_M:
                 return self.side[c]
             self.side[c] = LINE
+            self._could[c] = False
             return usual
         near = [o for o in others if abs(ahead[o]) < sim.car.length + FOLLOW_M]
         closing = max(sim.v[self.whom[c]] - sim.v[c], 0.0)
@@ -91,19 +93,30 @@ class GivingWay:
         if usual != LINE or near or late or to_braking < SETTLED_S * v or not drivers._straight(c, STRAIGHT_S):
             return usual
         side = self._clear_side(c, v, to_braking)
-        if side != LINE:
-            self._could[c] = True
-            if drivers._calm[c] and drivers.rules[c]:
-                self.side[c] = side
+        if side == LINE:
+            return usual
+        if drivers.rules[c] and not drivers._calm[c]:
+            return usual
+        self._could[c] = True
+        if drivers.rules[c]:
+            self.side[c] = side
         return side
 
     def _clear_side(self, c: int, v: float, to_braking: float) -> int:
         """The half of the road that keeps furthest from the racing line and from the path of the other car; LINE if none does."""
         drivers = self._drivers
+        whom = int(self.whom[c])
         places = drivers.race.sim.s[c] + np.linspace(MOVE_S * v, max(min(to_braking, 3.0 * v), MOVE_S * v), 6)
         line = drivers.paths.lateral(LINE, places)
         room = {side: np.abs(drivers.paths.lateral(side, places) - line).min() for side in (LEFT, RIGHT)}
-        room.pop(int(drivers.expert.path[self.whom[c]]), None)
+        room.pop(int(drivers.expert.path[whom]), None)
+        offset = float(drivers.race.sim.lateral[whom] - drivers.paths.lateral(LINE, drivers.race.sim.s[whom]))
+        if offset > SIDE_M:
+            room.pop(LEFT, None)
+        elif offset < -SIDE_M:
+            room.pop(RIGHT, None)
+        if not room:
+            return LINE
         best = max(room, key=room.get)
         return best if room[best] > IN_WAY_M else LINE
 
