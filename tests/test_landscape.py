@@ -6,7 +6,7 @@ from f1sim.track import catalog_v2
 from f1sim.track.catalog import CIRCUITS, load_track
 from f1sim.viewer.landscape import THEMES, build_landscape
 
-SOLID = ("trees", "stands", "pits", "walls", "roofs", "barriers")
+SOLID = ("trees", "stands", "pits", "walls", "roofs", "barriers", "fences", "boards")
 
 
 @pytest.fixture(scope="module", params=sorted({*CIRCUITS, *catalog_v2.CIRCUITS}))
