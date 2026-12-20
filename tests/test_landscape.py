@@ -9,14 +9,14 @@ from f1sim.viewer.landscape import THEMES, build_landscape
 SOLID = ("trees", "stands", "pits", "walls", "roofs", "barriers")
 
 
-@pytest.fixture(scope="module", params=[*sorted(CIRCUITS), "Monaco", "Singapore", "Jeddah", "Baku"])
+@pytest.fixture(scope="module", params=sorted({*CIRCUITS, *catalog_v2.CIRCUITS}))
 def scene(request):
     track = load_track(request.param) if request.param in CIRCUITS else catalog_v2.load_track_v2(request.param)[0]
     return track, build_landscape(track, request.param)
 
 
 def test_every_circuit_has_a_theme():
-    assert set(THEMES) == set(CIRCUITS) | set(catalog_v2.CIRCUITS)
+    assert set(THEMES) == set(CIRCUITS) | set(catalog_v2.CIRCUITS) | set(catalog_v2.WAITING)
 
 
 @pytest.mark.parametrize("name", SOLID)
@@ -25,7 +25,9 @@ def test_solid_objects_keep_clear_of_every_piece_of_road(scene, name):
     ground = parts[name].mesh.vertices[::7, [0, 2]]
     for chunk in np.array_split(ground, max(1, len(ground) // 2000)):
         distance = np.hypot(*(chunk[:, None] - track.centre[None]).transpose(2, 0, 1))
-        half_width = np.maximum(track.w_left, track.w_right)[distance.argmin(axis=1)]
+        i = distance.argmin(axis=1)
+        on_left = ((chunk - track.centre[i]) * track.normal[i]).sum(axis=1) > 0
+        half_width = np.where(on_left, track.w_left[i], track.w_right[i])
         assert (distance.min(axis=1) > half_width + 1).all()
 
 

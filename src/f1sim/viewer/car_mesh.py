@@ -14,6 +14,14 @@ WHEEL_SIDES, TUBE_SIDES = 20, 6
 WHEEL_RADIUS_M, FRONT_WIDE_M, REAR_WIDE_M = 0.34, 0.32, 0.38
 FRONT_AXLE, REAR_AXLE = 0.33, -0.31  # share of the length, from the middle
 BAND = (0.66, 0.80)                  # the coloured ring on a tyre's wall, in shares of its radius
+PANELS = {  # blocks that carry decals: centre (x, y, z), size at the rear face (w, h), size at the front face (w, h), depth.
+    # x and w in shares of the car's width, z and depth of its length, y and h in metres
+    "nose": ((0, 0.33, 0.31), (0.28, 0.34), (0.11, 0.14), 0.28),
+    "fin": ((0, 0.78, -0.20), (0.02, 0.22), (0.05, 0.26), 0.28),
+    "cover": ((0, 0.56, -0.20), (0.06, 0.20), (0.18, 0.56), 0.30),     # of the engine
+    "wing": ((0, 0.88, -0.46), (0.52, 0.06), (0.52, 0.04), 0.07),      # at the rear
+    "sidepod": ((0.25, 0.34, -0.10), (0.14, 0.28), (0.22, 0.42), 0.30),
+}
 
 
 class CarParts(NamedTuple):
@@ -39,26 +47,32 @@ def build_car_parts(body, length: float = 5.6, width: float = 2.0, accent=None, 
     return CarParts(_merge(solids), _merge(rear), front, hubs)
 
 
+def panel(name: str, L: float, W: float, side: int = 1) -> tuple:
+    """(centre, size at the rear, size at the front, depth) in metres, as `_block` takes them."""
+    (x, y, z), (rear, rear_high), (front, front_high), depth = PANELS[name]
+    return (side * x * W, y, z * L), (rear * W, rear_high), (front * W, front_high), depth * L
+
+
 def _shell(body, accent, L: float, W: float) -> list[MeshData]:
     # centre (x, y, z), size at the rear face (w, h), size at the front face (w, h), depth
     parts = [
         _block((0, 0.10, -0.02 * L), (0.70 * W, 0.08), (0.45 * W, 0.08), 0.62 * L, DARK),       # floor
         _block((0, 0.36, 0.02 * L), (0.34 * W, 0.46), (0.30 * W, 0.40), 0.30 * L, body),        # tub
-        _block((0, 0.33, 0.31 * L), (0.28 * W, 0.34), (0.11 * W, 0.14), 0.28 * L, body),        # nose
+        _block(*panel("nose", L, W), body),
         _block((0, 0.515, 0.265 * L), (0.07 * W, 0.02), (0.05 * W, 0.02), 0.19 * L, accent),    # stripe on the nose
         _block((0, 0.595, 0.035 * L), (0.20 * W, 0.02), (0.17 * W, 0.02), 0.15 * L, VISOR),     # cockpit opening
-        _block((0, 0.78, -0.20 * L), (0.02 * W, 0.22), (0.05 * W, 0.26), 0.28 * L, accent),     # fin
-        _block((0, 0.56, -0.20 * L), (0.06 * W, 0.20), (0.18 * W, 0.56), 0.30 * L, body),       # engine cover
+        _block(*panel("fin", L, W), accent),
+        _block(*panel("cover", L, W), body),
         _block((0, 0.78, -0.048 * L), (0.10 * W, 0.14), (0.09 * W, 0.12), 0.012 * L, VISOR),    # air intake
         _block((0, 0.66, 0.0), (0.12 * W, 0.22), (0.11 * W, 0.16), 0.045 * L, HELMET),
         _block((0, 0.67, 0.026 * L), (0.10 * W, 0.08), (0.09 * W, 0.06), 0.006 * L, VISOR),
         _block((0, 0.12, 0.47 * L), (0.94 * W, 0.04), (0.94 * W, 0.03), 0.06 * L, body),        # front wing
         _block((0, 0.19, 0.452 * L), (0.90 * W, 0.03), (0.90 * W, 0.02), 0.025 * L, accent),
-        _block((0, 0.88, -0.46 * L), (0.52 * W, 0.06), (0.52 * W, 0.04), 0.07 * L, accent),     # rear wing
+        _block(*panel("wing", L, W), accent),
     ]
     for side in (-1, 1):
         parts += [
-            _block((side * 0.25 * W, 0.34, -0.10 * L), (0.14 * W, 0.28), (0.22 * W, 0.42), 0.30 * L, body),  # sidepod
+            _block(*panel("sidepod", L, W, side), body),
             _block((side * 0.26 * W, 0.64, -0.46 * L), (0.02, 0.56), (0.02, 0.56), 0.08 * L, DARK),          # wing ends
             _block((side * 0.465 * W, 0.20, 0.465 * L), (0.02, 0.22), (0.02, 0.16), 0.07 * L, accent),
             _block((side * 0.27 * W, 0.66, 0.085 * L), (0.075 * W, 0.05), (0.07 * W, 0.04), 0.012 * L, body),  # mirror
@@ -90,12 +104,16 @@ def _moved(mesh: MeshData, by) -> MeshData:
     return MeshData(mesh.vertices + np.asarray(by), mesh.triangles, mesh.colors)
 
 
+def brightness(normal: np.ndarray) -> float:
+    """Of a face that looks along this unit vector, since the scene has no lights."""
+    return (0.62 + 0.38 * max(0.0, float(normal @ LIGHT))) * 1.15
+
+
 def _shaded(corners: np.ndarray, colour) -> MeshData:
-    """One flat polygon with its brightness baked in, since the scene has no lights."""
+    """One flat polygon with its brightness baked in."""
     normal = np.cross(corners[1] - corners[0], corners[2] - corners[0])
     size = np.linalg.norm(normal)
-    glow = 0.62 + 0.38 * max(0.0, float(normal @ LIGHT) / size) if size else 0.62
-    rgba = np.append(np.clip(np.array(colour[:3]) * glow * 1.15, 0, 1), 1.0)
+    rgba = np.append(np.clip(np.array(colour[:3]) * brightness(normal / size if size else normal), 0, 1), 1.0)
     fan = [(0, i, i + 1) for i in range(1, len(corners) - 1)]
     return MeshData(corners, np.array(fan), np.tile(rgba, (len(corners), 1)))
 

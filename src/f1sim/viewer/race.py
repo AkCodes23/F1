@@ -2,14 +2,11 @@
 is still training (f1sim-live)."""
 from __future__ import annotations
 
-import argparse
-import atexit
 import json
 from pathlib import Path
 from time import perf_counter
 
 import numpy as np
-from panda3d.core import ClockObject
 from ursina import Entity, application, camera, destroy, held_keys, invoke, mouse, scene, time, window
 
 from f1sim.car.condition_params import COMPOUNDS
@@ -18,19 +15,22 @@ from f1sim.sim.expert import ExpertDriver
 from f1sim.track.road import circuits
 
 from . import cameras, slipstream
-from .cars import CarModel, car_tints
-from .curves import ROOM, LearningCurves
+from .cars import car_models, car_tints
+from .crew_view import CrewView
+from .curves import ROOM
 from .driving import gamepad_axes, keys_held
-from .godot_stream import Broadcast, UdpSender
+from .godot_stream import Broadcast
 from .guides import Guides
 from .hud import Hud
-from .scenery import draw_track, open_window, save_png
+from .launch import check_track, parser as _options, run
+from .rain import RainView
+from .scenery import draw_track, open_window  # noqa: F401  (the second one for tests)
 from .session import HumanSession, LiveSession, Playback, WatchSession, active_runs, pick_checkpoints, same_car
 from .terrain import drawn_height
-from .timing import SLIPSTREAM_FROM, next_car
+from .timing import next_car
 
 PAGE_KEYS = "1234567890"
-LIVE_FRAMES_PER_S = 30    # the live window leaves the computer to the training
+BATTERY_WORDS = {"race": "Battery: lasts the race", "deploy": "Battery: full power now", "harvest": "Battery: only recharging"}
 FRAME_BUDGET_S = 0.04     # most time spent simulating per drawn frame, so fast playback stays smooth
 JUMP_M = 20.0  # a car that moved further in one step was put somewhere else
 
@@ -43,8 +43,7 @@ class RaceView(Entity):
     def __init__(self, session, prefix: str, help_text: str = ""):  # H lists the keys now
         super().__init__()
         self.session, self.prefix = session, prefix
-        self.player = 0 if isinstance(session, HumanSession) else getattr(session, "player", None)
-        self.tints = car_tints(session.sim.n_cars, teams=hasattr(session, "race"))
+        self.tints = car_tints(session.sim.n_cars, teams=self.in_teams)
         self.followed = self.player if self.player is not None else session.sim.n_cars - 1 if isinstance(session, WatchSession) else 0
         self.play = Playback(session.sim.dt)
         self.view = cameras.CHASE
@@ -54,6 +53,16 @@ class RaceView(Entity):
         self._pointer = None
         self._build()
         self.guides.enabled = False
+
+    @property
+    def in_teams(self) -> bool:
+        """Races are between teams, other sessions between drivers."""
+        return hasattr(self.session, "race")
+
+    @property
+    def player(self) -> int | None:
+        """The car that the person drives."""
+        return 0 if isinstance(self.session, HumanSession) else getattr(self.session, "player", None)
 
     @property
     def pit_wall(self):
@@ -105,12 +114,13 @@ class RaceView(Entity):
         track = self.track = road.track
         self.height, _ = drawn_height(road)
         self.slope, self.tilt = np.gradient(self.height, track.length / len(track.s)), np.tan(road.bank)
-        draw_track(road)
-        self.cars = [CarModel(tint, self.sim.car) for tint in self.tints]
+        draw_track(road, self.sim.n_cars if self.in_teams else None)
+        self.cars = car_models(self.tints, self.sim.car, self.in_teams)
         self.has_wakes = any(ch.name == "tow" and ch.modelled for ch in session.telemetry.channels)
-        self.wakes = slipstream.Wakes(self.cars)
+        self.wakes, self.rain = slipstream.Wakes(self.cars), RainView(self)
         self.spots = cameras.Spots(track, self.height)
         self.yaw = None
+        self.crews = CrewView(self) if getattr(session, "race", None) is not None else None
         self.before = self.now = self._snapshot()
         self.guides = Guides(session.telemetry, road, self.height, self.sim.car, getattr(session, "racing_line", None))
         self.guides.refresh(self.followed, force=True)
@@ -137,11 +147,17 @@ class RaceView(Entity):
         if self.menu.visible:  # paused while choosing
             self.hud.advance(dt)
             return
+        if self.crews and self.crews.replaying:  # and while a stop is shown again
+            self.crews.advance(dt)
+            self.hud.advance(dt)
+            return
         steps, done, until = self.play.due(dt), 0, perf_counter() + FRAME_BUDGET_S
         while done < steps and (done == 0 or perf_counter() < until):
             self.before = self.now
             self._step()
             self.now = self._snapshot()
+            if self.crews:
+                self.crews.after_step(self.now)
             if self.broadcast:
                 self.broadcast.after_step(self.play.rate)
             done += 1
@@ -167,13 +183,18 @@ class RaceView(Entity):
         start = np.where((moved < JUMP_M)[:, None], self.before, self.now)  # do not glide across a reset
         pose = start + blend * (self.now - start)
         condition = self.sim.condition
-        compounds = [-1] * len(self.cars) if condition is None else condition.state.compound
+        self.draw_cars(pose, [-1] * len(self.cars) if condition is None else condition.state.compound)
+        self._point_camera(pose, moved[self.followed] >= JUMP_M, dt)
+        if self.crews:
+            self.crews.draw(self.crews.film.now, blend * self.sim.dt)
+        if self.has_wakes:
+            slipstream.draw_wakes(self, pose, dt)
+        self.rain.draw(pose, dt)
+
+    def draw_cars(self, pose, compounds) -> None:
         for model, values, compound in zip(self.cars, pose, compounds):
             model.fit(int(compound))
             model.pose(*values)
-        self._point_camera(pose, moved[self.followed] >= JUMP_M, dt)
-        if self.has_wakes:
-            self._draw_wakes(pose, dt)
 
     def _point_camera(self, pose, jumped: bool, dt: float) -> None:
         own = pose[self.followed, :6]
@@ -186,19 +207,15 @@ class RaceView(Entity):
             shot = cameras.chase(own, self.yaw)
         else:
             shot = cameras.trackside(own, self.spots.nearest(self.sim.s[self.followed]))
+        self.point(shot)
+
+    def point(self, shot: cameras.Shot) -> None:
         self.shot = shot
         camera.world_position, camera.rotation = shot.position, shot.rotation
         if camera.fov != shot.fov:
             camera.fov = shot.fov
         if camera.clip_plane_near != shot.near:
             camera.clip_plane_near = shot.near
-
-    def _draw_wakes(self, pose, dt: float) -> None:
-        sim, car = self.sim, self.followed
-        tow = self.session.telemetry.latest(car).get("tow", 0.0)
-        used = slipstream.car_ahead(sim.s, car, self.track.length, ~sim.off) if tow > SLIPSTREAM_FROM else None
-        away = np.hypot(pose[:, 0] - self.shot.position[0], pose[:, 1] - self.shot.position[2])
-        self.wakes.show(slipstream.opacity(sim.v, away, used, car if self.view == cameras.ONBOARD else None), dt)
 
     def follow(self, car: int) -> None:
         self.followed, self.yaw = car, None
@@ -262,7 +279,8 @@ class RaceView(Entity):
                    "-": self.play.slower, "+": self.play.faster, "=": self.play.faster,
                    "c": lambda: self.set_view(self.VIEWS[(self.VIEWS.index(self.view) + 1) % len(self.VIEWS)]),
                    "tab": lambda: self.follow(next_car(self.hud.rows, self.followed)), "l": self._toggle_guides,
-                   "p": lambda: self._turn_page(None), "b": self._box}
+                   "p": lambda: self._turn_page(None), "b": self._box, "g": self.take_wheel, "e": self._battery,
+                   "v": self.hud.toggle_weather, "k": self._replay_stop}
         if key in actions:
             actions[key]()
         elif key in PAGE_KEYS:
@@ -281,9 +299,33 @@ class RaceView(Entity):
         if self.player is not None and hasattr(self.session, "pit_request"):
             self.session.pit_request()
 
+    def take_wheel(self) -> None:
+        """Drive the car on screen in place of its driver, at real speed, or give it back when it is yours."""
+        if not hasattr(self.session, "take_over"):
+            return
+        if self.followed == self.player:
+            self.session.hand_back()
+        elif not self.session.take_over(self.followed):
+            self.hud.say("This car is no longer in the race")
+            return
+        else:
+            self.play.real_time()
+        self.hud.change_driver()
+
+    def _replay_stop(self) -> None:
+        if self.crews:
+            self.crews.next_replay()
+
+    def _battery(self) -> None:
+        mode = self.session.next_battery_mode() if hasattr(self.session, "next_battery_mode") else None
+        if mode:
+            self.hud.say(BATTERY_WORDS[mode])
+
     def _escape(self) -> None:
         if self.menu.visible or self.hud.help.visible:
             self.menu.visible = self.hud.help.visible = False
+        elif self.crews and self.crews.replaying:
+            self.crews.stop_replay()
         else:
             application.quit()
 
@@ -295,58 +337,8 @@ class RaceView(Entity):
         self.yaw = None
 
 
-def _parser(description: str) -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=description)
-    parser.add_argument("--track", default="Spielberg", metavar="TRACK",
-                        help=f"{', '.join(circuits(CARS['f1-2025']))}")
-    parser.add_argument("--car", default="f1", choices=list(CARS))
-    parser.add_argument("--screenshot", type=Path, help="simulate --after seconds off-screen, save a PNG and exit")
-    parser.add_argument("--after", type=float, default=10.0)
-    parser.add_argument("--view", choices=cameras.VIEWS, default=cameras.CHASE, help="where the camera is at the start")
-    parser.add_argument("--log", type=Path, metavar="FOLDER", help="write every telemetry sample to CSV files here")
-    parser.add_argument("--godot", action="store_true", help="also show the cars in the Godot viewer (see godot/README.md)")
-    parser.add_argument("--record", type=Path, metavar="FILE", help="also write a replay, such as out/race.f1replay")
-    return parser
-
-
-def _check_track(parser, args) -> None:
-    known = circuits(CARS[args.car])
-    if args.track not in known:
-        parser.error(f"the {args.car} car has no circuit {args.track!r}; choose from {', '.join(known)}")
-
-
-def _title(args) -> str:
-    return circuits(CARS[args.car])[args.track].title
-
-
-def _run(args, session, prefix, help_text) -> None:
-    title = prefix + _title(args)
-    atexit.register(lambda: session.telemetry.close())  # whichever circuit is open by then
-    app = open_window(title, offscreen=bool(args.screenshot))
-    view = RaceView(session, prefix, help_text)
-    view.set_view(args.view)
-    if args.godot or args.record:
-        view.broadcast = Broadcast(session, UdpSender() if args.godot else None, args.record,
-                                   Path("godot/circuits") if args.godot else None)
-        atexit.register(view.broadcast.close)
-    if isinstance(session, LiveSession):
-        if not args.screenshot:
-            ClockObject.getGlobalClock().setMode(ClockObject.MLimited)
-            ClockObject.getGlobalClock().setFrameRate(LIVE_FRAMES_PER_S)
-        LearningCurves(session, view, None if args.runs else Path("runs"))
-    if not args.screenshot:
-        app.run()
-        return
-    view.ignore = True  # time is advanced by hand below
-    for _ in range(int(args.after / session.sim.dt)):
-        view.advance(session.sim.dt)
-    for _ in range(3):
-        app.step()
-    save_png(app, args.screenshot)
-
-
 def drive() -> None:
-    parser = _parser("Drive a circuit yourself.")
+    parser = _options("Drive a circuit yourself.")
     parser.add_argument("--rival", type=Path, help="who to race: expert, or a trained model such as runs/one_circuit_ppo/best.zip")
     parser.add_argument("--fuel", type=float, default=30.0, metavar="KG", help="fuel at the start (f1-2025 car)")
     parser.add_argument("--tyres", default="medium", choices=list(COMPOUNDS), help="f1-2025 car only")
@@ -359,13 +351,13 @@ def drive() -> None:
         from f1sim.rl.evaluate import load_policy
         rivals = [("AI", load_policy(args.rival))]
     setup = {"fuel": args.fuel, "compound": args.tyres} if CARS[args.car].dynamic else None
-    _check_track(parser, args)
-    _run(args, HumanSession(args.track, args.car, rivals, args.log, setup), "",
+    check_track(parser, args)
+    run(args, HumanSession(args.track, args.car, rivals, args.log, setup), "",
          "W/S or Up/Down: throttle, brake    A/D or Left/Right: steer    R: restart    Tab: switch car    T: telemetry    P: next page    L: racing line    Esc: quit")
 
 
 def watch() -> None:
-    parser = _parser("Watch one driver at several stages of its training, all on track together.")
+    parser = _options("Watch one driver at several stages of its training, all on track together.")
     parser.add_argument("run", type=Path, help="a training run folder, e.g. runs/all_ppo")
     parser.add_argument("--stages", type=int, default=5)
     parser.add_argument("--expert", action="store_true", help="add the hand-built racing-line driver")
@@ -375,13 +367,13 @@ def watch() -> None:
     drivers = [(label, load_policy(path)) for label, path in pick_checkpoints(args.run, args.stages)]
     if args.expert:
         drivers.append(("Expert", ExpertDriver))
-    _check_track(parser, args)
-    _run(args, WatchSession(args.track, drivers, args.car, args.log), "",
+    check_track(parser, args)
+    run(args, WatchSession(args.track, drivers, args.car, args.log), "",
          "Tab: switch car    T: telemetry    P: next page    L: racing line    R: restart    Esc: quit")
 
 
 def live() -> None:
-    parser = _parser("Watch training while it runs. Each car is one run's newest checkpoint.")
+    parser = _options("Watch training while it runs. Each car is one run's newest checkpoint.")
     parser.add_argument("runs", nargs="*", type=Path, help="run folders; default: every run training now")
     parser.set_defaults(track=None)
     args = parser.parse_args()
@@ -394,6 +386,6 @@ def live() -> None:
     if len(same) < len(runs):
         print(f"showing only the runs that drive the {args.car} car: {', '.join(r.name for r in same)}")
     runs = same
-    _check_track(parser, args)
-    _run(args, LiveSession(args.track, runs, load_policy, args.car, args.log), "Training live: ",
+    check_track(parser, args)
+    run(args, LiveSession(args.track, runs, load_policy, args.car, args.log), "Training live: ",
          "Tab: switch car    T: telemetry    P: next page    L: racing line    R: restart    Esc: quit (training carries on)")

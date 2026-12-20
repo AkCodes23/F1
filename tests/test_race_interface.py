@@ -42,11 +42,11 @@ def test_the_lap_counter_stops_at_the_last_lap():
 
 
 def test_the_telemetry_header_says_pit_for_a_car_in_its_box():
-    on_road = {"lap": 3.0, "sector": 2.0, "lap_time": 61.5, "delta": -0.25}
-    assert where_text(on_road) == "Lap 3, sector 2   1:01.500   -0.25 to best"
-    assert where_text({**on_road, "in_pit": 0.0, "delta": np.nan}) == "Lap 3, sector 2   1:01.500"
+    on_road = {"lap": 3.0, "sector": 2.0, "lap_time": 61.5, "delta": -0.25, "delta_last": 0.1}
+    assert where_text(on_road) == "Lap 3, sector 2   1:01.500   -0.25 to best, +0.10 to last"
+    assert where_text({**on_road, "in_pit": 0.0, "delta": np.nan, "delta_last": np.nan}) == "Lap 3, sector 2   1:01.500"
     assert where_text({**on_road, "in_pit": 1.0, "off_track": 1.0}) == "Pit lane, lap 3   1:01.500"
-    assert where_text({**on_road, "lap": 0.0, "delta": np.nan}) == "Out lap, sector 2   1:01.500"
+    assert where_text({**on_road, "lap": 0.0, "delta": np.nan, "delta_last": np.nan}) == "Out lap, sector 2   1:01.500"
 
 
 def test_race_control_is_only_shown_when_it_has_something_to_say():

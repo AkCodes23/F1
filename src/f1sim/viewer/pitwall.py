@@ -110,10 +110,10 @@ class PitWall(Panel):
         now = self.telemetry.latest(car)
         if not now:
             return
-        self.title.set(self.labels[car])
+        self.title.set(self.labels[car] + ("" if self.telemetry.live[car] else ", stopped: its last values"))
         for label, text in zip(self.timing, self._timing(car, now)):
             label.set(text)
-        self._draw_lines(self.telemetry.table(car))
+        self._draw_lines(car)
         for text, chart in zip(self.captions, self.page.charts):
             text.set(fill(chart.caption, now))
         for text, figure in zip(self.numbers, self.page.figures):
@@ -123,10 +123,11 @@ class PitWall(Panel):
         x, y = self.g_centre + G_RADIUS * g / max(1.0, np.hypot(*g))
         self.g_dot.setPos(x, -y, 0)
 
-    def _draw_lines(self, log: dict) -> None:
+    def _draw_lines(self, car: int) -> None:
         samples, drawn = int(SHOWN_S / self.telemetry.sim.dt), []
+        log = self.telemetry.recent(car, {name for _, name, *_ in self.lines}, samples)
         for tint, name, y, low, high in self.lines:
-            values = log[name][-samples:]
+            values = log[name]
             x = WIDTH - style.PAD - INNER * np.arange(len(values))[::-1] / samples
             height = y + CHART_H * (1 - np.clip((values - low) / (high - low), 0, 1))
             known = np.isfinite(values)

@@ -1,6 +1,6 @@
 # Feature build, started 2026-12-19
 
-Features chosen for the realism build, developed side by side. Each group owns its files; nobody edits another group's files.
+Features the owner picked, built side by side. Each group owns its files; nobody edits another group's files.
 Shared files (`sim/batch.py`, `sim/dynamics.py`, `sim/kernel.py`, `sim/telemetry.py`, `viewer/session.py`,
 `viewer/race.py`, `pyproject.toml`) belong to the integrator.
 
@@ -94,4 +94,162 @@ drivers belong to it.
 
 Open: pit loss under a safety car is not cheaper for the strategist; drivers do not yield to blue flags; floor damage is never mended;
 a damaged car is called in only 200 to 500 m before the pit entry; two wrecks within 9 m on both sides of the road block it (2 of 168
-arrangements tried); on the fast line two cars touched at Spa while side by side (1 of 9 dry races); pit lanes are not the real ones.
+arrangements tried); on the fast line two cars touched at Spa while side by side (1 of 9 dry races); pit lanes are the real ones (data/pit_lanes), Yas Marina's without its tunnel.
+
+## The corrected car in a race (2026-12-20)
+
+`race_car("f1-2025-calibrated", circuit)` in `car/race_car.py` builds it, `all_effects(..., corrected=True)` adds its
+effects, and the race window uses both with `--drive` and `--cars`. `"f1"` and `"f1-2025"` are unchanged to the last bit.
+
+| Part | Where | What it rests on |
+|---|---|---|
+| Wings per circuit | `car/wings.py` | [M] drag on the straights of 16 real laps. Cornering was not used, and agrees at Monza and Budapest |
+| Engine and motor in races | `sim/wearing.py`, `matched_engine` | [E] 596 kW engine, [F] 54 kW MGU-H, [R] that the MGU-H may feed the motor directly; see "Power unit" in CALIBRATION.md |
+| Gear ratios | `MEASURED_GEARS` | [M] 16 real laps. 1st gear rests on 10 samples |
+| Air at the circuit's altitude | `track/facts.py`, `sim/weather.py` | [R] altitudes, with their errors; [P] density |
+| Engine braking | `sim/drivetrain.py` | [E] 75 kW at 11,000 rpm. The real laps have about 30 moments of coasting, too few to fit |
+| Gear-change time | `sim/drivetrain.py` | [R] 3 ms; worth hundredths of a second a lap |
+| Lock-up and wheelspin | `sim/drivetrain.py`, `slide_loss` | [E] off: every driver here, and a keyboard, brakes with a full pedal and would always lock |
+| Downforce lost in a slide | `sim/airflow.py` | [E] |
+| Travel time of the DRS flap | `sim/airflow.py` | [E] |
+
+Tried and not used: electric power that fades along a straight. One lap per circuit cannot tell it from drag: adding it
+to the fit changed the error by less than 0.5%. `PowerUnit` still has its deployment plan.
+
+Left out on purpose: a differential, wheels with a speed of their own, and tyre relaxation. There is no public figure to
+check them against.
+
+Ideal laps on the same line against 16 real laps, one car everywhere against the wings of each circuit:
+
+| | one car | wings per circuit |
+|---|---|---|
+| Top speed, mean error | 5.9 km/h | 3.5 km/h (Monza 332 against 348 km/h before, 348 now) |
+| Lap time, mean error | 2.1% | 2.2% |
+
+So the wings repair the straights and not the lap. What is left is cornering: Singapore, Sakhir, Baku, Monaco and Jeddah
+come out 3 to 5.5% too fast, Spielberg and Monza 2 to 2.6% too slow.
+
+Grip of the road per circuit was tested as the reason and rejected. It would move all corners of a circuit alike, but the
+slowest speed in a corner, ours over the real one (median), reads:
+
+| | slow corners | medium | fast |
+|---|---|---|---|
+| Sakhir | 1.23 | 1.02 | 0.97 |
+| Baku | 1.19 | 1.04 | |
+| Singapore | 1.12 | 1.18 | 1.03 |
+| Jeddah | 1.09 | 1.11 | 0.92 |
+| Budapest | 1.01 | 1.01 | 0.95 |
+| Spielberg | 0.89 | 0.87 | 0.89 |
+
+These are medians of one to seven corners. A grip factor would hide the fault: the shape and width of slow corners, or how
+they are driven. Only Spielberg looks alike everywhere, and its drawing is known to be poor. Better road data comes first.
+
+The rule-based driver in the winged car, alone, from fresh tyres and at its highest grip level (0.98), stays on the road at
+all 16 circuits. Its lap against the real one is +2.3% on average, from -2.2% (Singapore) to +5.2% (Spa, Spielberg). At the
+0.88 level of a careful race pace it is +5.7%.
+
+Seven more circuits can be raced since 2026-12-20, and Las Vegas waits (`catalog_v2.WAITING`). The figures above are for the first 16.
+One lap of the rule-based driver at 0.98 and the ideal lap, against the real lap, with wings, in standard air:
+
+| | driver | ideal | drag area [M] | tyres [R] | pressures at the start |
+|---|---|---|---|---|---|
+| Shanghai | +4.0% | -1.7% | 1.39 | C4 C3 C2 | [R] |
+| MexicoCity | +1.0% | -5.3% | 1.14 | C5 C4 C2 | [E] of Spielberg |
+| SaoPaulo | +1.1% | -4.7% | 1.27 | C4 C3 C2 | forum post, not checked |
+| Imola | +4.5% | -2.9% | 1.42 | C6 C5 C4 | [E] of Montreal |
+| Lusail | +4.4% | -1.7% | 1.43 | C3 C2 C1 | [R] |
+| Miami | +1.2% | -3.5% | 1.25 | C5 C4 C3 | [E] of Jeddah |
+| Zandvoort | +5.1% | -2.2% | 1.46 | C4 C3 C2 | [E] of Suzuka |
+| Las Vegas, waiting | -3.1% | -7.4% | 1.08 | C5 C4 C3 | forum post, not checked |
+
+Asphalt classes are read from Pirelli's wording [E], and none of the eight has a measured tyre factor. Not simulated: the limit of
+25 laps per set of tyres in Lusail in 2025. No width of the road was found for Las Vegas; 13 m is a guess.
+Known faults with the rule-based driver: "f1-2025" spins at 2740 m in Sao Paulo on its second lap, and "f1-2025-calibrated" without
+wings at 2200 m in Lusail. With the wings of the races it laps all seven cleanly, four laps each. In short starts of 8 cars, 3 each,
+cars touched in two of three in Imola (near 1000 m) and one of three in Zandvoort (near 620 m); nowhere else.
+
+Planning with more than the car's grip was tried on six circuits: 1.02 gains 0.2 to 0.9 s a lap on five and loses 1 s at
+Spa; from 1.07 the car leaves the road on most. So asking more of this driver yields at most about 1%, and 0.98 stays. At
+Spielberg, Monza and Spa even the ideal lap is 1.4 to 2.6% slower than the real one, which no driver can win back: that part
+belongs to the circuits (or the wings and grip there).
+
+## What lies beside the road (2026-12-20)
+
+`track/runoff.py` knows, every 5 m and on both sides, the ground beyond the white line (asphalt, gravel, grass, up to five
+bands) and the distance to the barrier. `sim/runoff.py` lets every wheel of the corrected car feel it; `"f1"` and `"f1-2025"`
+keep their grass everywhere. Data and what it is worth: `data/runoff/SOURCE.md`. OpenStreetMap, ODbL, credit needed.
+
+| Ground | Friction of a tyre | Rolling resistance |
+|---|---|---|
+| asphalt | 0.95 of the road's [E] | none more |
+| gravel | 0.56 [R, road cars] | 0.24 of the weight [R, road cars] |
+| grass | 0.37, dry [R, road cars] | 0.05 [E] |
+
+Friction on loose ground is the ground's, not a share of the car's grip, so grass leaves this car about 0.17 of its grip where
+it had 0.50. Barriers are mapped for 46 to 87% of the places at Austin, Spielberg, Spa, Sakhir, Montreal, Suzuka and
+Silverstone, 4 to 22% at Monza, Budapest, Yas Marina, Catalunya and Monaco, and nowhere at Melbourne, Singapore, Jeddah and
+Baku. Gravel is mapped at Monza, Silverstone and Suzuka. The rest is an estimate.
+
+`into_barriers(sim, far_off)` stops cars at the barrier and says which are out: those that meet it at more than 14 m/s [E].
+Without surroundings it is the old rule, out beyond 12 m. A race uses it only once `race/race.py` calls it.
+
+Left out: wet grass, cars stuck in gravel or rolling over, stones on the road, tyre barriers that give way. The viewer does
+not draw any of it.
+
+A barrier pushes back where the car touches it, so a car that slides in at an angle is turned along it and can drive on. A car
+standing with its nose against a barrier stays there until the race retires it: the drivers have no reverse gear.
+
+## How a race is driven: flags, starts, form, orders, radio (2026-12-20)
+
+`race/realism.py` says what a race has (`Race.realism`). All of it is off for `"f1"` and `"f1-2025"`. `full_race` turns it on for
+`"f1-2025-calibrated"`; team orders only in seasons. `race/conduct.py` (`RacingDrivers`, the base of `ModelDrivers`) joins the parts.
+
+| Part | File | What it does | Where the numbers come from |
+|---|---|---|---|
+| Blue flags | `giving_way.py` | a lapped car leaves the line on a straight and eases off there | 1.2 s and 5 s [R]; three posts [E], no FIA paper read gives a number |
+| Starts | `starts.py` | five lights, reaction, clutch; time 0 is lights out, so `race.t` starts below zero | lights, reaction, 0 to 100 km/h [R]; failed starts 5% [E] |
+| Slow stops | `slow_stops.py` | standing time drawn from 529 real stops below 7 s | [M] OpenF1; median 2.6 s |
+| Red flag | `red_flag.py` | back to the grid in order, new tyres, one lap back for lapped cars, standing start | procedure [R] 2025 Sporting Regulations 57 and 58; what triggers it, speeds and the 10 s wait [E] |
+| Form | `form.py` | laps differ, small mistakes, fatigue; not for trained models | lap spread aims at [M] 0.25%, not checked against it; the rest [E] |
+| Team orders | `team_orders.py` | no fights between cars c and c + 11, the slower one lets the faster one by | all [E] |
+| Radio | `radio.py` | one short line at a time for the car you follow | from the state of the race |
+
+Measured with 22 cars, three starts each: after 6 s the metres gained differ by 11 to 12 m (standard deviation) instead of about 1 m.
+Contacts on lap 1 rose from 0, 3 and 1 to 0, 4 and 7 at Monza, Sakhir and Spielberg, with 2 cars out at Spielberg.
+
+## Wear, weather and bumps of each circuit (2026-12-20)
+
+All of it belongs to the corrected car; `"f1"` and `"f1-2025"` are unchanged to the last bit. In `all_effects(corrected=True)`: the first
+three. Only in `full_race` without a `weather`: the fourth. Only in a season made with `--parts`: the last. Steady laps of one car
+alone at Austin, Monza and Suzuka, seconds slower [M]:
+
+| Part | Where | Lap | What it rests on |
+|---|---|---|---|
+| Bumps | `track/bumps.py`, `sim/road_bumps.py`, `Ride(bumps=)` | -0.01 to 0.00 | [R] which circuits are bumpy, [E] every size (0.5 to 1.6 mm rms) |
+| Turbo response | `sim/turbo.py` | -0.02 to +0.02; without an MGU-H 0.14 to 0.26 | [R] that the MGU-H hides it, [E] all numbers |
+| Flat spots | `sim/flat_spots.py` | -0.03 to +0.02 with the worst spot on one front tyre | [E] sizes; [M] normal braking stays clear of the limit |
+| Usual weather, road that follows the sun | `track/climate.py`, `sim/climate.py` | -0.1 (Monza), +0.3 (Suzuka) | [R] FIA reports of one or two races, [M] wind from OpenF1 |
+| Parts of the power unit | `race/components.py`, `sim/engine_age.py` | 0.35 to 0.41 at the end of an engine's life | [R] limits and penalties of 2025, [E] lives, wear, 2% power |
+
+Flat spots: in 20 races of 12 cars and 4 laps, 4 cars in 2 races got them, always in an accident at Monza; in the rest a full pedal
+made none. Cars out in 8 pairs of races (Austin, Monza, 96 cars): 2 without the first three, 4 with them, 2 with the weather as well; these
+few cannot tell the effect from luck. Three effects together cost 0 to 3% of the step time, within the noise of the clock.
+
+Open: the plain `ExpertDriver` alone left the road at Austin in the circuit's weather (46 C road); race drivers, who feel their tyres,
+did not in 4 races. The modelled road cools by 1.3 to 3.6 C in a race where Imola and Baku lost 6 to 8. Bumps are waves everywhere, not
+at their real places. No gearbox penalties: the rule was taken out for 2025.
+
+## Team looks and surroundings in the race window (2026-12-20)
+Pictures only: no physics, no reward and no driver depends on them. `viewer/decals.py` puts emblem, number and team name
+on the cars, one textured mesh per car, all from one picture that `viewer/decal_sheet.py` draws. `viewer/pit_teams.py`
+gives every garage its team's colours and a sign; boxes without a team stay grey. Teams carry no algorithm: a car is
+still named by the model that drives it.
+
+`viewer/emblems.py` takes a picture from `data/local/logos/<CODE>.webp` or `.png` (an SVG must be converted first) and
+tints it if it has one tone; without a file it draws an emblem of its own. Logos are for this laptop only. Never in a
+public copy: `data/local/`, and `TEAMS` in `viewer/liveries.py` with its test `tests/test_teams.py`.
+
+`viewer/runoff_ground.py` draws the gravel and asphalt of `data/runoff` (OpenStreetMap, ODbL, credit needed). The drawn
+barriers keep their own distance (17 m, 3.5 m in streets), not that of the data, so wider run-off is cut off there.
+`viewer/landmarks.py` adds dunes, knolls and a stadium [E]: invented, not the shape or place of a real one.
+Switches per circuit: `runoff`, `mounds`, `arena` in `viewer/themes.py`.

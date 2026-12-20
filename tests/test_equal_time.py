@@ -85,7 +85,7 @@ def test_every_algorithm_gets_every_experiment_and_never_sees_the_test_circuits(
         args = parse(tune.job("ppo", "default", name, "final", 40, extra))
         assert args.minutes == 40 and not set(args.tracks) & set(tune.UNSEEN)
     tracks = parse(tune.EXPERIMENTS["many_circuits"]).tracks
-    assert len(tracks) == 14 and {"Monaco", "Singapore", "Jeddah", "Baku"} <= set(tracks)
+    assert len(tracks) == 21 and {"Monaco", "Singapore", "Jeddah", "Baku", "Shanghai", "Miami"} <= set(tracks)
 
 
 class _Model:
@@ -115,16 +115,52 @@ def test_saving_waits_for_a_reader_to_let_go(tmp_path):
     assert (tmp_path / "latest.zip").read_text() == "new"
 
 
-def test_final_runs_go_side_by_side_if_memory_allows_and_in_two_equal_groups_if_not():
+def test_final_runs_go_side_by_side_if_memory_allows_and_one_at_a_time_if_not():
     jobs = [tune.job(a, "default", a, "final", 40) for a in ALGORITHMS]
-    assert tune.groups(jobs, free_gb=14.0) == [jobs]
-    made = tune.groups(jobs, free_gb=9.0)
-    assert sorted(j for g in made for j in g) == sorted(jobs) and [len(g) for g in made] == [4, 3]
-    assert all(sum(ALGORITHMS[j[j.index("--algo") + 1]][1] for j in g) == 1 for g in made)
+    assert tune.groups(jobs, free_gb=40.0) == [jobs]
+    assert tune.groups(jobs, free_gb=9.0) == [[j] for j in jobs], "groups of different sizes would not share one load"
     assert tune.free_memory_gb() > 0
+
+
+def test_racing_runs_have_the_computer_to_themselves_however_much_memory_is_free():
+    jobs = [tune.job(a, "default", a, "final", 40, tune.EXPERIMENTS["racing"]) for a in ALGORITHMS]
+    assert tune.groups(jobs, free_gb=1000.0) == [[j] for j in jobs]
+
+
+def test_learners_from_memory_see_as_much_data_per_step_as_the_parallel_ones():
+    """With 64 cars and batches of 256 on the processor they saw 165 thousand steps in 6 minutes, the others millions."""
+    from f1sim.rl import algorithms
+    from f1sim.rl.parallel import AGENTS
+    for algo in ("sac", "tqc"):
+        cars, on_gpu = ALGORITHMS[algo]
+        assert on_gpu and cars >= 512
+        assert algorithms.ON_GPU["batch_size"] * algorithms.ON_GPU["gradient_steps"] / cars >= 8
+    assert set(AGENTS) == {"flashsac", "fasttd3"}
 
 
 def test_growth_of_the_page_file_counts_only_while_the_disk_has_room():
     assert tune.page_file_growth_gb(disk_free_gb=20.0) == 5.0
     assert tune.page_file_growth_gb(disk_free_gb=6.0) == 1.0
     assert tune.page_file_growth_gb(disk_free_gb=3.0) == 0.0
+
+
+def test_the_racing_round_is_the_same_for_all_and_its_cars_fill_the_races():
+    from f1sim.rl.algorithms import ALGORITHMS as known
+    from f1sim.rl.racing import RACERS
+    args = parse(tune.job("sac", "fast", "racing", "final", 40, tune.EXPERIMENTS["racing"]))
+    assert args.racing and args.car == "f1-2025-calibrated"
+    assert all(cars % (len(args.tracks) * (RACERS - 1)) == 0 for cars, _ in known.values())
+    assert not parse(tune.job("sac", "fast", "many_circuits", "final", 40, tune.EXPERIMENTS["many_circuits"])).racing
+
+
+def test_a_model_whose_learning_rate_falls_can_be_saved_while_its_circuits_run_in_other_processes(tmp_path):
+    """The schedule is saved with the model. It must not drag the processes of the racing environment along."""
+    import threading
+    import cloudpickle
+    processes = threading.Lock()   # cannot be pickled either
+    budget = Budget(tmp_path, ["Spielberg"], "f1", 40, 20, exam=processes)
+    budget.on_progress = budget.on_best = lambda _: processes
+    budget.trained = 20 * 60
+    schedule = budget.decayed(1e-3)
+    assert cloudpickle.loads(cloudpickle.dumps(schedule))(1.0) == pytest.approx(schedule(1.0)) == pytest.approx(5e-4)
+    assert budget.exam is processes and budget.on_progress and budget.on_best, "saving must not change the running budget"

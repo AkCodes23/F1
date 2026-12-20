@@ -24,6 +24,7 @@ GREEN = (0.20, 0.84, 0.46, 1.0)
 RED = (0.98, 0.27, 0.25, 1.0)
 BLUE = (0.34, 0.68, 1.0, 1.0)
 AMBER = (1.0, 0.76, 0.18, 1.0)
+PURPLE = (0.78, 0.52, 1.0, 1.0)      # the fastest lap of all
 CHART = {"white": PAPER, "green": GREEN, "red": RED, "blue": BLUE, "amber": AMBER}
 TYRES = {"soft": ("S", RED), "medium": ("M", (1.0, 0.84, 0.12, 1.0)), "hard": ("H", PAPER),
          "intermediate": ("I", GREEN), "wet": ("W", BLUE)}

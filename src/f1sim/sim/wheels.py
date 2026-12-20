@@ -75,8 +75,9 @@ class Build(NamedTuple):
 
 
 @njit(cache=True)
-def _under_wheels(c, grip, rise, track_id, near, heading, lateral, left, right, theta, kerb, n, length, b):
-    """Fills `grip` (share of the asphalt's, as BatchSim._surface) and `rise` (m of kerb) for every wheel."""
+def _under_wheels(c, grip, rise, track_id, near, heading, lateral, left, right, theta, kerb, n, length, known, b):
+    """Fills `grip` (share of the asphalt's, as BatchSim._surface) and `rise` (m of kerb) for every wheel.
+    `known`: sim/runoff.py has filled `grip` already."""
     t, half = track_id[c], 0.5 * b.track_width
     angle = heading[c] - theta[t, near[c]]
     along, across = np.cos(angle), np.sin(angle)
@@ -87,7 +88,8 @@ def _under_wheels(c, grip, rise, track_id, near, heading, lateral, left, right, 
             side = half if k == 0 else -half
             place = lateral[c] + side
             beyond = max(place - left[c], -place - right[c])
-            grip[c, 2 * i + k] = 1.0 if beyond <= 0 else KERB_GRIP if beyond <= width else GRASS_GRIP
+            if not known:
+                grip[c, 2 * i + k] = 1.0 if beyond <= 0 else KERB_GRIP if beyond <= width else GRASS_GRIP
             place = lateral[c] + b.arms[i] * across + side * along
             beyond = max(place - left[c], -place - right[c]) / KERB_WIDTH_M
             rise[c, 2 * i + k] = b.kerb_height * beyond if kerb[t, station] and 0 < beyond <= 1 else 0.0
@@ -119,17 +121,17 @@ def _share_loads(c, factor, load, share_left, strike, worst, followed, grip, ris
 
 @njit(cache=True, parallel=True)
 def load_wheels(factor, load, share_left, strike, worst, followed, grip, rise, roll_front, force, cond, settle, b,
-                plain, track_id, near, heading, lateral, left, right, theta, kerb, n, length, many):
+                plain, track_id, near, heading, lateral, left, right, theta, kerb, n, length, known, many):
     """Road and load of every wheel, see the two functions above. On a `plain` road `grip` and `rise` stay as they are."""
     if many:
         for c in prange(len(cond)):
             if not plain:
-                _under_wheels(c, grip, rise, track_id, near, heading, lateral, left, right, theta, kerb, n, length, b)
+                _under_wheels(c, grip, rise, track_id, near, heading, lateral, left, right, theta, kerb, n, length, known, b)
             _share_loads(c, factor, load, share_left, strike, worst, followed, grip, rise, roll_front, force, cond, settle, b)
     else:
         for c in range(len(cond)):
             if not plain:
-                _under_wheels(c, grip, rise, track_id, near, heading, lateral, left, right, theta, kerb, n, length, b)
+                _under_wheels(c, grip, rise, track_id, near, heading, lateral, left, right, theta, kerb, n, length, known, b)
             _share_loads(c, factor, load, share_left, strike, worst, followed, grip, rise, roll_front, force, cond, settle, b)
 
 
@@ -225,10 +227,11 @@ class Wheels(Effect):
         self._d_surface[c] = self._d_core[c] = self._d_wear[c] = self._wear_then[c] = self._driven[c] = 0.0
 
     def before(self, sim, cond: np.ndarray, actions: np.ndarray) -> None:
-        load_wheels(self._factor, self.load, self._left, self.strike, self.worst, self._followed, self._grip, self._rise,
+        grip = self._grip if sim.runoff is None else sim.runoff.grip
+        load_wheels(self._factor, self.load, self._left, self.strike, self.worst, self._followed, grip, self._rise,
                     self.roll_front, sim.force, cond, 1 - math.exp(-sim.dt / self.params.settle_s), self._build, sim.plain,
                     sim.track_id, sim.near, sim.heading, sim.lateral, sim.left, sim.right, sim._theta, sim._kerb, sim._n,
-                    sim._length, sim.n_cars >= kernel.PARALLEL_FROM)
+                    sim._length, sim.runoff is not None, sim.n_cars >= kernel.PARALLEL_FROM)
         work_in(cond, self._factor, self._ratio if sim.condition is None else self._tyres(sim))
 
     def _tyres(self, sim) -> np.ndarray:
@@ -270,7 +273,7 @@ class Wheels(Effect):
                 ("kerb_strike", "kN", "load a kerb adds", lambda: 1e-3 * self.strike)]
         if self._sim.condition is not None:
             read += [("tyre_temp", "C", "surface temperature", lambda: self.surface),
-                     ("tyre_wear", "%", "tread used", lambda: 100 * self.wear)]
+                     ("tyre_wear", "%", "tread used", lambda: 100 * np.maximum(self.wear, 0.0))]
         return (*(Channel(f"{kind}_{c}", "tyres", unit, f"{about}, {where}", lambda p, get=get, i=i: get()[:, i])
                   for kind, unit, about, get in read for i, (c, where) in enumerate(CORNERS.items())),
                 Channel("roll_front", "set-up", "%", "share of the sideways weight transfer taken by the front axle",

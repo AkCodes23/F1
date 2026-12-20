@@ -14,9 +14,8 @@ ERS modes
   balanced  deploy where a joule saves most time, and per lap only about what a lap gives back
   deploy    deploy whenever the throttle asks, to defend or overtake; the battery empties within about a lap
   off       neither (a failed motor)
-Why a plan: energy E at speed v adds E / (m v) of speed, and that saves time ~ 1 / v^2 for each metre until the next
-braking point. So a joule is worth ~ (metres to the next braking point) / v^3: much at the start of a long straight,
-nothing at its end, where the gain is braked away. `deployment_plan` spends the lap's income on the best places.
+  race      like balanced, but each car spends what its own last lap gave back and steers its charge to a set level
+Why a plan, and how it is made: sim/energy_plan.py.
 
 Engine modes: a rule brought in at the 2020 Italian GP keeps the combustion engine in one mode from qualifying to the
 end of the race, slow laps excepted; ERS settings and the overtake button stay free [1][2] (2022-25 text not checked).
@@ -41,26 +40,25 @@ from f1sim.car.condition_params import ConditionParams
 
 from .dynamics import COND, FORCE
 from .effects import Effect
+from .energy_plan import Budget, deployment_plan, lap_plan  # noqa: F401  (the second one is used from here elsewhere)
 from .telemetry import Channel
-from .wearing import DEPLOY_FROM, DRIVELINE
+from .wearing import DEPLOY_FROM, DRIVELINE, matched_engine
 
 ENGINE_MODES = ("save", "standard", "push")
-ERS_MODES = ("auto", "harvest", "balanced", "deploy", "off")
+ERS_MODES = ("auto", "harvest", "balanced", "deploy", "off", "race")
 FAULTS = ("none", "stuck", "lost", "bypass")
 STANDARD = ENGINE_MODES.index("standard")
-AUTO, BALANCED = ERS_MODES.index("auto"), ERS_MODES.index("balanced")
+AUTO, BALANCED, RACE = (ERS_MODES.index(name) for name in ("auto", "balanced", "race"))
 BYPASS = FAULTS.index("bypass")
 
-DEPLOYS = np.array([1.0, 0.0, 1.0, 1.0, 0.0])    # per ERS mode; "balanced" also follows the plan
-RECOVERS = np.array([1.0, 1.0, 1.0, 1.0, 0.0])
+DEPLOYS = np.array([1.0, 0.0, 1.0, 1.0, 0.0, 1.0])    # per ERS mode; "balanced" and "race" also follow a plan
+RECOVERS = np.array([1.0, 1.0, 1.0, 1.0, 0.0, 1.0])
 # Per fault: the motor still brakes; the friction brakes still make room for it.
 MOTOR_WORKS = np.array([1.0, 1.0, 0.0, 0.0])
 FRICTION_YIELDS = np.array([1.0, 0.0, 1.0, 0.0])
 
 BIAS_RANGE = (0.40, 0.80)    # share of braking on the front axle that may be set [E]; usual is 0.55-0.60 [R][5]
 MIGRATION_LIMIT = 0.10       # [E]
-BRAKING = -2.0               # m/s^2 in the speed profile: below this the car brakes, above it only meets a hill [E]
-CORNERING = 0.8              # share of the cornering grip in use above which full throttle is not possible [E]
 
 
 @dataclass(frozen=True)
@@ -70,7 +68,7 @@ class PowerUnitParams:
     push_power: float = 1.02     # [E], guided by the few tenths a lap guessed in [2]. Fuel flow stays at the 100 kg/h limit,
     push_flow: float = 1.0       # so the gain has to come from ignition and boost and costs engine life (not simulated)
     response_s: float = 0.0      # s, lag of the rear friction brakes; 0 is a perfect blend, 0.03-0.05 is believable [E]
-    battery: ConditionParams = ConditionParams()  # only for cars without wearing=True
+    battery: ConditionParams | None = None  # only for cars without wearing=True; None: the standard one with the car's engine
 
     def __post_init__(self):
         if not 0 < self.save_power <= 1 <= self.push_power <= 1.2:
@@ -89,7 +87,7 @@ class PowerUnit(Effect):
 
     def bind(self, sim) -> None:
         n, p = sim.n_cars, self.params
-        self._sim, self._plan = sim, None
+        self._sim, self._plan, self._cost, self._budget = sim, None, None, None
         self.engine = np.full(n, STANDARD)            # index into ENGINE_MODES
         self.ers = np.full(n, AUTO)                   # index into ERS_MODES
         self.fault = np.zeros(n, dtype=np.int64)      # index into FAULTS
@@ -98,7 +96,8 @@ class PowerUnit(Effect):
         self.bias_now = self.bias.copy()              # front share the last pedal position asked for
         self._power = np.array([p.save_power, 1.0, p.push_power])
         self._flow = np.array([p.save_flow, 1.0, p.push_flow])
-        self._base = list(sim.condition.car_params) if sim.wearing else [p.battery] * n  # parameters without any mode
+        # Parameters without any mode
+        self._base = list(sim.condition.car_params) if sim.wearing else [matched_engine(sim.car) if p.battery is None else p.battery] * n
         self._fitted = list(self._base)               # the ones last given to the condition model
         self._limits = _limits(self._base)
         self.store = _Store(n)                        # used without wearing only
@@ -131,6 +130,14 @@ class PowerUnit(Effect):
             self.migration[cars] = migration
         self._note_changes()
 
+    def turn(self, cars: np.ndarray, ers: np.ndarray, front: np.ndarray) -> None:
+        """Fast, for many cars in every step: ERS modes (index into ERS_MODES) and brake bias. Only modes that leave the
+        motor able to recover energy, which need no new parameters."""
+        if not (RECOVERS[ers] * RECOVERS[self.ers[cars]] == 1).all():
+            raise ValueError("switching the motor off or on goes through set_mode")
+        self.ers[cars], self.bias[cars] = ers, np.clip(front, *BIAS_RANGE)
+        self._note_changes()
+
     def set_fault(self, c, fault: str = "none") -> None:
         """Brake-by-wire failures:
         stuck   the friction brakes ignore the motor, which then brakes the rear axle on top of them [E]
@@ -158,12 +165,21 @@ class PowerUnit(Effect):
         if self._sim.wearing:
             condition = self._sim.condition
             for c in cars:
-                if condition.car_params[c] is not self._fitted[c]:  # somebody gave the car other parameters
-                    self._base[c] = condition.car_params[c]
+                self._base[c] = self._without_modes(c, condition.car_params[c])
                 self._fitted[c] = self._with_modes(c)
                 condition.set_params(int(c), self._fitted[c])
             self._limits = _limits(self._base)
         self._note_changes()
+
+    def _without_modes(self, c: int, now: ConditionParams) -> ConditionParams:
+        """The parameters behind those that car c has now, which others may have changed since they were fitted."""
+        fitted = self._fitted[c]
+        if now is fitted:
+            return self._base[c]
+        weather = {"air_temp": now.air_temp, "road_temp": now.road_temp}
+        if now == replace(fitted, **weather):  # only the weather changed (Sky): the modes are still in there
+            return replace(self._base[c], **weather)
+        return now
 
     def _with_modes(self, c: int) -> ConditionParams:
         base, power, flow = self._base[c], self._power[self.engine[c]], self._flow[self.engine[c]]
@@ -180,14 +196,16 @@ class PowerUnit(Effect):
         self._blending = self.params.response_s > 0 or bool(np.any(self.fault))
         self._driving = bool(np.any(self.engine != STANDARD) or np.any(self.ers != AUTO) or np.any(self.fault))
         self._braking = self._blending or bool(np.any(self.bias != car.brake_front) or np.any(self.migration))
-        if self._plan is None and np.any(self.ers == BALANCED):
-            self._plan = self._plans()
+        if self._cost is None and np.any((self.ers == BALANCED) | (self.ers == RACE)):
+            self._make_plans()
 
     # ---------------------------------------------------------------- the effect
 
     def renew(self, sim, c: int) -> None:
         self._friction[c] = 0.0
         self.store.renew(c, self._limits.store_capacity[c])
+        if self._budget is not None:
+            self._budget.renew(c, self._book(sim).charge[c])
 
     def before(self, sim, cond: np.ndarray, actions: np.ndarray) -> None:
         if not (self._driving or self._braking):
@@ -214,7 +232,13 @@ class PowerUnit(Effect):
         share = DEPLOYS[self.ers] * MOTOR_WORKS[self.fault]
         if self._plan is None:
             return share
-        return np.where(self.ers == BALANCED, share * self._plan[sim.track_id, sim.near], share)
+        share = np.where(self.ers == BALANCED, share * self._plan[sim.track_id, sim.near], share)
+        book = self._book(sim)
+        self._budget.update(sim.laps, book.deployed, book.charge)
+        return np.where(self.ers == RACE, share * (self._cost[sim.track_id, sim.near] <= self._budget.joules), share)
+
+    def _book(self, sim):
+        return sim.condition.state if sim.wearing else self.store
 
     def _drive_worn(self, sim, cond, pedal) -> None:
         """Take back the part of the deployment Wearing.apply asked for that the mode does not allow.
@@ -229,7 +253,9 @@ class PowerUnit(Effect):
         lim, power = self._limits, self._power[self.engine]
         throttle = np.clip((pedal - DEPLOY_FROM) / (1 - DEPLOY_FROM), 0, 1)
         room = np.minimum(self.store.charge, lim.deploy_limit - self.store.deployed)
-        available = _fading(room, lim.mguk_power, lim, sim.dt / lim.mguk_efficiency)
+        turbine = lim.mguh_direct * lim.mguh_power * self._flow[self.engine]
+        direct = np.minimum(turbine * lim.mguk_efficiency, lim.mguk_power)
+        available = direct + _fading(room, lim.mguk_power - direct, lim, sim.dt / lim.mguk_efficiency)
         auto = self.ers == AUTO
         self._asked = np.where(auto, 0.0, throttle * self._share(sim) * available)
         self._possible = DRIVELINE * (lim.engine_power * power + self._asked)
@@ -265,22 +291,25 @@ class PowerUnit(Effect):
     def _recoverable(self, sim) -> np.ndarray:
         """W the motor would take from the rear axle now, as the brake controller expects it."""
         lim = self._limits
-        book = sim.condition.state if sim.wearing else self.store
+        book = self._book(sim)
         room = np.minimum(lim.store_capacity - book.charge, lim.harvest_limit - book.harvested)
         power = _fading(room, lim.mguk_power, lim, sim.dt * lim.mguk_efficiency)
         if not sim.wearing:
             power = np.where(self.ers == AUTO, lim.mguk_power, power)  # no battery is followed: never full
         return RECOVERS[self.ers] * power
 
-    def _plans(self) -> np.ndarray:
+    def _make_plans(self) -> None:
         """One deployment plan per circuit, padded to the same length."""
         from .batch import cached_profile  # here, because batch.py may come to import this module
 
         sim = self._sim
-        plans = np.zeros((len(sim.tracks), max(len(t.s) for t in sim.tracks)))
-        for row, name, track in zip(plans, sim.names, sim.tracks):
-            row[: len(track.s)] = deployment_plan(track, sim.car, cached_profile(name, sim.car), self._base[0])
-        return plans
+        plans = [lap_plan(track, sim.car, cached_profile(name, sim.car), self._base[0]) for name, track in zip(sim.names, sim.tracks)]
+        self._cost = np.full((len(plans), max(len(t.s) for t in sim.tracks)), np.inf)
+        for row, plan in zip(self._cost, plans):
+            row[: len(plan.cost)] = plan.cost
+        income = np.array([plan.income for plan in plans])
+        self._plan = self._cost <= income[:, None]
+        self._budget = Budget(income[sim.track_id], self._limits.store_capacity, self._limits.deploy_limit)
 
     # ---------------------------------------------------------------- telemetry
 
@@ -320,7 +349,8 @@ class _Store:
     def move(self, dt: float, cars: np.ndarray, drive, harvest, turbine, lim) -> None:
         """Book one step: W at the motor for `drive` and `harvest`, W into the battery for `turbine` (MGU-H)."""
         self.drive_w, self.harvest_w = np.where(cars, drive, 0.0), np.where(cars, harvest, 0.0)
-        taken = self.drive_w / lim.mguk_efficiency * dt
+        direct = np.minimum(lim.mguh_direct * turbine, self.drive_w / lim.mguk_efficiency)  # W past the battery
+        turbine, taken = turbine - direct, self.drive_w / lim.mguk_efficiency * dt - direct * dt
         stored = self.harvest_w * lim.mguk_efficiency * dt
         charge = self.charge - taken + stored
         self.turbine_w = np.where(cars, _fading(lim.store_capacity - charge, turbine, lim, dt), 0.0)
@@ -339,6 +369,7 @@ class _Limits:
     harvest_limit: np.ndarray
     store_capacity: np.ndarray
     ers_taper: np.ndarray
+    mguh_direct: np.ndarray
 
 
 def _limits(params: list[ConditionParams]) -> _Limits:
@@ -349,34 +380,6 @@ def _fading(room, power, lim: _Limits, joules_per_watt) -> np.ndarray:
     """`power`, fading out as the energy left (room, J) runs out, and never more than that energy allows."""
     room = np.maximum(room, 0.0)
     return np.minimum(power * np.minimum(1.0, room / lim.ers_taper), room / joules_per_watt)
-
-
-def deployment_plan(track, car, speed: np.ndarray, p: ConditionParams) -> np.ndarray:
-    """True at the stations of `track` where the motor should help, for a car lapping at `speed` (m/s per station).
-
-    Left out are places where the tyres, not the power, limit the car. The rest are taken in order of value (see the
-    top of this file) until they use up what a lap gives back: MGU-K in braking, MGU-H at full throttle.
-    """
-    s, after = track.s, np.roll(speed, -1)
-    ds = np.append(np.diff(s), track.length - s[-1])
-    seconds = 2 * ds / (speed + after)
-    braking = (after**2 - speed**2) / (2 * ds) < BRAKING
-    cornering = speed**2 * np.abs(track.curvature) > CORNERING * car.grip(speed)
-    flat_out = ~braking & ~cornering & (car.traction_pedal(speed, 1.0) >= 1)
-
-    ahead = np.full(len(s), track.length)
-    if braking.any():
-        starts = np.append(s[braking], s[braking][0] + track.length)
-        ahead = starts[np.searchsorted(starts, s)] - s
-    value = np.where(flat_out, ahead / speed**3, 0.0)
-
-    recovered = min(p.harvest_limit, p.mguk_power * p.mguk_efficiency * seconds[braking].sum())
-    income = min(p.deploy_limit, recovered + p.mguh_power * seconds[flat_out].sum())
-    best = np.argsort(-value)
-    spent = np.cumsum(seconds[best]) * p.mguk_power / p.mguk_efficiency
-    plan = np.zeros(len(s), dtype=bool)
-    plan[best] = (spent <= income) & (value[best] > 0)
-    return plan
 
 
 def _code(what: str, name: str, names: tuple[str, ...]) -> int:

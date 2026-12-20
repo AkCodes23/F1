@@ -7,23 +7,27 @@ import numpy as np
 import pytest
 
 from f1sim.track.catalog import CIRCUITS as OLD, load_track as load_old
-from f1sim.track.catalog_v2 import CIRCUITS, load_track_v2
+from f1sim.track.catalog_v2 import CIRCUITS, WAITING, load_track_v2
 from f1sim.track.mesh import find_crossings
+from f1sim.track.model import Track
 
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = ROOT / "data" / "reference"
-REBUILT = {"YasMarina", "Melbourne", "Catalunya", "Monaco", "Singapore", "Jeddah", "Baku"}
-# Highest minus lowest point in metres, formula1.com "Highs and lows" (no figure for Jeddah)
+REBUILT = {"YasMarina", "Melbourne", "Catalunya", "Monaco", "Singapore", "Jeddah", "Baku", "Imola", "Lusail", "Miami", "LasVegas",
+           "Zandvoort"}
+# Highest minus lowest point in metres, formula1.com "Highs and lows"; Zandvoort from Wikipedia, Lusail from oversteer48.com.
+# No reliable figure for Jeddah, Imola, Miami and Las Vegas
 PUBLISHED_HEIGHT = {"Spa": 102.2, "Spielberg": 63.5, "Monaco": 42, "Suzuka": 40.4, "Budapest": 34.7, "Austin": 30.9,
                     "Catalunya": 29.6, "Baku": 26.8, "Sakhir": 16.9, "Monza": 12.8, "Silverstone": 11.3,
-                    "YasMarina": 10.7, "Singapore": 5.3, "Montreal": 5.2, "Melbourne": 2.6}
+                    "YasMarina": 10.7, "Singapore": 5.3, "Montreal": 5.2, "Melbourne": 2.6,
+                    "Shanghai": 7.4, "SaoPaulo": 43, "MexicoCity": 2.8, "Zandvoort": 8.9, "Lusail": 4.2}
 
 
 def slope(track, z):
     return np.diff(np.append(z, z[0])) / np.diff(np.append(track.s, track.length))
 
 
-@pytest.fixture(scope="module", params=sorted(CIRCUITS))
+@pytest.fixture(scope="module", params=sorted(CIRCUITS | WAITING))
 def loaded(request):
     return load_track_v2(request.param)
 
@@ -36,18 +40,19 @@ def builder():
     return module
 
 
-def test_sixteen_circuits():
-    assert set(CIRCUITS) == set(OLD) | {"Monaco", "Singapore", "Jeddah", "Baku"}
+def test_all_circuits_of_2025():
+    assert set(CIRCUITS) | set(WAITING) == set(OLD) | {"Monaco", "Singapore", "Jeddah", "Baku"} | set(FIA_OPENS)
+    assert len(CIRCUITS) == 23 and set(WAITING) == {"LasVegas"}  # its width is a guess
 
 
 def test_unknown_circuit_is_rejected():
     with pytest.raises(KeyError, match="Monaco"):
-        load_track_v2("Zandvoort")
+        load_track_v2("Nowhere")
 
 
 def test_length_is_within_one_percent_of_official(loaded):
     track = loaded[0]
-    assert abs(track.length / CIRCUITS[track.name].official_length_m - 1) < 0.01
+    assert abs(track.length / (CIRCUITS | WAITING)[track.name].official_length_m - 1) < 0.01
 
 
 def test_arrays_match_the_stations_and_are_finite(loaded):
@@ -60,6 +65,24 @@ def test_arrays_match_the_stations_and_are_finite(loaded):
 def test_unchanged_layouts_keep_the_old_road(name):
     new, old = load_track_v2(name)[0], load_old(name)
     assert np.allclose(new.centre, old.centre) and np.allclose(new.w_left, old.w_left)
+
+
+@pytest.mark.parametrize("name", ["Shanghai", "SaoPaulo"])
+def test_later_tumftm_circuits_are_unchanged(name):
+    drawn = np.loadtxt(ROOT / "data" / "tracks" / f"{name}.csv", delimiter=",", comments="#")
+    built = np.loadtxt(ROOT / "data" / "tracks_v2" / f"{name}.csv", delimiter=",", comments="#")
+    assert np.allclose(drawn, built[:, :4], atol=1e-6)
+
+
+def test_mexico_city_is_the_tumftm_road_from_another_start_line():
+    """TUMFTM begins at the line where the race starts; the timing line is over 200 m before it."""
+    drawn = np.loadtxt(ROOT / "data" / "tracks" / "MexicoCity.csv", delimiter=",", comments="#")
+    track, _, _ = load_track_v2("MexicoCity")
+    original = Track.from_centreline("drawn", drawn[:, :2], drawn[:, 2], drawn[:, 3])
+    first_bend = [t.s[np.argmax(np.abs(t.curvature) > 1 / 100)] for t in (track, original)]
+    assert 200 < first_bend[0] - first_bend[1] < 250
+    assert track.length == pytest.approx(original.length, abs=1)
+    assert track.w_left.mean() == pytest.approx(original.w_left.mean(), abs=0.05)
 
 
 def test_edges_never_fold_back(loaded):
@@ -99,15 +122,36 @@ def test_gradient_is_physical_and_continuous_over_the_line(loaded):
 
 def test_banking_only_where_published_and_outside_edge_is_higher(loaded):
     track, _, banking = loaded
-    peak = {"Jeddah": 12.0, "YasMarina": 5.0}.get(track.name, 0.0)
+    peak = {"Jeddah": 12.0, "YasMarina": 5.0, "Zandvoort": 18.0}.get(track.name, 0.0)
     assert np.abs(banking).max() == pytest.approx(peak, abs=0.1)
     banked = np.abs(banking) > 0.5 * peak if peak else np.zeros(len(banking), bool)
     assert (np.sign(banking[banked]) == -np.sign(track.curvature[banked])).mean() > 0.9 if peak else True
 
 
+def test_zandvoort_is_banked_to_both_sides():
+    track, _, banking = load_track_v2("Zandvoort")
+    hugenholtz, last = (track.s > 780) & (track.s < 930), (track.s > 3640) & (track.s < 3870)
+    assert banking[hugenholtz].min() == pytest.approx(-12, abs=0.1) and track.curvature[hugenholtz].mean() > 0
+    assert banking[last].max() == pytest.approx(18, abs=0.1) and track.curvature[last].mean() < 0
+    assert not banking[(track.s > 1000) & (track.s < 3600)].any()
+
+
+# Where the FIA circuit maps of 2025 let drivers open DRS: metres after a bend, turned into distance on our road
+# by hand from where each bend lies there, so they check the zones to about the length of a bend's exit
+FIA_OPENS = {"Shanghai": (3959, 5276), "MexicoCity": (186, 1463, 3171), "SaoPaulo": (788, 3847), "Imola": (4889,),
+             "Lusail": (5361,), "Miami": (2274, 4174, 5328), "LasVegas": (760, 4346), "Zandvoort": (2646, 3624)}
+
+
+@pytest.mark.parametrize("name", sorted(FIA_OPENS))
+def test_drs_opens_where_the_fia_map_says(name):
+    zones = (CIRCUITS | WAITING)[name].drs_zones
+    assert len(zones) == len(FIA_OPENS[name])
+    assert all(abs(start - fia) < 50 for (start, _), fia in zip(zones, FIA_OPENS[name]))
+
+
 def test_drs_zones_are_on_the_lap_and_on_straight_road(loaded):
     track = loaded[0]
-    zones = CIRCUITS[track.name].drs_zones
+    zones = (CIRCUITS | WAITING)[track.name].drs_zones
     assert 1 <= len(zones) <= 4
     for start, end in zones:
         assert 0 <= start < track.length and 0 <= end < track.length
@@ -120,7 +164,7 @@ def test_drs_zones_are_on_the_lap_and_on_straight_road(loaded):
 @pytest.mark.skipif(not (REFERENCE / "laps.json").exists(), reason="reference laps are not on this computer")
 def test_lap_times_match_the_reference_file():
     laps = json.loads((REFERENCE / "laps.json").read_text())
-    for name, circuit in CIRCUITS.items():
+    for name, circuit in (CIRCUITS | WAITING).items():
         assert (circuit.fastest_lap_s, circuit.fastest_lap_year) == (laps[name]["lap_s"], laps[name]["year"])
 
 
@@ -128,5 +172,5 @@ def test_lap_times_match_the_reference_file():
 def test_real_driven_line_stays_on_the_road(loaded, builder):
     track = loaded[0]
     over = builder.metres_outside(track, builder.read_lap(track.name))
-    allowed = 0.01 if track.name in REBUILT else 0.06  # the other nine keep their published centreline
+    allowed = 0.01 if track.name in REBUILT else 0.06  # the others keep their published centreline
     assert (over > 2.0).mean() <= allowed, f"{(over > 2).sum()} samples, worst {over.max():.1f} m"

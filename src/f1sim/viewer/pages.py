@@ -17,7 +17,7 @@ WORDS = {"compound": COMPOUND_NAMES, "pit_call": COMPOUND_NAMES, "engine_mode": 
          "drs": ("shut", "open"), "drs_allowed": ("no", "yes"), "in_pit": ("no", "yes"),
          "failure": ("none", "engine", "gearbox", "brakes", "hydraulics", "suspension"), "car_stopped": ("no", "yes"),
          "flag": ("green", "yellow", "double yellow"), "blue_flag": ("no", "yes"),
-         "race_control": ("green", "VSC", "VSC ending", "safety car", "safety car in this lap", "restart")}
+         "race_control": ("green", "VSC", "VSC ending", "safety car", "safety car in this lap", "restart", "red flag")}
 
 
 @dataclass(frozen=True)
@@ -43,6 +43,7 @@ class Page:
     note: str = ""
     needs: str = ""  # the channel without which the page is not offered
     short: str = ""  # for its tab, where the title is too long
+    lacking: tuple[str, str] = ("", "")  # (channel, the note for a simulation without it)
 
     @property
     def tab(self) -> str:
@@ -103,6 +104,7 @@ WHEELS = Page("Wheels", (
     _four("Surface", "tyre_temp", unit=" C"), _four("Wear", "tyre_wear", ".1f", "%"),
     _four("Psi", "tyre_pressure", ".1f"), _four("Load", "tyre_load", ".1f", " kN"),
     _four("Kerb strike", "kerb_strike", ".1f", " kN"), Figure("Roll taken in front", "{roll_front:.0f}%"),
+    _four("Flat spots", "flat_spot", unit="%"), Figure("Shaking", "{flat_shake:.1f} g"),
 ), (
     _sides("Front surface", "tyre_temp", "f", 20, 160, "C"), _sides("Rear surface", "tyre_temp", "r", 20, 160, "C"),
     _sides("Front load", "tyre_load", "f", 0, 15, "kN"), _sides("Rear load", "tyre_load", "r", 0, 15, "kN"),
@@ -117,22 +119,23 @@ DAMAGE = Page("Damage", (
 BRAKES = Page("Brakes", (
     _both("Discs", "axle_brake_temp", unit=" C"), _both("Power", "brake_power", unit=" kW"),
     _both("Braking left", "axle_brake_bite", unit="%"),
-    Figure("Bias set", "{brake_bias:.1f}% front"), Figure("Share now", "{brake_share:.1f}% front"),
+    Figure("Bias set", "{brake_bias:.1f}% front"), Figure("Discs now", "{brake_share:.1f}% front"),
     Figure("Recovered", "{ers_harvest:.0f} kW"), Figure("Pedal", "{brake:.0f}%"), Figure("Braking", "{long_g:+.1f} g"),
 ), (
     _axles("Discs", "axle_brake_temp", 0, 1200, "C"), _axles("Power", "brake_power", 0, 2500, "kW"),
     Chart("Pedal", 0, 100, (("brake", RED),), "{brake:.0f}%"),
-    Chart("Front share while braking", 40, 80, (("brake_share", BLUE),), "{brake_share:.0f}%"),
-), "Per axle: single discs are not simulated", "axle_brake_temp_front")
+    Chart("Front share of the disc braking", 40, 100, (("brake_share", BLUE),), "{brake_share:.0f}%"),
+), "Per axle. The motor brakes the rear too, so its discs do less", "axle_brake_temp_front")
 ENGINE = Page("Engine and battery", (
     Figure("Engine mode", "{engine_mode}"), Figure("Battery mode", "{ers_mode}"), Figure("Gear / rpm", "{gear:.0f} / {rpm:.0f}"),
     Figure("Battery", "{ers_charge:.0f}%"), Figure("Used this lap", "{ers_used_lap:.2f} MJ"),
-    Figure("Recovered this lap", "{ers_recovered_lap:.2f} MJ"),
+    Figure("Braking gave back", "{ers_recovered_lap:.2f} MJ"),
     Figure("Motor", "{ers_deploy:+.0f} kW"), Figure("From braking", "{ers_harvest:.0f} kW"),
     Figure("From turbine", "{turbine_power:.0f} kW"),
     Figure("Fuel", "{fuel_mass:.1f} kg"), Figure("Fuel flow", "{fuel_flow:.0f} kg/h"), Figure("Car mass", "{car_mass:.0f} kg"),
     Figure("At the wheels", "{engine_power:.0f} kW"), Figure("Coolant", "{engine_temp:.0f} C"),
-    Figure("Heat protection", "{engine_protection:.0f}% power"),
+    Figure("Heat protection", "{engine_protection:.0f}% power"), Figure("Engine braking", "{engine_braking:.0f} kW"),
+    Figure("Turbo boost", "{turbo_boost:.0f}%"),
 ), (
     Chart("Battery", 0, 100, (("ers_charge", GREEN),), "{ers_charge:.0f}%"),
     Chart("Motor: + deploying, - recovering", -130, 130, (("ers_deploy", AMBER),), "{ers_deploy:+.0f} kW"),
@@ -142,26 +145,30 @@ ENGINE = Page("Engine and battery", (
 AERO = Page("Car and aero", (
     Figure("Downforce", "{downforce:.1f} kN"), Figure("Drag", "{air_drag:.1f} kN"),
     Figure("Downforce / drag", "{lift_to_drag:.1f}"),
-    Figure("Aero balance", "{aero_balance:.1f}% front"), Figure("DRS", "{drs}"), _both("Axle load", "axle_load", ".1f", " kN"),
-    Figure("Wings F / R", "{wing_front:+.1f} / {wing_rear:+.1f}"), Figure("Set-up grip", "{setup_grip:.1f}%"),
+    Figure("Aero balance", "{aero_balance:.1f}% front"), Figure("DRS", "{drs}"), Figure("DRS flap", "{flap_position:.0f}% open"),
+    Figure("Left by sliding", "{yaw_downforce:.0f}% downforce"), _both("Axle load", "axle_load", ".1f", " kN"),
+    Figure("Wing change F / R", "{wing_front:+.1f} / {wing_rear:+.1f}"), Figure("Set-up grip", "{setup_grip:.1f}%"),
     _both("Ride height", "ride_height", ".1f", " mm"),
     Figure("Pitch", "{pitch:+.2f} deg"), Figure("Roll", "{roll:+.2f} deg"), Figure("Plank on road", "{plank_load:.1f} kN"),
 ), (
     Chart("Downforce", 0, 35, (("downforce", BLUE),), "{downforce:.1f} kN"),
     Chart("Drag", 0, 10, (("air_drag", RED),), "{air_drag:.1f} kN"),
-    Chart("Aero balance", 30, 60, (("aero_balance", AMBER),), "{aero_balance:.1f}%"),
+    Chart("Aero balance", 20, 80, (("aero_balance", AMBER),), "{aero_balance:.1f}%"),
     _axles("Ride height", "ride_height", 0, 120, "mm"),
 ), needs="downforce", short="Aero")
 WEATHER = Page("Track and weather", (
     Figure("Air", "{air_temp:.0f} C"), Figure("Road", "{road_temp:.0f} C"), Figure("Rain", "{rain:.1f} mm/h"),
     Figure("Wind", "{wind_speed:.0f} km/h"), Figure("Headwind", "{headwind:+.0f} km/h"),
-    Figure("Crosswind", "{crosswind:+.0f} km/h"),
+    Figure("Crosswind", "{crosswind:+.0f} km/h"), Figure("Clouds", "{cloud:.0f}%"),
+    Figure("Side push", "{side_force:+.2f} kN"), Figure("Air angle", "{air_angle:+.1f} deg"),
     Figure("Water here", "{track_water:.2f} mm"), Figure("Track grip here", "{surface_grip:.0f}%"),
 ), (
     Chart("Track grip under the car", 0, 110, (("surface_grip", GREEN),), "{surface_grip:.0f}%"),
     Chart("Water under the car", 0, 3, (("track_water", BLUE),), "{track_water:.2f} mm"),
-    Chart("Headwind", -60, 60, (("headwind", WHITE),), "{headwind:+.0f} km/h"),
-), "The car feels headwind, not crosswind", "rain", "Weather")
+    Chart("Headwind white, crosswind amber", -60, 60, (("headwind", WHITE), ("crosswind", AMBER)),
+          "{headwind:+.0f} / {crosswind:+.0f} km/h"),
+    Chart("Side push of the wind", -3, 3, (("side_force", BLUE),), "{side_force:+.2f} kN"),
+), "Crosswind and side push: + is to the left", "rain", "Weather", ("side_force", "This car feels headwind, not crosswind"))
 RACE = Page("Race", (
     Figure("Position", "{position:.0f}"), Figure("Gap ahead", "{gap_ahead:.2f} s"), Figure("Gap behind", "{gap_behind:.2f} s"),
     Figure("To the leader", "{gap_leader:.1f} s"), Figure("Laps to go", "{laps_to_go:.0f}"),
@@ -196,7 +203,7 @@ def pages(channels) -> tuple[Page, ...]:
 def _trimmed(page: Page, have: set[str]) -> Page:
     return Page(page.title, tuple(f for f in page.figures if _fields(f.pattern) <= have),
                 tuple(c for c in page.charts if {name for name, _ in c.lines} | _fields(c.caption) <= have),
-                page.note, page.needs, page.short)
+                page.lacking[1] if page.lacking[0] and page.lacking[0] not in have else page.note, page.needs, page.short)
 
 
 def _fields(pattern: str) -> set[str]:

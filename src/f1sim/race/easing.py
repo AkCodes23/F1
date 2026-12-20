@@ -11,6 +11,8 @@ import numpy as np
 SIDE_SHARE = 0.12              # share of the grip used to move over [E]; with CAREFUL the fewest spins of four settings
 LEAST_S, MOST_S = 0.8, 3.0     # s that it takes [E]
 CAREFUL = 0.85                 # share of the traction a driver accelerates with meanwhile [E]
+EDGE_ROOM_M = 1.2              # from a car's middle to an edge without kerb: 0.8 to its tyres, the rest for its tail [E]
+BLEND_M = 40.0                 # over which a car moves away from such an edge [E]
 PEAK = 5.77                    # highest sideways acceleration of such a curve, times (time^2 / distance) [P]
 
 
@@ -21,6 +23,24 @@ def change_path(away, drift, lasts, t) -> np.ndarray:
     rate = away / lasts * (-30 * u**2 + 60 * u**3 - 30 * u**4) + drift * (1 - 18 * u**2 + 32 * u**3 - 15 * u**4)
     push = away / lasts**2 * (-60 * u + 180 * u**2 - 120 * u**3) + drift / lasts * (-36 * u + 96 * u**2 - 60 * u**3)
     return np.array([place, rate, push])
+
+
+
+def keep_on_road(place, left, right, kerb, step: float) -> np.ndarray:
+    """(3, n): how far to drive left of a path (m) so that no wheel leaves the road, and its first and second derivative
+    along the track. All per station, `step` m apart round the lap: `place` of the path and the `left` and `right` edge, m
+    from the centreline (`right` as a positive number), and whether there is a `kerb` for a wheel to run on."""
+    spread = int(np.ceil(BLEND_M / step))
+    around = np.arange(-spread, spread + 1)
+    weights = 1 + np.cos(np.pi * around / (spread + 1))
+    weights /= weights.sum()
+    shift = np.zeros(len(place))
+    for side, room in ((-1, left - place), (1, right + place)):
+        short = np.where(kerb, 0.0, np.maximum(EDGE_ROOM_M - room, 0.0))
+        short = np.max([np.roll(short, k) for k in around], axis=0)  # all of it is done where the edge comes near
+        shift += side * np.sum([w * np.roll(short, k) for w, k in zip(weights, around)], axis=0)
+    slope = (np.roll(shift, -1) - np.roll(shift, 1)) / (2 * step)
+    return np.array([shift, slope, (np.roll(shift, -1) - 2 * shift + np.roll(shift, 1)) / step**2])
 
 
 class Easing:

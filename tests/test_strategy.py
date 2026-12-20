@@ -182,6 +182,15 @@ def test_a_car_just_ahead_or_behind_brings_a_due_stop_forward():
     assert min(earlier.values()) > 0
 
 
+def test_a_stop_that_is_due_waits_while_it_costs_more_and_is_made_while_it_costs_less():
+    """A full lane, the team mate in the box or a safety car change the cost of a stop now, not that of a later one."""
+    usual = [decide(at(age=age, laps_left=50 - age, used=(), pit_loss_later=22.0)).pit for age in range(5, 45)]
+    dearer = [decide(at(age=age, laps_left=50 - age, used=(), pit_loss=24.0, pit_loss_later=22.0)).pit for age in range(5, 45)]
+    cheaper = [decide(at(age=age, laps_left=50 - age, used=(), pit_loss=12.0, pit_loss_later=22.0)).pit for age in range(5, 45)]
+    assert usual == [decide(at(age=age, laps_left=50 - age, used=())).pit for age in range(5, 45)]
+    assert cheaper.index(True) < usual.index(True) < dearer.index(True)
+
+
 def test_tyres_follow_the_weather():
     assert not decide(at(water=0.03)).pit
     assert decide(at(water=0.3)).compound == INTERMEDIATE

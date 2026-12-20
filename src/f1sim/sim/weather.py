@@ -8,7 +8,8 @@ rubber where it drives, throws marbles beside its line and pushes water off it.
   time to change from slick to wet tyres"), full wets at about 118% (Pirelli's motorsport manager, quoted by
   motorsport.com). The grip numbers below are estimates and still have to be checked against those two.
 
-Left out: the sideways push of the wind, and spray.
+The wind is the one at the height of the car; weather stations, higher up, read more. Its sideways push is in
+sim/airflow.py, which only the corrected car has. Left out: spray, and shelter from stands and trees.
 """
 from __future__ import annotations
 
@@ -72,13 +73,14 @@ class Weather:
     wind_towards: float = 0.0    # rad, direction it blows TO, in the circuit's x-y axes
     gusts: float = 0.0           # m/s, typical size of the changes
     rain: float = 0.0            # mm/h
+    cloud: float = 0.0           # 0 clear, 1 overcast: for the picture only, its effect on the road is in road_temp
     water: float = 0.0           # mm on the road at the start
     marbles: float = 0.0         # 0 none, 1 thick, everywhere
     rubber: float = 1.0          # 0 clean, 1 as rubbered-in as in qualifying, where the car's grip was fitted
 
     def __post_init__(self):
         limits = {"air_temp": (-20, 55), "road_temp": (-20, 75), "altitude": (-500, 4000), "wind": (0, 40),
-                  "gusts": (0, 20), "rain": (0, 200), "water": (0, 20), "rubber": (0, 1), "marbles": (0, 1)}
+                  "gusts": (0, 20), "rain": (0, 200), "water": (0, 20), "rubber": (0, 1), "marbles": (0, 1), "cloud": (0, 1)}
         for name, (low, high) in limits.items():
             if not low <= getattr(self, name) <= high:  # also catches NaN
                 raise ValueError(f"{name} must be between {low} and {high}, got {getattr(self, name)}")
@@ -235,7 +237,7 @@ class Sky(Effect):
         self.bare = np.full(shape, 1.0 - w.rubber)   # rubber still missing, 0..1
         self.marbles, self.water = np.full(shape, w.marbles), np.full(shape, w.water)
         self.grip, self.depth, self.headwind = np.ones(n), np.full(n, float(w.water)), np.zeros(n)
-        self.crosswind, self.wind = np.zeros(n), np.zeros(n)  # for the telemetry only
+        self.crosswind, self.wind = np.zeros(n), np.zeros(n)
         self._cell, self._lanes = np.zeros(n, dtype=np.int64), np.zeros((n, 2), dtype=np.int64)  # patch under each car
         self._last = np.full(n, -1, dtype=np.int64)  # patch each car was in, so that a slow car counts once
         self._condition = sim.condition
@@ -247,6 +249,11 @@ class Sky(Effect):
         """New conditions from now on, such as change(rain=5). The surface keeps its rubber and water."""
         self.weather = replace(self.weather, **values)
         self._warm_up_air()
+
+    def resurface(self, rubber: float = 1.0, marbles: float = 0.0, water: float = 0.0) -> None:
+        """The same road everywhere again, as at the start of a day."""
+        self.bare[:], self.marbles[:], self.water[:] = 1.0 - rubber, marbles, water
+        self._since = 0.0
 
     def renew(self, sim, c: int) -> None:
         self._last[c] = -1
@@ -295,13 +302,14 @@ class Sky(Effect):
         return (Channel("track_water", "weather", "mm", "water under the tyres", lambda p: self.depth),
                 Channel("surface_grip", "weather", "%", "grip of rubber, marbles and water", lambda p: 100 * self.grip),
                 Channel("headwind", "weather", "km/h", "+ from ahead", lambda p: 3.6 * self.headwind),
-                Channel("crosswind", "weather", "km/h", "+ blowing to the left; the car does not feel it",
+                Channel("crosswind", "weather", "km/h", "+ blowing to the left",
                         lambda p: 3.6 * self.crosswind),
                 Channel("wind_speed", "weather", "km/h", "with gusts", lambda p: 3.6 * self.wind),
                 *(Channel(name, "weather", unit, about,
                           lambda p, name=name: np.full(p.sim.n_cars, getattr(self.weather, name)))
                   for name, unit, about in (("air_temp", "C", "air temperature"), ("road_temp", "C", "road temperature"),
-                                            ("rain", "mm/h", "rain falling now"))))
+                                            ("rain", "mm/h", "rain falling now"))),
+                Channel("cloud", "weather", "%", "sky covered by clouds", lambda p: np.full(p.sim.n_cars, 100 * self.weather.cloud)))
 
     def _warm_up_air(self) -> None:
         """Tyres and brakes cool in this air and on this road, if they are simulated."""

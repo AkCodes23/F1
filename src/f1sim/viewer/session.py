@@ -12,6 +12,7 @@ import numpy as np
 from f1sim.rl.store import is_finished, newest_model
 from f1sim.sim.batch import BatchSim
 from f1sim.sim.expert import ExpertDriver
+from f1sim.sim.limits import lost
 from f1sim.sim.telemetry import Telemetry
 from f1sim.track.road import circuits
 
@@ -27,8 +28,8 @@ WATCH_LAPS = 2                   # a round ends when a car has done a standing a
 class KeyboardControl:
     """Turns on/off keys into smooth steering."""
 
-    def __init__(self):
-        self.steer = 0.0
+    def __init__(self, steer: float = 0.0):
+        self.steer = float(steer)
 
     def update(self, keys: set[str], dt: float) -> tuple[float, float]:
         want = ("left" in keys) - ("right" in keys)
@@ -61,6 +62,9 @@ class Playback:
     def slower(self) -> None:
         self._at = max(self._at - 1, 0)
 
+    def real_time(self) -> None:
+        self._at = self.RATES.index(1)
+
     def due(self, dt: float) -> int:
         """Steps to simulate for a frame that took dt. After a stall, time is skipped instead of made up."""
         self.owed += min(dt, MAX_CATCH_UP_S) * self.rate
@@ -80,22 +84,29 @@ class Session:
     log: Path | None = None
     setup: dict | None = None
 
+    drive_on = False  # True: a car that leaves the road is slowed by the grass instead of stopped
+
     def _open(self, track: str, n_cars: int, car, names=None) -> None:
         self.sim = BatchSim([track], n_cars, car, wearing=self.setup is not None)
         for c in range(n_cars if self.setup is not None else 0):
             self.sim.fit(c, **self.setup)
         self._names = names or self.labels
+        self.sim.free_drive = self.drive_on and self.sim.car.dynamic
         self.telemetry = Telemetry(self.sim, KEEP_SAMPLES, self.log, self._names)
 
     def change_track(self, track: str) -> None:
         """Start again on another circuit with the same car and drivers. An unknown one changes nothing."""
-        car, old = self.sim.car, self.telemetry
-        if track not in circuits(car):
+        car, old = self._same_car(), self.telemetry
+        if track not in circuits(self.sim.car):
             raise KeyError(f"this car has no circuit {track!r}")
         old.close()
         self._new_log(track)
         self._open(track, self.sim.n_cars, car, self._names)
         self.restart()
+
+    def _same_car(self):
+        """What `_open` is given on another circuit."""
+        return self.sim.car
 
     def _new_log(self, name: str) -> None:
         if self.log:
@@ -111,6 +122,8 @@ class HumanSession(Session):
 
     `setup` (fuel, compound: see BatchSim.fit) makes tyres, brakes, fuel and battery count, for every car.
     """
+
+    drive_on = True
 
     def __init__(self, track: str, car="f1", rivals=(), log: Path | None = None,
                  setup: dict | None = None):
@@ -137,7 +150,9 @@ class HumanSession(Session):
         _rival_actions(sim, self.rivals, actions, first=1)
         sim.step(actions)
         self.telemetry.record()
-        if sim.off[0]:  # back to the centreline where you left it; the lap no longer counts
+        if sim.off[0]:
+            self.telemetry.void_lap(0)
+        if lost(sim)[0]:  # back to the centreline where you left it
             self.resets += 1
             self.keys = KeyboardControl()
             sim.place(0, s=sim.s[0])

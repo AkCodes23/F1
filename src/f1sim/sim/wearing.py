@@ -5,23 +5,42 @@ Before each control step `apply` turns the condition into the multipliers the ph
 
 Simplifications: the electric motor blends in over the second half of the throttle, with no plan for where on the
 lap it helps most, and recovers whenever the driver brakes. Cold discs also weaken the part of rear braking that the motor does.
+[1] mercedesamgf1.com "Facts and stats: power unit regulation changes", column 2025
 """
 from __future__ import annotations
+
+from dataclasses import replace
 
 import numpy as np
 
 from f1sim.car.condition import Condition, ConditionParams
+from f1sim.car.dynamic import DynamicCar
 
 from .dynamics import COND, FORCE
 
 DRIVELINE = 0.88         # power reaching the road [tuned]: engine plus a lap's share of ERS then average DynamicCar.power
 DEPLOY_FROM = 0.5        # throttle at which the motor starts to help; all of it at full throttle [estimate]
+MOTOR_ON = 0.95          # share of the motor in the full-throttle power of real qualifying laps, see matched_engine [E]
+MGUH_POWER = 54e3        # W sustained [F], to the power of real races on the fit circuits; rated 75 kW [R][1]
 ROLLING_SLIP = 0.05      # sliding speed of a driven or braked tyre as a share of road speed [estimate]
 
 
+def matched_engine(car, params: ConditionParams = ConditionParams()) -> ConditionParams:
+    """`params` with an engine that suits the car. The standard car keeps the standard one: drivers know it.
+
+    For another car, DynamicCar.power is what real qualifying laps show at full throttle, engine and motor together. In
+    84 laps that power hardly changes along a straight (docs/CALIBRATION.md), so the motor, a sixth of it, must be on
+    nearly always. What is left is the engine. The MGU-H feeds the motor directly, as the rules allow."""
+    if car.power == DynamicCar.power:
+        return params
+    engine = car.power / DRIVELINE - MOTOR_ON * params.mguk_power
+    return replace(params, engine_power=params.engine_power + engine - ConditionParams.engine_power,
+                   mguh_power=MGUH_POWER, mguh_direct=1.0)
+
+
 class Wearing:
-    def __init__(self, n_cars: int, car, params: ConditionParams = ConditionParams()):
-        self.condition, self.car = Condition(n_cars, params), car
+    def __init__(self, n_cars: int, car, params: ConditionParams | None = None):
+        self.condition, self.car = Condition(n_cars, matched_engine(car) if params is None else params), car
         self.setups: list[dict] = [{} for _ in range(n_cars)]
         self._possible = np.ones(n_cars)  # W at the wheels with the throttle fully open, this step
         self.wetness = np.zeros(n_cars)  # 0 dry .. 1 soaked road, set by the weather; cools the tyres

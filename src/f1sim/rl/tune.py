@@ -28,11 +28,14 @@ BELOW_NORMAL = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)  # other pr
 GPU_RUN_GB, CPU_RUN_GB, RESERVE_GB = 3.2, 0.5, 1.0   # memory a training asks for, measured; and what others keep
 GROWTH_GB, DISK_LEFT_GB = 5.0, 5.0   # what we count on Windows adding to its own page file, if the disk keeps this much
 RUNS = Path("runs")
+# Four kinds of road, because every circuit more means fewer laps on each: slow, fast, twisty with stops, and walls.
+RACING_CIRCUITS = ("Spielberg", "Monza", "Sakhir", "Budapest")
 UNSEEN = ("Silverstone", "Suzuka")  # never trained on, so they can test what a driver learned in general
 EXPERIMENTS: dict[str, list[str]] = {
     "one_circuit": ["--tracks", "Spielberg"],
     "many_circuits": ["--tracks", *(name for name in circuits(CARS["f1"]) if name not in UNSEEN)],
     "realistic_car": ["--tracks", "Spielberg", "--car", "f1-2025"],
+    "racing": ["--racing", "--car", "f1-2025-calibrated", "--tracks", *RACING_CIRCUITS],
 }
 TUNING_EVALUATIONS, FINAL_EVALUATIONS = 15, 40
 
@@ -97,16 +100,13 @@ def page_file_growth_gb(disk_free_gb: float) -> float:
 
 
 def groups(jobs: list[list[str]], free_gb: float) -> list[list[list[str]]]:
-    """All final runs side by side, so that they share one load; in groups with one graphics-card run each if
-    memory is too short for that."""
+    """All final runs side by side, so that they share one load. One at a time if memory is too short for that, and
+    always when racing: such a run fills the processor with its circuits, and most want the graphics card too."""
     heavy = [j for j in jobs if ALGORITHMS[j[j.index("--algo") + 1]][1]]
-    if GPU_RUN_GB * len(heavy) + CPU_RUN_GB * (len(jobs) - len(heavy)) + RESERVE_GB <= free_gb:
+    racing = any("--racing" in j for j in jobs)
+    if not racing and GPU_RUN_GB * len(heavy) + CPU_RUN_GB * (len(jobs) - len(heavy)) + RESERVE_GB <= free_gb:
         return [jobs]
-    made = [[j] for j in heavy] or [[]]
-    for j in jobs:
-        if j not in heavy:
-            min(made, key=len).append(j)
-    return [g for g in made if g]
+    return [[j] for j in jobs]
 
 
 def train_side_by_side(jobs: list[list[str]], gpu_python: str | None) -> list[str]:

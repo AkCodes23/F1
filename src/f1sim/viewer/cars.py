@@ -10,7 +10,8 @@ from ursina import Entity, color
 from . import style
 from .cameras import car_rotation
 from .car_mesh import build_car_parts
-from .liveries import LIVERIES
+from .decals import attach_decals
+from .liveries import badges
 from .pages import COMPOUND_NAMES
 from .widgets import make_geom
 
@@ -25,7 +26,17 @@ def car_tints(count: int, teams: bool) -> list[tuple[tuple, tuple]]:
     if not teams:
         return [(COLOURS[i % len(COLOURS)], NO_ACCENT) for i in range(count)]
     scaled = lambda rgb: tuple(value / 255 for value in rgb)
-    return [(scaled(LIVERIES[i % len(LIVERIES)].body), scaled(LIVERIES[i % len(LIVERIES)].accent)) for i in range(count)]
+    worn = badges(count)
+    return [(scaled(worn[i % len(worn)].body), scaled(worn[i % len(worn)].accent)) for i in range(count)]
+
+
+def car_models(tints, car, teams: bool) -> list[CarModel]:
+    """One for each car. In a field of teams they carry emblem, number and name."""
+    models = [CarModel(tint, car) for tint in tints]
+    if teams:
+        for c, model in enumerate(models):
+            attach_decals(model, c, len(models), car.length, car.width)
+    return models
 
 
 def _geom_node(mesh, name: str) -> GeomNode:

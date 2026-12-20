@@ -12,11 +12,14 @@ from scipy.spatial import cKDTree
 
 from f1sim.track.mesh import MeshData, find_crossings, visual_height
 
+from .landmarks import landmarks
 from .pit_area import pit_area
+from .runoff_ground import runoff_ground
 from .shapes import EMPTY, at, boxes, merge, quads, shadows, trees
 from .themes import THEMES
 
 VERGE_M, BARRIER_M, STREET_BARRIER_M = 14.0, 17.0, 3.5
+BARRIER_ROOM_M = 0.2  # from the painted or loose ground to the barrier
 STREET_FRONT_M = 34.0  # from a street circuit's edge to the middle of the nearest buildings
 STAND_LENGTH_M, STAND_ROWS, ROW_DEPTH_M, ROW_RISE_M, SEAT_M = 50.0, 12, 0.95, 0.62, 0.8
 STAND_SETBACK_M = 24.0
@@ -37,20 +40,24 @@ class Part:
     foot: np.ndarray | None = None  # (V, 2) ground position of the object each vertex belongs to
 
 
-def build_landscape(track, name: str) -> dict[str, Part]:
+def build_landscape(track, name: str, teams=None) -> dict[str, Part]:
+    """`teams`: whose garage each box is, see pit_teams.py."""
     theme = THEMES[name]
     rng = np.random.default_rng(zlib.crc32(name.encode()))
     site, area = _Site(track), pit_area(track)
     if area:
         site.reserve(area.ground())
-    pits, feet = area.solids() if area else (EMPTY, None)
+    pits, feet = area.solids(teams) if area else (EMPTY, None)
     stands = _stands(track, site, rng, area)
+    setback = STREET_BARRIER_M if theme.street else BARRIER_M
+    large, spots = landmarks(track, site, theme, np.random.default_rng(zlib.crc32(name.encode()) + 1))
     walls, roofs = _buildings(track, site, theme, rng)
     forest, shade = _trees(track, site, theme, rng)
     return {"shadows": Part(shade), "stands": Part(stands), "pits": Part(pits, foot=feet),
-            "gantry": Part(_gantry(track, area)), "barriers": Part(_barriers(track, site, STREET_BARRIER_M if theme.street else BARRIER_M, area)), "trees": Part(forest),
+            "gantry": Part(_gantry(track, area)), "barriers": Part(_barriers(track, site, setback, area)), "trees": Part(forest),
             "walls": walls, "roofs": roofs, "bridge": Part(_bridge(track, theme)),
-            "hills": Part(_hills(track, theme, rng))}
+            "runoff": Part(runoff_ground(track, setback - BARRIER_ROOM_M, area, theme.runoff)),
+            "landmarks": Part(large, foot=spots), "hills": Part(_hills(track, theme, rng))}
 
 
 class _Site:
@@ -102,8 +109,8 @@ def _barriers(track, site, setback, area) -> MeshData:
     parts = []
     for side, (edge, out) in zip((1, -1), _sides(track)):
         away, wanted = np.full(len(edge), setback), np.ones(len(edge), dtype=bool)
-        if area and side == area.lane.side:
-            away, wanted = area.rail(setback)
+        if area:
+            away, wanted = area.rail(setback, side)
         line = edge + out * away[:, None]
         clear = wanted & (site.gap(line) > away - 1.5)
         a, b = line, np.roll(line, -1, axis=0)

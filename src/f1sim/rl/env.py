@@ -6,6 +6,7 @@ import numpy as np
 from stable_baselines3.common.vec_env import VecEnv
 
 from f1sim.sim.batch import BatchSim, observation_size
+from f1sim.sim.expert import ExpertDriver
 
 PROGRESS_REWARD = 0.02     # per metre of lap progress
 CRASH_PENALTY = 2.0        # on leaving the track
@@ -97,6 +98,10 @@ class F1VecEnv(VecEnv):
             self.episodes.spawn(c)
         self._returns[:] = 0
         return self.sim.observe()
+
+    def teacher(self):
+        """What the Apprentice learns from: a function that gives the expert's action for every car."""
+        return ExpertDriver(self.sim).act
 
     def step_async(self, actions):
         self._actions = actions

@@ -103,3 +103,30 @@ def test_every_car_needs_an_entry():
     race = Race("Spielberg", 2, 1, wearing=True)
     with pytest.raises(ValueError):
         ModelDrivers(race, RaceControl(race), [None])
+
+
+def test_a_model_that_trained_in_races_sees_the_others_and_drives_in_traffic_itself():
+    from f1sim.race.sights import sight_size
+    act = steady((0.0, 0.5))
+    act.racing = True
+    race, field = drivers(act, None)
+    race.place(1, 220.0, 0.0, speed=50.0)
+    race.place(0, 200.0, 0.0, speed=50.0)
+    actions = field.act()
+    assert not field.helped[0] and actions[0] == pytest.approx([0.0, 0.5])
+    assert act.seen[-1].shape == (1, sight_size(race.sim.car))
+    race.place(0, 200.0, race.sim.left[0] + 8.0, speed=50.0)  # far off the road it gets help like everybody
+    field.act()
+    assert field.helped[0]
+
+
+def test_a_model_that_knows_flags_keeps_the_wheel_under_a_yellow_one():
+    act = steady((0.0, 0.5))
+    act.racing, act.extras = True, ("flags",)
+    race, field = drivers(act, None)
+    race.place(0, 200.0, 0.0, speed=30.0)
+    race.place(1, 1500.0, 0.0, speed=30.0)
+    field.control.flags[:] = 1
+    field.control._instruct()
+    field.act()
+    assert not field.helped[0] and act.seen[-1][0, -1] == 1.0 and act.seen[-1][0, -3] < 5

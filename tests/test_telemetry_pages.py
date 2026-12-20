@@ -87,4 +87,7 @@ def test_a_race_reports_places_gaps_and_stops():
     assert len(session.standings()) == 3
     old = session.sim
     session.restart()
-    assert session.sim is not old and session.race.t == 0
+    assert session.sim is not old and session.race.t < 0  # its lights come on
+    old = session.sim
+    session.restart()  # just opened: nothing to run again
+    assert session.sim is old

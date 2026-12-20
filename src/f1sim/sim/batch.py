@@ -61,6 +61,7 @@ class BatchSim:
         if effects and not self.car.dynamic:
             raise ValueError("only a dynamic car can have effects")
         self.effects = ()  # none while the state below is being made
+        self.runoff = None  # what lies beside the road, if sim/runoff.py is among the effects
         self.wearing = Wearing(n_cars, self.car) if wearing else None
         self.names = list(tracks)
         self.roads = [load_road(name, self.car) for name in self.names]
@@ -183,6 +184,8 @@ class BatchSim:
         self.x[c], self.y[c], self.heading[c], self.v[c] = x, y, heading, v
         self.vy[c] = self.yaw_rate[c] = self.steer[c] = self.force[c] = 0.0
         self.relocate(c)
+        if self.car.dynamic:
+            self.gear[c], self.rpm[c] = dynamics.running_gear(self.gear[c], v, self._gears)
         laps, only = self.laps[c], np.arange(self.n_cars) == c
         self._time_laps(before, self.start + self.travelled, only)
         self.t[c] += self.dt
@@ -242,9 +245,11 @@ class BatchSim:
         return felt
 
     def _surface(self, at) -> np.ndarray:
-        """Mean grip of the left and right wheels: asphalt, kerb or grass."""
+        """Mean grip of the left and right wheels: asphalt, kerb or grass. RunOff (sim/runoff.py) looks under all four."""
         if self.plain:
             return np.ones(self.n_cars)
+        if self.runoff is not None:
+            return self.runoff.look(self)
         half, kerb, total = 0.5 * self.car.track_width, np.where(self._kerb[at], KERB_WIDTH_M, 0.0), 0.0
         for side in (-half, half):
             place = self.lateral + side

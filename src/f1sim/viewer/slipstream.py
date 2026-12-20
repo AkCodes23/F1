@@ -7,6 +7,8 @@ from __future__ import annotations
 import numpy as np
 from panda3d.core import GeomNode, GeomTriangles, NodePath, Shader, TransparencyAttrib
 
+from .cameras import ONBOARD
+from .timing import SLIPSTREAM_FROM
 from .widgets import make_geom
 
 STREAKS, PIECES, LENGTH_M = 22, 8, 26.0
@@ -116,3 +118,12 @@ class Wakes:
             path.show()
             path.setAlphaScale(float(alpha))
             path.setShaderInput("flow", self._flow)
+
+
+def draw_wakes(view, pose: np.ndarray, dt: float) -> None:
+    """Of every car in a RaceView, once its camera has been placed."""
+    sim, car = view.sim, view.followed
+    tow = view.session.telemetry.latest(car).get("tow", 0.0)
+    used = car_ahead(sim.s, car, view.track.length, ~sim.off) if tow > SLIPSTREAM_FROM else None
+    away = np.hypot(pose[:, 0] - view.shot.position[0], pose[:, 1] - view.shot.position[2])
+    view.wakes.show(opacity(sim.v, away, used, car if view.view == ONBOARD else None), dt)

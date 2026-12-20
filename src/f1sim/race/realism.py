@@ -1,0 +1,25 @@
+"""Which of the human and race-day features a race has. `Race.realism`; all off unless full_race.py turns them on."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Realism:
+    blue_flags: bool = False    # lapped cars make way (giving_way.py)
+    starts: bool = False        # five lights, reaction time and clutch (starts.py)
+    slow_stops: bool = False    # pit stops that vary (slow_stops.py)
+    pit_crew: bool = False      # crews, faults, releases, tyre sets and a record of every stop (pit_box.py)
+    red_flags: bool = False     # a race can be stopped and started again (red_flag.py)
+    form: bool = False          # laps that differ, small mistakes, fatigue (form.py)
+    team_orders: bool = False   # cars of one team do not fight (team_orders.py)
+    radio: bool = False         # lines for the window (radio.py)
+
+    def __post_init__(self):
+        if any(not isinstance(value, bool) for value in vars(self).values()):
+            raise ValueError("every feature is either True or False")
+
+
+NOTHING = Realism()
+RACE_DAY = Realism(blue_flags=True, starts=True, slow_stops=True, pit_crew=True, red_flags=True, form=True, radio=True)
+SEASON = Realism(blue_flags=True, starts=True, slow_stops=True, pit_crew=True, red_flags=True, form=True, team_orders=True, radio=True)

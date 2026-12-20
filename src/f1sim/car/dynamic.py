@@ -36,7 +36,7 @@ class DynamicCar:
     mu_front: float = 2.37           # peak friction at LOAD_REFERENCE [F], effective: includes road camber and dips
     mu_rear: float = 2.58            # [F]
     mu_load: float = 9.2e-5          # 1/N, friction lost per newton of tyre load [F]
-    tyre_b: float = 14.0             # Pacejka stiffness factor, peak at about 7 degrees [E]
+    tyre_b: float = 14.0             # Pacejka stiffness factor, peak at 8.2 degrees [E]
     tyre_c: float = 1.5              # Pacejka shape factor [E]
     tyre_e: float = 0.3              # Pacejka curvature factor [E]
     lift_area: float = 5.6           # m^2, downforce = 0.5 rho A v^2 [F]

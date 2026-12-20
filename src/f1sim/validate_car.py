@@ -28,7 +28,8 @@ from scipy.signal import savgol_filter
 
 from f1sim.car.dynamic import AIR_DENSITY, DynamicCar
 from f1sim.car.params import CARS, GRAVITY, HillsAlong, speed_profile
-from f1sim.track.line import Line, line_through, racing_line
+from f1sim.track.fast_line import cached_fast_line
+from f1sim.track.line import Line, line_through
 from f1sim.track.road import circuits, load_road
 from f1sim.validate import CORNER_WINDOW_M, DRS_OPEN, FITTED_ON, REFERENCE, corners
 from f1sim.validate_traces import BRAKE_ON, Trace, drive, flying_lap, real_trace, seen_like
@@ -36,7 +37,7 @@ from f1sim.validate_traces import BRAKE_ON, Trace, drive, flying_lap, real_trace
 CHECK = ("Silverstone", "Suzuka")                 # never used to choose a value
 MEASURED_WIDTH = ("Spa", "Montreal", "Austin")    # widths from TUMFTM, as on the fit and check circuits
 GROUPS = ("fit", "check", "other", "wide?")
-REAL_MARGIN_M = 0.0      # centre of the car to the white line that real drivers use at the limit, see `edge_use` [M]
+REAL_MARGIN_M = 0.0      # centre of the car to the white line that real drivers use at the limit [E], see `edge_use`
 STEP_S = 0.1
 SPEED_BANDS = ((45, 120, "slow"), (120, 200, "medium"), (200, 300, "fast"))   # km/h at the slowest point
 TIMED_KMH = {"braking": ((260, 160), (160, 100)), "driving out": ((90, 140), (120, 160), (160, 220))}
@@ -46,7 +47,8 @@ SETTLED = 5                   # samples of STEP_S at full throttle either side, 
 STRAIGHT_G = 0.7              # below this much cornering the car counts as driving straight on
 PATH_SMOOTH_M = 15.0          # positions are noisy; both laps are smoothed this much
 AROUND_M = 50.0               # time through a corner: from this far before its slowest point to this far after
-PROPOSED = dict(power=625e3, drag_area=1.40, drs_drag=0.78, traction=0.66, brake_share=0.70)  # docs/CALIBRATION.md
+PROPOSED = {f.name: getattr(CARS["f1-2025-calibrated"], f.name) for f in fields(DynamicCar)  # docs/CALIBRATION.md
+            if getattr(CARS["f1-2025-calibrated"], f.name) != f.default}
 
 
 @dataclass(frozen=True, eq=False)
@@ -69,11 +71,6 @@ def group_of(circuit: str) -> str:
 # ------------------------------------------------------------------ the two laps
 
 @lru_cache(maxsize=None)
-def line_at(circuit: str, margin: float) -> Line:
-    return racing_line(load_road(circuit, CARS["f1-2025"]).track, margin)
-
-
-@lru_cache(maxsize=None)
 def real_of(circuit: str) -> tuple[Trace, np.ndarray]:
     """The real lap on the road, and whether the flap was open at each of its samples."""
     d = np.genfromtxt(REFERENCE / f"{circuit}.csv", delimiter=",", names=True)
@@ -82,7 +79,8 @@ def real_of(circuit: str) -> tuple[Trace, np.ndarray]:
 
 
 def ideal_on(circuit: str, car: DynamicCar, margin: float) -> Trace:
-    return ideal_along(circuit, car, line_at(circuit, margin))
+    """On the fastest line of this very car. A new car takes half a minute, after that the line is kept."""
+    return ideal_along(circuit, car, cached_fast_line(load_road(circuit, car), car, margin))
 
 
 def line_of(circuit: str, lap: Trace) -> Line:
@@ -208,14 +206,16 @@ def corner_pairs(real: Trace, ours: Trace, length: float) -> dict[str, list[tupl
     return out
 
 
-def measure(circuit: str, car: DynamicCar, margin: float = REAL_MARGIN_M) -> dict[str, list[tuple[float, float]]]:
+def measure(circuit: str, car: DynamicCar, margin: float = REAL_MARGIN_M, lap: Trace | None = None,
+            more=None) -> dict[str, list[tuple[float, float]]]:
+    """Real and ours. `lap`: judge this one, not the ideal lap. `more`: further pairs from (real, ours, length)."""
     length = load_road(circuit, car).track.length
     real, flap = real_of(circuit)
-    ideal = ideal_on(circuit, car, margin)
+    ideal = lap or ideal_on(circuit, car, margin)
     ours = seen_like(ideal, real, length)
-    a, b = (signals(lap, flap, slope_at(circuit, real.s)) for lap in (real, ours))
+    a, b = (signals(x, flap, slope_at(circuit, real.s)) for x in (real, ours))
     even = np.arange(0, length, 2.0)
-    v, w = (3.6 * np.interp(even, lap.s, lap.v, period=length) for lap in (real, ours))
+    v, w = (3.6 * np.interp(even, x.s, x.v, period=length) for x in (real, ours))
     out = {"lap s": [(real.lap_s, ideal.lap_s)], "speed trace rms km/h": [(0.0, float(np.sqrt(np.mean((v - w) ** 2))))],
            "mean speed km/h": [(v.mean(), w.mean())],
            "top km/h, flap closed": [(real.v[~flap].max() * 3.6, ours.v[~flap].max() * 3.6)],
@@ -226,7 +226,7 @@ def measure(circuit: str, car: DynamicCar, margin: float = REAL_MARGIN_M) -> dic
             pairs = matched(changes(real, *span), changes(ours, *span))
             for k, unit in ((1, "s"), (2, "m")):
                 out[f"{what} {span[0]}-{span[1]} {unit}"] = [(r[k], o[k]) for r, o in pairs]
-    out |= corner_pairs(real, ours, length)
+    out |= corner_pairs(real, ours, length) | (more(real, ours, length) if more else {})
     for flap_open in (False, True):
         for band in PULL_KMH:
             pair = pull(a, band, flap_open), pull(b, band, flap_open)
@@ -266,7 +266,10 @@ def standing_figures(car: DynamicCar) -> dict[str, float]:
 
 
 def edge_use(circuit: str) -> np.ndarray:
-    """Least distance (m) from the real car's centre to a white line in each corner; negative is beyond it."""
+    """Least distance (m) from the recorded path to a white line in each corner; negative is beyond it.
+
+    Not how close the driver came: OpenF1 gives every car of a circuit the same path, see docs/CALIBRATION.md.
+    """
     track, (real, _) = load_road(circuit, CARS["f1-2025"]).track, real_of(circuit)
     grid = np.arange(0, track.length, 2.0)
     offset, v = (np.interp(grid, real.s, y, period=track.length) for y in (real.offset, real.v))
@@ -300,8 +303,7 @@ def fit_pull(names) -> dict[str, float]:
 
 
 def fit_limits(car: TrialCar, names, margin: float = REAL_MARGIN_M) -> TrialCar:
-    """Braking and traction from timed changes of speed, never from lap time. Grip is left alone: the slowest speeds
-    depend on the line as much as on the car (see `print_driver`)."""
+    """Braking and traction from timed changes of speed, never from lap time. Tyre grip: see calibrate.py."""
     spans = [f"{what} {a}-{b} s" for what, timed in TIMED_KMH.items() for a, b in timed[:2]]
 
     def miss(x):  # one number per speed span, because which stops can be matched changes with the car
@@ -329,8 +331,8 @@ def print_report(car: DynamicCar, names, margin: float) -> None:
 
 
 def print_edges(car: DynamicCar, names) -> None:
-    print("ideal lap / real lap when the car's centre may come this close to the white line (m), and real use of the road")
-    print(f"{'':13}" + "".join(f"{m:>8}" for m in MARGINS_M) + "   real lap, closest in a corner: quarter, median, three quarters")
+    print("ideal lap / real lap when the car's centre may come this close to the white line (m), and the recorded path")
+    print(f"{'':13}" + "".join(f"{m:>8}" for m in MARGINS_M) + "   recorded path (the same for all cars), closest in a corner: quarter, median, three quarters")
     for c in names:
         print(f"{c:13}" + "".join(f"{ideal_on(c, car, m).lap_s / real_of(c)[0].lap_s:8.3f}" for m in MARGINS_M) + "   " + " ".join(
             f"{x:+.1f}" for x in np.percentile(edge_use(c), [25, 50, 75])) + f"   {group_of(c)}", flush=True)
@@ -388,7 +390,7 @@ def main() -> None:
         print_driver(car, args.circuits[0], args.model)
     elif args.fit:
         found = fit_limits(replace(car, **fit_pull(FITTED_ON)), FITTED_ON, args.margin)
-        print({name: float(f"{getattr(found, name):.4g}") for name in PROPOSED})
+        print({name: float(f"{getattr(found, name):.4g}") for name in (*PROPOSED, "brake_share")})
     elif args.edges:
         print_edges(car, args.circuits or known)
     else:

@@ -12,8 +12,11 @@ from ursina.shaders import unlit_shader
 from f1sim.track.mesh import MeshData, build_roadside, build_track_meshes, edge_heights
 
 from . import textures
-from .landscape import GROUND_TILE_M, build_landscape
+from .decals import sheet_texture
+from .landscape import GROUND_TILE_M, Part, build_landscape
 from .pit_area import clear_kerbs, clear_posts, graded, pit_area
+from .pit_teams import box_teams, garage_signs
+from .runoff_ground import settled
 from .terrain import Terrain, drawn_height
 from .themes import PAVEMENT, THEMES
 
@@ -21,7 +24,9 @@ FOG_END_M, SKY_RADIUS_M, CLIP_FAR_M = 9000.0, 15000.0, 40000
 ASPHALT_TILE_M = 14.0
 WINDOW_SIZE = (1600, 900)
 SHADOW_OFFSET = 4   # shadows lie on the ground, whose triangles they do not match exactly
-PAINT_OFFSETS = {"lines": 1, "kerbs": 1, "start": 2}
+TREE_SHADOWS = "tree shadows"  # by this name rain.py finds them: there are none under a grey sky
+RUNOFF_OFFSET = 1
+PAINT_OFFSETS = {"lines": 2, "kerbs": 2, "start": 3}
 
 
 def open_window(title: str, offscreen: bool = False) -> Ursina:
@@ -55,11 +60,13 @@ def _texture(kind: str) -> Texture:
     return made
 
 
-def draw_track(road) -> list[Entity]:
-    """Everything outside the cars. Returns the entities so the caller can remove them."""
+def draw_track(road, n_cars: int | None = None) -> list[Entity]:
+    """Everything outside the cars. Returns the entities so the caller can remove them. `n_cars`: size of a field of teams,
+    whose garages these are."""
     track = road.track
-    theme, parts = THEMES[track.name], build_landscape(track, track.name)
     area = pit_area(track)
+    teams = box_teams(n_cars, len(area.box)) if area and n_cars else None
+    theme, parts = THEMES[track.name], build_landscape(track, track.name, teams)
     terrain = graded(Terrain(road, theme.grass, PAVEMENT if theme.street else None), area, road)
     height, _ = drawn_height(road)
     middle = (track.centre.min(axis=0) + track.centre.max(axis=0)) / 2
@@ -74,19 +81,20 @@ def draw_track(road) -> list[Entity]:
         entity.setDepthWrite(False)
 
     ground = to_entity(terrain.mesh, uvs=terrain.mesh.vertices[:, [0, 2]] / GROUND_TILE_M, texture=_texture("ground"))
-    shade = to_entity(terrain.raised(parts["shadows"].mesh), SHADOW_OFFSET)
+    shade = to_entity(terrain.raised(parts["shadows"].mesh), SHADOW_OFFSET, name=TREE_SHADOWS)
     shade.setTransparency(TransparencyAttrib.MAlpha)
     shade.setDepthWrite(False)
     paint = build_track_meshes(track, height, road.bank)
     paint["kerbs"] = clear_kerbs(paint["kerbs"], area)
-    solid = [ground, shade, _road(track, *edge_heights(track, height, road.bank)),
+    solid = [ground, shade, *_runoff(terrain, parts["runoff"].mesh), _road(track, *edge_heights(track, height, road.bank)),
              to_entity(clear_posts(build_roadside(track, height)["posts"], area))]
     solid += [to_entity(paint[key], offset) for key, offset in PAINT_OFFSETS.items()]
-    solid += [to_entity(terrain.raised(parts[name].mesh, parts[name].foot)) for name in ("stands", "barriers", "trees", "roofs", "bridge")
+    solid += [to_entity(terrain.raised(parts[name].mesh, parts[name].foot)) for name in ("stands", "barriers", "trees", "roofs", "bridge", "landmarks")
               if len(parts[name].mesh.vertices)]
     solid.append(to_entity(area.raised(road, parts["gantry"]) if area else terrain.raised(parts["gantry"].mesh)))
     if area:
-        solid += _pits(road, area, parts["pits"])
+        solid += _pits(road, area, parts["pits"], teams)
+        solid += _signs(road, area, teams, n_cars) if teams else []
     if len(parts["walls"].mesh.vertices):
         solid.append(to_entity(terrain.raised(parts["walls"].mesh, parts["walls"].foot), uvs=parts["walls"].uvs, texture=_texture("facade")))
     scene.fog_color = color.rgb(*theme.horizon)
@@ -94,10 +102,22 @@ def draw_track(road) -> list[Entity]:
     return backdrop + solid
 
 
-def _pits(road, area, solids) -> list[Entity]:
+def _runoff(terrain, mesh) -> list[Entity]:
+    """Gravel and asphalt on the ground, below the kerbs and lines."""
+    if not len(mesh.vertices):
+        return []
+    return [to_entity(settled(terrain.raised(mesh), terrain.at), RUNOFF_OFFSET, uvs=mesh.vertices[:, [0, 2]] / GROUND_TILE_M, texture=_texture("ground"))]
+
+
+def _pits(road, area, solids, teams) -> list[Entity]:
     asphalt = area.surface(road)
     return [to_entity(asphalt.mesh, uvs=asphalt.uvs, texture=_texture("paving")),
-            to_entity(area.paint(road), PAINT_OFFSETS["lines"]), to_entity(area.raised(road, solids))]
+            to_entity(area.paint(road, teams), PAINT_OFFSETS["lines"]), to_entity(area.raised(road, solids))]
+
+
+def _signs(road, area, teams, n_cars: int) -> list[Entity]:
+    mesh, uvs, foot = garage_signs(area, teams)
+    return [to_entity(area.raised(road, Part(mesh, foot=foot)), uvs=uvs, texture=sheet_texture(n_cars))]
 
 
 def set_haze(on: bool) -> None:

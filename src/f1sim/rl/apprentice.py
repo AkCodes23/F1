@@ -11,8 +11,6 @@ import numpy as np
 import torch
 from stable_baselines3 import PPO
 
-from f1sim.sim.expert import ExpertDriver
-
 BLOCK_STEPS = 128       # simulation steps between rounds of studying
 REMEMBERED_BLOCKS = 40
 STUDY_BATCHES, STUDY_BATCH = 64, 1024
@@ -33,7 +31,7 @@ class Apprentice(PPO):
 
     def teach(self, budget) -> bool:
         """Lessons, for `lesson_share` of the budget. False if that used it up."""
-        env, expert = self.env, ExpertDriver(self.env.unwrapped.sim)
+        env, teacher = self.env, self.env.unwrapped.teacher()
         rng, optimiser = np.random.default_rng(self.seed), torch.optim.Adam(self.policy.parameters(), lr=STUDY_RATE)
         obs, blocks = env.reset(), []
         while budget.progress < self.lesson_share:
@@ -42,7 +40,7 @@ class Apprentice(PPO):
             for _ in range(BLOCK_STEPS):
                 if not budget(self, self.num_timesteps):
                     return False
-                shown = expert.act()
+                shown = teacher()
                 action = np.where(own[:, None], self.predict(obs, deterministic=True)[0], shown)
                 fresh, reward, done, _ = env.step(np.clip(action + rng.normal(0, WOBBLE, action.shape), -1, 1))
                 block.append((obs, shown, reward, done))

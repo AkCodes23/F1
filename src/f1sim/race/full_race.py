@@ -1,0 +1,61 @@
+"""A Race with everything simulated, on the car and in the air that belong to the circuit: for the window and for seasons."""
+from __future__ import annotations
+
+from dataclasses import replace
+from functools import partial
+from typing import Sequence
+
+from f1sim.car.condition_params import ConditionParams
+from f1sim.car.params import CARS
+from f1sim.car.race_car import CORRECTED, race_car
+from f1sim.sim.climate import RoadHeat, circuit_weather
+from f1sim.sim.engine_age import EngineAge
+from f1sim.sim.full import all_effects
+from f1sim.sim.power_unit import PowerUnit
+from f1sim.sim.weather import Weather
+from f1sim.track.facts import FACTS
+from f1sim.track.road import load_road
+
+from .pit_box import PitBoxes
+from .race import Race
+from .realism import NOTHING, RACE_DAY, Realism
+from .slow_stops import SlowStops
+from .tyre_plans import stint_model
+
+FUEL_PER_KM, SPARE_KG = 0.34, 2.0  # kg; measured at Spielberg, and what is left at the flag [E]
+
+
+def full_race(track: str, cars: int, laps: int, car: str = CORRECTED, weather: Weather | None = None, seed: int = 0,
+              order: Sequence[int | None] | None = None, realism: Realism | None = None,
+              engine_wear: Sequence[float] | None = None) -> Race:
+    """Cars that drivers were trained on race without the corrections, at sea level, as they did in training. `realism`: by
+    default RACE_DAY for the corrected car and nothing for the others; the drivers of conduct.py and models.py act on it.
+    Without `weather` the corrected car gets the usual one of the circuit, and a road that follows the sun; others get Weather().
+    `engine_wear`: of each car's engine, 0 new to 1, in a season that counts parts (components.py)."""
+    corrected = car == CORRECTED
+    usual_day = corrected and weather is None
+    weather = weather or (circuit_weather(track) if usual_day else Weather())
+    if corrected and not weather.altitude:
+        weather = replace(weather, altitude=FACTS[track].altitude_m)
+    usual = replace(weather if usual_day else Weather(), altitude=weather.altitude).density  # the air the wings were chosen for
+    effects = all_effects(weather, seed, corrected)
+    if usual_day:
+        effects.insert(-1, RoadHeat(track))
+    if engine_wear is not None:
+        effects.insert(-1, EngineAge(engine_wear))  # after Damage, and Ride stays last
+    race = Race(track, cars, laps, race_car(car, track, usual), wearing=True, seed=seed, pits=True,
+                fuel=race_fuel(track, laps, car), order=order, effects=effects,
+                stint_model=partial(stint_model, track) if corrected else None)
+    race.realism = realism or (RACE_DAY if corrected else NOTHING)
+    if race.realism.slow_stops:
+        race.pits.stand = SlowStops(race, race.realism.pit_crew)
+    if race.realism.pit_crew:
+        race.pits.boxes = PitBoxes(race)
+    if corrected:
+        next(e for e in race.sim.effects if isinstance(e, PowerUnit)).set_mode(slice(None), ers="race")
+    return race
+
+
+def race_fuel(track: str, laps: int, car: str = CORRECTED) -> float:
+    """kg for the race, and no more than the tank holds."""
+    return min(FUEL_PER_KM * laps * load_road(track, CARS[car]).track.length / 1000 + SPARE_KG, ConditionParams().max_fuel)

@@ -1,18 +1,29 @@
 """Every optional effect of the car, in the order they need (see each module): one list for the viewer, tests and checks."""
 from __future__ import annotations
 
+from f1sim.track.bumps import bumps_at
+
+from .airflow import Airflow
 from .cooling import Cooling
 from .damage import Damage
+from .drivetrain import Drivetrain
 from .effects import Effect
+from .flat_spots import FlatSpots
 from .garage import Garage
 from .power_unit import PowerUnit
 from .pressure import Pressures
 from .ride import Ride
+from .runoff import RunOff
+from .turbo import Turbo
+from .tyres import CircuitTyres
 from .weather import Sky, Weather
 from .wheels import Wheels
 
 
-def all_effects(weather: Weather = Weather(), seed: int = 0) -> list[Effect]:
-    """New effects for one BatchSim or Race with wearing=True."""
-    return [Garage(), Sky(weather, seed=seed), PowerUnit(), Cooling(), Pressures(), Wheels(),
-            Damage(seed=seed), Ride()]
+def all_effects(weather: Weather = Weather(), seed: int = 0, corrected: bool = False) -> list[Effect]:
+    """New effects for one BatchSim or Race with wearing=True. `corrected` adds the ones made for the corrected car
+    (the circuit's 2025 tyres, engine braking, air in a slide, what lies beside the road, turbo, flat spots, bumps), which the trained drivers have never met."""
+    newer = [Drivetrain(), Airflow(), RunOff(), Turbo(), FlatSpots()] if corrected else []
+    tyres = [CircuitTyres()] if corrected else []
+    return [*tyres, Garage(), Sky(weather, seed=seed), PowerUnit(), Cooling(), Pressures(), Wheels(),
+            Damage(seed=seed), *newer, Ride(bumps=bumps_at if corrected else None)]

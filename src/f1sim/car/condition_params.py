@@ -17,6 +17,8 @@ Sourced figures
   [9] disc diameter 328 mm front, 280 mm rear              jalopnik.com "Every Formula 1 team runs Brembo brakes"
   [10] intermediates heated to 60 C at most, wets not at all  fia.com "2024 Japanese Grand Prix - Pirelli Preview"
   [11] cold tyres outside their working range grain            pirelli.com "It's graining men!"
+  [12] the MGU-H can power the MGU-K directly, which adds to
+      the 33 s a lap from the store                        motorsport.com "Insider's guide: F1's engine rules"
 
 Everything marked "estimate" below is a guess. "Tuned" means an estimate chosen so that the
 synthetic Spielberg lap in tests/condition_lap.py gives sensible temperatures and stint lengths.
@@ -113,6 +115,16 @@ class ConditionParams:
     mguh_power: float = 40.0e3                           # W into the store at full engine power, estimate (no cap [3])
     ers_taper: float = 60.0e3                            # J, power fades this close to a limit, smoothing choice
 
+    # Thermal degradation: rubber changed for good by heat. Not wear (rubber gone), not the temperature of the moment
+    # (comes back). Off while ageing_rate is 0; car/compounds.py has numbers for the 2025 tyres.
+    ageing_rate: PerCompound = (0.0, 0.0, 0.0, 0.0, 0.0)  # 1/s at the ideal temperature
+    ageing_doubling: float = 10.0                        # C hotter for twice the rate, usual rule for rubber cure, estimate
+    ageing_grip_loss: float = 0.10                       # grip lost by a tyre aged through and through, estimate
+
+    # Share of the MGU-H's power that may go straight to the MGU-K. The rules allow all of it, outside deploy_limit
+    # [12]. 0 sends everything through the store, as drivers were trained. See matched_engine in sim/wearing.py.
+    mguh_direct: float = 0.0
+
     def __post_init__(self):
         for f in fields(self):
             self._check_field(f)
@@ -142,11 +154,11 @@ class ConditionParams:
 MAX_WEAR = 2.0  # wear stops counting here: the tyre is long past use
 GRAIN_GROWTH = 25.0  # suggested grain_growth: one lap on a cold medium grains it about half, estimate
 SHARES = ("tyre_heat_share", "surface_weight", "temp_grip_floor", "mguk_efficiency",
-          "wet_wear_share", "grain_grip_loss")
+          "wet_wear_share", "grain_grip_loss", "ageing_grip_loss", "mguh_direct")
 DIVISORS = {
     "surface_heat_capacity", "core_heat_capacity", "wear_energy", "hot_wear_width", "cliff_wear",
     "disc_heat_capacity", "cold_brake_width", "hot_brake_width", "fuel_taper", "mguk_efficiency", "ers_taper",
-    "grain_width",
+    "grain_width", "ageing_doubling",
 }
 SHAPES = {"Axles": (2,), "PerCompound": (5,)}
 PARAM_DTYPE = np.dtype([(f.name, "f8", SHAPES.get(f.type, ())) for f in fields(ConditionParams)])

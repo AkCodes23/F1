@@ -45,7 +45,7 @@ means something, checked against real data at every step.
 - **Risk:** F1 tyre data is secret. The curve shape is real, the coefficients are fitted.
 
 ### B. Track
-- Current layouts of 16 circuits, elevation, banking, DRS zones.
+- Current layouts of 23 circuits, elevation, banking, DRS zones.
 - Kerbs and run-off with their own grip, the real track-limits rule (all four wheels off), walls.
 - Kerb height profiles and a bump map along the lap, so suspension has something to react to. Kerb
   strikes (a vertical hit that unloads the tyres) come with suspension roll in phase C2.

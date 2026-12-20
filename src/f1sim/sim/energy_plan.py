@@ -1,0 +1,80 @@
+"""Where on a lap the electric motor should help, and how much a lap can afford (used by sim/power_unit.py).
+
+Energy E at speed v adds E / (m v) of speed, and that saves time ~ 1 / v^2 for each metre until the next braking
+point. So a joule is worth ~ (metres to the next braking point) / v^3: much at the start of a long straight, nothing
+at its end, where the gain is braked away [P].
+"""
+from __future__ import annotations
+
+from typing import NamedTuple
+
+import numpy as np
+
+from f1sim.car.condition_params import ConditionParams
+
+BRAKING = -2.0               # m/s^2 in the speed profile: below this the car brakes, above it only meets a hill [E]
+CORNERING = 0.8              # share of the cornering grip in use above which full throttle is not possible [E]
+KEPT_CHARGE = 0.6            # charge at the line that a race aims for: room to defend and room to recover [E]
+CORRECTION = 0.4             # share of the distance to it that one lap makes up [E]
+
+
+class LapPlan(NamedTuple):
+    cost: np.ndarray  # J of battery spent once every better place has been used; infinite where the motor is no use
+    income: float     # J that a lap gives back, as far as can be told beforehand
+
+
+def lap_plan(track, car, speed: np.ndarray, p: ConditionParams) -> LapPlan:
+    """For a car lapping `track` at `speed` (m/s per station). Places where the tyres, not the power, limit the car
+    are left out."""
+    s, after = track.s, np.roll(speed, -1)
+    ds = np.append(np.diff(s), track.length - s[-1])
+    seconds = 2 * ds / (speed + after)
+    braking = (after**2 - speed**2) / (2 * ds) < BRAKING
+    cornering = speed**2 * np.abs(track.curvature) > CORNERING * car.grip(speed)
+    flat_out = ~braking & ~cornering & (car.traction_pedal(speed, 1.0) >= 1)
+
+    ahead = np.full(len(s), track.length)
+    if braking.any():
+        starts = np.append(s[braking], s[braking][0] + track.length)
+        ahead = starts[np.searchsorted(starts, s)] - s
+    value = np.where(flat_out, ahead / speed**3, 0.0)
+
+    recovered = min(p.harvest_limit, p.mguk_power * p.mguk_efficiency * seconds[braking].sum())
+    income, battery = recovered + p.mguh_power * seconds[flat_out].sum(), 1.0
+    if p.mguh_direct > 0:  # the MGU-H gives part of it while the motor works, and only the rest is battery
+        battery = max(1 - p.mguh_direct * p.mguh_power * p.mguk_efficiency / p.mguk_power, 1e-3)
+        income = income * battery
+    income = min(p.deploy_limit, income)
+    best = np.argsort(-value)
+    cost = np.empty(len(s))
+    cost[best] = np.cumsum(seconds[best]) * p.mguk_power / p.mguk_efficiency * battery
+    return LapPlan(np.where(value > 0, cost, np.inf), income)
+
+
+def deployment_plan(track, car, speed: np.ndarray, p: ConditionParams) -> np.ndarray:
+    """True at the stations where the motor should help, until they use up what a lap gives back."""
+    plan = lap_plan(track, car, speed, p)
+    return plan.cost <= plan.income
+
+
+class Budget:
+    """J each car may spend this lap: what the last lap gave back, and a share of what it has too much or too little.
+    The plan's guess of the income is good for the first lap only: traffic, fuel and weather change it."""
+
+    def __init__(self, income: np.ndarray, capacity: np.ndarray, most: np.ndarray):
+        self.joules, self._capacity, self._most = income.copy(), capacity, most
+        self._laps = np.zeros(len(income), dtype=np.int64)
+        self._spent, self._charge = np.zeros(len(income)), capacity.copy()
+
+    def update(self, laps: np.ndarray, deployed: np.ndarray, charge: np.ndarray) -> None:
+        """Before each step, with the laps done, J spent since the line and J in the battery."""
+        crossed = laps > self._laps
+        if crossed.any():
+            income = self._spent + charge - self._charge
+            wanted = income + CORRECTION * (charge - KEPT_CHARGE * self._capacity)
+            self.joules = np.where(crossed, np.clip(wanted, 0.0, self._most), self.joules)
+            self._charge = np.where(crossed, charge, self._charge)
+        self._laps, self._spent = laps.copy(), deployed.copy()
+
+    def renew(self, c: int, charge: float) -> None:
+        self._laps[c], self._spent[c], self._charge[c] = 0, 0.0, charge

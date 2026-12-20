@@ -1,5 +1,9 @@
-"""Current layouts of 16 circuits with height, banking and DRS zones (data/tracks_v2, see SOURCE.md there).
+"""Current layouts of the circuits with height, banking and DRS zones (data/tracks_v2, see SOURCE.md there).
 
+CIRCUITS can be raced on: 23 of the 24 of 2025. WAITING has Las Vegas, for which every table is filled but whose width is a guess:
+slow corners come out 15 to 24% too quick, and the rule-based driver laps 3% faster than the real pole. To race it, move its line
+to CIRCUITS, its round into race/season.py and its name out of the tests that list WAITING.
+A new circuit also needs tyres, tyre plans, wings, climate, pit lane, run-off and scenery.
 The older `catalog` stays as it is: drivers were trained on it.
 """
 from __future__ import annotations
@@ -62,6 +66,25 @@ CIRCUITS: dict[str, Circuit] = {
         ((3720, 4227), (4739, 5456), (5901, 389)), "turn 13 banked; " + START_LINE),
     "Baku": Circuit("Baku, Azerbaijan", 6003, 100.203, 2023,
         ((760, 1413), (5555, 209)), START_LINE),
+    "Shanghai": Circuit("Shanghai, China", 5451, 90.641, 2025,
+        ((3968, 4657), (5302, 480)), "the real line leaves the road by up to 4 m"),
+    "MexicoCity": Circuit("Hermanos Rodriguez, Mexico City", 4304, 75.586, 2025,
+        ((184, 1065), (1492, 1931), (3189, 3566)), "start line good to about 15 m"),
+    "SaoPaulo": Circuit("Interlagos, Sao Paulo", 4309, 69.511, 2025,
+        ((832, 1290), (3829, 223))),
+    "Imola": Circuit("Imola, Italy", 4909, 74.67, 2025,
+        ((4884, 806),), START_LINE),
+    "Lusail": Circuit("Lusail, Qatar", 5419, 79.387, 2025,
+        ((5389, 620),), START_LINE),
+    "Miami": Circuit("Miami, USA", 5412, 86.204, 2025,
+        ((2313, 3049), (4190, 4805), (5349, 306)), START_LINE),
+    "Zandvoort": Circuit("Zandvoort, Netherlands", 4259, 68.662, 2025,
+        ((2641, 3022), (3637, 234)), "turns 3 and 14 banked; " + START_LINE),
+}
+
+WAITING: dict[str, Circuit] = {
+    "LasVegas": Circuit("Las Vegas, USA", 6201, 92.312, 2024,
+        ((772, 1448), (4367, 5076)), "width not published; slow corners about 15% too quick; " + START_LINE),
 }
 
 
@@ -70,8 +93,8 @@ def load_track_v2(name: str) -> tuple[Track, np.ndarray, np.ndarray]:
 
     Banking is positive where the left edge is higher, so a banked left-hand bend is negative.
     """
-    if name not in CIRCUITS:
-        raise KeyError(f"unknown circuit {name!r}; choose from {', '.join(CIRCUITS)}")
+    if name not in CIRCUITS and name not in WAITING:
+        raise KeyError(f"unknown circuit {name!r}; choose from {', '.join([*CIRCUITS, *WAITING])}")
     # Columns: x, y, width to the right, width to the left, height, banking
     data = np.loadtxt(DATA_DIR / f"{name}.csv", delimiter=",", comments="#")
     track = Track.from_centreline(name, data[:, :2], data[:, 2], data[:, 3])

@@ -20,11 +20,13 @@ CAR_LENGTH_M, CAR_WIDTH_M = 5.6, 2.0
 CORNER_TURN, CORNER_LENGTH_M = np.radians(15), 60.0  # turning this much over this length is a corner
 
 # Metres from the finish line (s = 0) forward to the start line: laps x lap length minus official race
-# distance, 2019 figures. Without it the grid would stand in the last corner at several circuits.
-# Race distances from the Wikipedia pages of the 2019 races. Assumes s = 0 in the data is the finish line.
+# distance, 2019 figures, and 2025 ones from Shanghai on. Without it the grid would stand in the last corner at several circuits.
+# Race distances from the Wikipedia pages of those races. Assumes s = 0 in the data is the finish line.
 START_LINE_OFFSET_M: dict[str, float] = {
     "Monza": 309.0, "Silverstone": 134.0, "Spa": 124.0, "Suzuka": 300.0, "Catalunya": 126.0,
     "Budapest": 40.0, "Spielberg": 126.0, "Sakhir": 246.0, "YasMarina": 115.0, "Austin": 323.0,
+    "Shanghai": 190.0, "MexicoCity": 230.0, "SaoPaulo": 60.0, "Imola": 216.0, "Lusail": 272.0, "Miami": 158.0,
+    "LasVegas": 92.0, "Zandvoort": 61.0,
 }
 
 

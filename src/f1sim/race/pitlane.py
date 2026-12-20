@@ -1,23 +1,28 @@
-"""APPROXIMATE pit lane beside the start straight.
+"""The pit lane of a circuit: the real one (real_pitlanes.py) where it is known for this road, else an approximation.
 
-The circuit data has no pit lanes. This makes a plausible one: it leaves the road, runs parallel to
-it past 11 boxes and rejoins. Length, distance from the road and box positions are not the real ones.
+In a real lane the course, the length and the limit lines are real. The places of the single boxes, their number and
+their distance from the lane are not: 11 boxes stand in a row round the middle of the recorded stops.
+The APPROXIMATE lane serves the older layouts. It leaves the road, runs parallel to the start straight past 11 boxes
+and rejoins. Length, distance from the road and box positions are not the real ones.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 
 from f1sim.track.model import Track
 
 from .grid import CAR_LENGTH_M, start_line
+from .real_pitlanes import RealLane, real_lane
 
 TEAMS = 11
 BOX_SPACING_M = 16.0
 SPEED_LIMIT_KMH = 80.0  # FIA 2026 Sporting Regulations (issue 4); the Race Director may change it
-# 60 km/h at these (The Race, May 2025). Zandvoort and Singapore were raised to 80 later in 2025.
-SLOW_PIT_LANES_KMH: dict[str, float] = {"Monaco": 60.0, "Melbourne": 60.0}
+# 60 km/h there (The Race, May 2025). That article also names Melbourne, but the cars recorded in its 2025 race
+# drove 79 km/h through the whole lane (OpenF1) [M]. Zandvoort and Singapore were raised to 80 later in 2025.
+SLOW_PIT_LANES_KMH: dict[str, float] = {"Monaco": 60.0}
 
 # All ESTIMATES
 ROAD_TO_LANE_M = 8.0    # road edge to the middle of the fast lane: verge, pit wall, half a lane
@@ -32,6 +37,10 @@ GRID_MIDDLE_M = 90.0    # the grid is about 180 m long, so its middle is this fa
 STRAIGHTNESS = (1 / 400, 1 / 200, 1 / 100, 1 / 60)  # allowed curvature, strictest first
 STEP_M = 1.0
 JOIN_SAMPLES = 30
+LEAST_FADE_M, MOST_FADE_M, CLEAR_OF_ROAD_M = 20.0, 90.0, 3.0  # [E]
+NEAR_ROAD_M = 20.0      # a real lane this near the road's edge runs beside it; further away it cuts a corner
+LEAP_M, LEAP_OVER_M = 3.0, 10.0  # a step along the road longer than the first is spread with this standard deviation
+BESIDE_M = 50.0         # road this far past either end of the lane still counts as the road beside it
 
 
 @dataclass(frozen=True, eq=False)
@@ -57,6 +66,10 @@ class PitLane:
     box_x: np.ndarray
     box_y: np.ndarray
     box_heading: np.ndarray
+    tunnel: np.ndarray    # bool per sample: the lane runs under something there
+    garage_side: int      # +1: boxes and garages left of the lane, -1 right. Not always away from the circuit (Monaco)
+    fade: float           # metres over which a car moves from its line on the road to the lane
+    real: bool = False    # False: the approximation
 
     def pose_at(self, d: np.ndarray | float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """(x, y, heading) in the fast lane, `d` metres after the entry. Stops at both ends."""
@@ -73,9 +86,15 @@ class PitLane:
 
 def pit_lane(track: Track, side: str | None = None, boxes: int = TEAMS, box_spacing: float = BOX_SPACING_M,
              speed_limit_kmh: float | None = None) -> PitLane:
-    """Build the lane. By default on the inside of the circuit, or the other side if that is not clear."""
+    """The real lane if it is known and not on the other side than `side`, else an approximate one.
+
+    That one lies by default on the inside of the circuit, or on the other side if the inside is not clear.
+    """
     if side not in (None, "left", "right"):
         raise ValueError(f"side must be 'left' or 'right', not {side!r}")
+    known = real_lane(track)
+    if known and side in (None, "left" if known.side > 0 else "right"):
+        return _place_real(track, known, boxes, box_spacing, (speed_limit_kmh or known.limit_kmh) / 3.6)
     if speed_limit_kmh is None:
         speed_limit_kmh = SLOW_PIT_LANES_KMH.get(track.name, SPEED_LIMIT_KMH)
     if side:
@@ -114,7 +133,68 @@ def _build(track: Track, side: int, boxes: int, box_spacing: float, speed_limit:
                    limit_end=float(limit_end), clearance=_clearance(track, s, garages),
                    lap_length=track.length, d=d, x=x, y=y, heading=heading, track_s=s % track.length,
                    box_d=np.interp(box_s - start, along, d), box_s=box_s % track.length,
-                   box_x=box_x, box_y=box_y, box_heading=box_heading)
+                   box_x=box_x, box_y=box_y, box_heading=box_heading, tunnel=np.zeros(len(d), dtype=bool), garage_side=side,
+                   fade=float(limit_start))
+
+
+def _place_real(track: Track, known: RealLane, boxes: int, box_spacing: float, speed_limit: float) -> PitLane:
+    given = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(known.xy, axis=0).T))])
+    d = np.linspace(0.0, given[-1], int(round(given[-1] / STEP_M)) + 1)
+    x, y = (np.interp(d, given, known.xy[:, k]) for k in (0, 1))
+    heading = np.unwrap(np.arctan2(np.gradient(y, d), np.gradient(x, d)))
+    s = _beside(track, x, y)
+    half, spare = (boxes - 1) * box_spacing / 2, END_MARGIN_M + CAR_LENGTH_M
+    low, high = known.limit_start + half + spare, known.limit_end - half - spare
+    if low > high:
+        raise ValueError(f"{track.name}: {boxes} boxes do not fit between the limit lines")
+    box_d = np.clip(known.boxes_middle, low, high) + box_spacing * np.arange(boxes) - half
+    side = known.garage_side
+    box_x, box_y, box_heading = (np.interp(box_d, d, v) for v in (x, y, heading))
+    out_x, out_y = -side * np.sin(box_heading), side * np.cos(box_heading)
+    garages = np.column_stack([v + out * (LANE_TO_BOX_M + BOX_TO_GARAGE_M) for v, out in ((box_x, out_x), (box_y, out_y))])
+    return PitLane(side=known.side, entry_s=float(s[0] % track.length), exit_s=float(s[-1] % track.length), length=float(d[-1]),
+                   speed_limit=speed_limit, limit_start=known.limit_start, limit_end=known.limit_end,
+                   clearance=_gap(track, s[:1], garages), lap_length=track.length, d=d, x=x, y=y, heading=heading,
+                   track_s=s % track.length, box_d=box_d, box_s=np.interp(box_d, d, s) % track.length,
+                   box_x=box_x + out_x * LANE_TO_BOX_M, box_y=box_y + out_y * LANE_TO_BOX_M, box_heading=box_heading,
+                   tunnel=np.interp(d, given, known.tunnel) > 0.5, garage_side=side, fade=_fade(track, d, x, y, s), real=True)
+
+
+def _fade(track: Track, d: np.ndarray, x: np.ndarray, y: np.ndarray, s: np.ndarray) -> float:
+    """As long as the lane still lies against the road: after that there is grass between the two."""
+    k = int(MOST_FADE_M / STEP_M)
+    spots = [track.project(x[i], y[i], hint_s=s[i]) for i in range(0, min(k, len(d)), 2)]
+    clear = [abs(p.lateral) - track.widths_at(p.s)[0 if p.lateral < 0 else 1] > CLEAR_OF_ROAD_M for p in spots]
+    return float(np.clip(2 * clear.index(True) * STEP_M if any(clear) else MOST_FADE_M, LEAST_FADE_M, MOST_FADE_M))
+
+
+def _beside(track: Track, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Place on the circuit beside each point, unwrapped. It never goes back.
+
+    Where the lane cuts a corner the nearest road jumps from one leg to the other. There, and wherever the road is
+    more than NEAR_ROAD_M away, the place is filled in evenly between the last and the next point beside the road.
+    """
+    first, last = (track.project(x[k], y[k]).s for k in (0, -1))
+    along = (track.s - first) % track.length
+    window = np.flatnonzero(along < (last - first) % track.length)
+    window = window[np.argsort(along[window])]
+    if not len(window):
+        raise ValueError(f"{track.name}: the pit lane ends where it begins")
+    away = np.hypot(x[:, None] - track.centre[window, 0], y[:, None] - track.centre[window, 1])
+    nearest = window[away.argmin(axis=1)]
+    ahead = np.einsum("ij,ij->i", np.column_stack([x, y]) - track.centre[nearest], track.tangent[nearest])
+    way = np.clip(along[nearest] + ahead, 0.0, (last - first) % track.length)
+    way[0], way[-1] = 0.0, (last - first) % track.length
+    half = np.maximum(track.w_left, track.w_right)[nearest]
+    sure = (away.min(axis=1) < half + NEAR_ROAD_M) & (np.abs(np.gradient(way)) < 1.5 * STEP_M)
+    sure &= (way >= np.maximum.accumulate(way)) & (way <= np.minimum.accumulate(way[::-1])[::-1])
+    sure[[0, -1]] = True
+    at = np.arange(len(way))
+    way = np.interp(at, at[sure], way[sure])
+    if np.diff(way).max() > LEAP_M:  # beside a hairpin
+        even = gaussian_filter1d(way, LEAP_OVER_M / STEP_M, mode="nearest")
+        way = np.maximum.accumulate(even + np.interp(at, at[[0, -1]], (way - even)[[0, -1]]))
+    return first + way
 
 
 def _placement(track: Track, needed: float) -> tuple[float, float, float]:
@@ -148,8 +228,12 @@ def _smooth(t: np.ndarray) -> np.ndarray:
 
 def _clearance(track: Track, s: np.ndarray, lateral: np.ndarray) -> float:
     """Gap between the outer side of the lane and every road that is not the one beside it."""
-    outer = np.array([track.pose_at(v, w)[:2] for v, w in zip(s[::5], lateral[::5])])
-    beside = (track.s - s[0] + 50.0) % track.length < s[-1] - s[0] + 100.0
+    return _gap(track, s, np.array([track.pose_at(v, w)[:2] for v, w in zip(s[::5], lateral[::5])]))
+
+
+def _gap(track: Track, s: np.ndarray, outer: np.ndarray) -> float:
+    """Metres from these points to the nearest road that is not beside the lane (between s[0] and s[-1])."""
+    beside = (track.s - s[0] + BESIDE_M) % track.length < s[-1] - s[0] + 2 * BESIDE_M
     other = track.centre[~beside]
     half = np.maximum(track.w_left, track.w_right)[~beside]
     gaps = np.hypot(*(outer[:, None] - other[None]).transpose(2, 0, 1)) - half

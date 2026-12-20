@@ -190,6 +190,10 @@ class Damage(Effect):
         self.suspension[c], self.failed[c], self.stopped[c], self.cause[c] = 1.0, False, False, 0
         self._limit[c] = self._luck[c].exponential(size=RISKS)
 
+    def hasten(self, c: int, mode: int, times: float) -> None:
+        """The next failure of this kind in car c comes as if it were so many times as likely per km (engine_age.py)."""
+        self._limit[c, mode] /= times
+
     # ---------------------------------------------------------------- what others report
 
     def hit(self, cars: np.ndarray, severity: np.ndarray, front: np.ndarray) -> None:

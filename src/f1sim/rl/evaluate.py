@@ -23,9 +23,12 @@ def load_policy(path: Path):
     from .algorithms import model_class
 
     path = Path(path)
-    algo = json.loads((path.parent / "config.json").read_text())["algo"]
-    model = model_class(algo).load(path, device="cpu")
-    return lambda obs: model.predict(obs, deterministic=True)[0]
+    config = json.loads((path.parent / "config.json").read_text())
+    model = model_class(config["algo"]).load(path, device="cpu")
+    act = lambda obs: model.predict(obs, deterministic=True)[0]
+    act.racing = config.get("racing", False)  # trained among other cars: it wants what race/sights.py shows
+    act.extras = tuple(name for name in config.get("extras", ()) if name != "past")
+    return act
 
 
 def timed_laps(act, tracks: list[str], car="f1") -> list[dict]:

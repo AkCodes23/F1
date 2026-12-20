@@ -45,6 +45,8 @@ def test_the_player_drives_the_last_car_with_the_keys():
     for _ in range(20):
         session.step(frozenset())
     assert abs(session.sim.v[3]) < 0.5
+    while session.race.t < 0:  # the lights are on
+        session.step(frozenset())
     for _ in range(40):
         session.step({"throttle"})
     assert session.sim.v[3] > 10
@@ -52,13 +54,22 @@ def test_the_player_drives_the_last_car_with_the_keys():
     assert session.sim.last_pedal[3] == pytest.approx(-1.0)
 
 
-def test_a_player_in_the_gravel_is_put_back_on_the_road():
+def test_a_player_who_hits_the_barrier_or_is_stuck_beside_the_road_is_put_back_on_it():
     session = RaceSession("Spielberg", laps=2, field=FIELD, player=True)
-    race, me = session.race, session.player
-    race.place(me, 800.0, race.sim.left[me] + 13.0, speed=20.0)
-    session.step(frozenset())
-    assert not race.out[me] and abs(race.sim.lateral[me]) < 1.0 and race.sim.v[me] == 0
-    assert race.distance[me] == pytest.approx(800.0, abs=10.0)
+    race, sim, me = session.race, session.sim, session.player
+    while race.t < 0:  # the lights are on
+        session.step(frozenset())
+    race.place(me, 800.0, sim.left[me], speed=20.0)
+    to_barrier = sim.left[me] + sim.runoff.barrier[0, sim.near[me], 0]
+    back = lambda: abs(sim.lateral[me]) < 1.0 and abs(sim.v[me]) < 0.5 and not race.out[me]
+    x, y, heading = sim.tracks[0].pose_at(800.0, to_barrier - 4.0)
+    for speed, seconds in ((25.0, 0.5), (5.0, 12.0)):  # hard, and so gently that the car only stands there
+        sim.carry(me, x, y, heading + np.pi / 2, speed)
+        for step in range(int(seconds / sim.dt)):
+            session.step(frozenset())
+            if back():
+                break
+        assert back() and race.distance[me] == pytest.approx(800.0, abs=10.0)
 
 
 def test_the_player_stops_when_asking_for_it_and_only_then():
@@ -94,3 +105,22 @@ def test_the_field_of_trained_models_is_one_car_for_each_algorithm_and_the_rules
     assert len({entrant.name for entrant in field}) == len(field) == 8
     assert field[-1].policy is None and all(entrant.tracks == ("Spielberg",) for entrant in field[:-1])
     assert field[0].policy(np.zeros((1, 42), dtype=np.float32)).shape == (1, 2)
+
+
+def test_models_that_trained_in_races_take_the_place_of_the_others(tmp_path, monkeypatch):
+    import json
+    from f1sim.viewer import field
+    monkeypatch.setattr("f1sim.rl.evaluate.load_policy", lambda path: path.parent.name)
+    def run(name, car, flying, reference):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "best.zip").write_text("")
+        lap = {"flying_s": flying, "reference_s": reference}
+        manifest = {"tracks": ["Monza"], "car": car, "best": {"laps": [lap, {"flying_s": None, "reference_s": 60.0}]}}
+        (tmp_path / name / "manifest.json").write_text(json.dumps(manifest))
+    run("realistic_car_ppo", "f1-2025", 66.0, 64.0)
+    assert [e.car for e in field.trained_field(tmp_path)] == ["f1-2025"] * 2
+    run("racing_ppo", "f1-2025-calibrated", 80.0, 79.0)
+    run("racing_sac", "f1-2025-calibrated", 90.0, 79.0)
+    found = field.trained_field(tmp_path)
+    assert [e.name for e in found] == ["PPO", "SAC", "Rules"] and {e.car for e in found} == {"f1-2025-calibrated"}
+    assert found[0].pace > found[1].pace

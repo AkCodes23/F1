@@ -10,45 +10,84 @@ from .controls import Banner, CircuitMenu, Help, Notice, Toolbar
 from .driver_panel import DriverPanel
 from .pitwall import TOP, PitWall
 from .session import HumanSession
-from .timing import OUT, PIT, Row, announcement, clock, lap_text, rows_of
+from .timing import OUT, PIT, RACING, Row, announcement, at_rest, clock, lap_text, rows_of
 from .tower import Tower
+from .weather_menu import WeatherMenu
 from .widgets import Panel, screen_width
 
 ROWS_EVERY_S = 0.25      # gaps that change faster cannot be read
 HINT_S = 12.0            # how long the driving keys stay on screen
 DRIVING_HINT = "W throttle     S brake     A D steer     C view     H all keys"
-BOX_HINT = "B new tyres"
+BOX_HINT = "     B new tyres     G give the car back"
+SAID_S = 3.0             # how long an answer such as "no longer in the race" stays
 
 
 class Hud:
     def __init__(self, view, title: str, circuits: dict[str, str], page: str, below: float = 0.0):
         """`below`: dp to leave free at the top right, for the learning curves."""
         session = self.session = view.session
-        self.view, self.drives, self.can_box = view, view.player is not None, hasattr(session, "pit_request")
-        boxes = self.drives and self.can_box
+        self.view, self.can_box = view, hasattr(session, "pit_request")
         self.tower = Tower(title, session.sim.n_cars, view.tints, view.look_from, tall=not hasattr(session, "tower"))
         self.driver = DriverPanel()
         self.wall = PitWall(session.telemetry, session.labels, page, TOP + below)
-        actions = {"Circuits": view.toggle_menu, "-": view.play.slower, "+": view.play.faster, "Telemetry": view.toggle_telemetry,
-                   "Keys": view.toggle_help, **{name: lambda n=name: view.set_view(n) for name in view.VIEWS}}
-        if boxes:
-            actions["Box"] = session.pit_request
-        self.bar = Toolbar(actions, boxes)
+        self.weather = WeatherMenu(self._pick_weather) if hasattr(session, "pick_weather") else None
+        self._make_controls()
         self.menu = CircuitMenu(circuits, session.sim.names[0], view.move_to)
-        self.help = Help(self.drives, boxes)
         self.banner, self.loading = Banner(), Notice("loading", 0.4, 30)
         self.hint = Notice("hint", 0.78, 20)
+        self.radio = Notice("radio", 0.7, 22)
         self.pole = reference_lap(session.sim.names[0], session.sim.car)
         self.rows: list[Row] = []
         self._due, self._aspect = 0.0, window.aspect_ratio
-        self._hint_left = HINT_S if self.drives else 0.0
+        self._hint_left, self._said_left = HINT_S if view.player is not None else 0.0, 0.0
         self.refresh(force=True)
         self.tower.advance(0.0, at_once=session.sim.n_cars)
+
+    def _make_controls(self) -> None:
+        """The buttons and the list of keys, which depend on whether the person drives."""
+        view, drives = self.view, self.view.player is not None
+        actions = {"Circuits": view.toggle_menu, "-": view.play.slower, "+": view.play.faster, "Telemetry": view.toggle_telemetry,
+                   "Keys": view.toggle_help, **{name: lambda n=name: view.set_view(n) for name in view.VIEWS}}
+        if drives and self.can_box:
+            actions["Box"] = self.session.pit_request
+        if hasattr(self.session, "take_over"):
+            actions["Drive"] = view.take_wheel
+        if self.weather:
+            actions["Weather"] = self.toggle_weather
+        self.bar = Toolbar(actions)
+        self.help = Help(drives, drives and self.can_box, "Drive" in actions)
+
+    def change_driver(self) -> None:
+        """The person took a car or gave it back."""
+        self.bar.remove()
+        self.help.remove()
+        self._make_controls()
+        self._hint_left = HINT_S if self.view.player is not None else 0.0
+        self.refresh(force=True)
+
+    def toggle_weather(self) -> None:
+        if self.weather:
+            self.weather.visible = not self.weather.visible
+            self._show_weather()
+
+    def _pick_weather(self, part: str, name: str) -> None:
+        self.session.pick_weather(**{part: name})
+        self._show_weather()
+
+    def _show_weather(self) -> None:
+        if self.weather and self.weather.visible:
+            forecast = self.session.forecast
+            self.weather.show(forecast.sky, forecast.picked, forecast.left(self.session.race.t))
+
+    def say(self, text: str) -> None:
+        self.loading.show(text)
+        self._said_left = SAID_S
 
     @property
     def panels(self) -> list[Panel]:
         """From the one on top to the one at the back."""
-        return [self.loading, self.hint, self.menu, self.help, self.banner, self.bar, self.wall, self.driver, self.tower]
+        return [self.loading, self.hint, self.radio, self.menu, self.help, *([self.weather] if self.weather else []), self.banner, self.bar, self.wall,
+                self.driver, self.tower]
 
     def refresh(self, force: bool = False) -> None:
         """After the simulation moved on."""
@@ -58,11 +97,15 @@ class Hud:
             self.rows = rows_of(session)
             self.tower.show(self.rows, view.followed, lap_text(session, view.followed), self._side())
             self.banner.show(*announcement(session))
+            self._show_weather()
         now = session.telemetry.latest(view.followed)
         if now:
             row = next(row for row in self.rows if row.car == view.followed)
+            now = now if session.telemetry.live[view.followed] else at_rest(now)
             self.driver.show(row, now, view.tints[view.followed], self._words(row))
         self.wall.refresh(view.followed, force)
+        heard = session.radio_line(view.followed) if hasattr(session, "radio_line") else ""
+        self.radio.show(f"Radio: {heard}" if heard else "")
 
     def _side(self) -> str:
         """Beside the lap counter: your own laps while driving alone, else the real pole position's time."""
@@ -78,7 +121,18 @@ class Hud:
             return place + ("off the track" if self.tower.tall else "out")
         if row.car == self.view.player:
             return place + ("box this lap" if getattr(self.session, "player_called", False) else "you are driving")
-        return place + ("a helper is driving" if row.helped else row.detail if self.tower.tall else row.gap)
+        if row.helped or self.tower.tall:
+            return place + ("a helper is driving" if row.helped else row.detail)
+        return place + self._around(row)
+
+    def _around(self, row: Row) -> str:
+        """The cars next to this one in the race."""
+        k = self.rows.index(row)
+        after = self.rows[k + 1] if k + 1 < len(self.rows) else None
+        words = [f"{row.ahead} to {self.rows[k - 1].name}"] if k and row.ahead.startswith("+") else []
+        if after and after.ahead.startswith("+") and after.status == RACING:
+            words.append(f"{after.name} {after.ahead} behind")
+        return "   ".join(words) or row.gap
 
     def advance(self, dt: float) -> None:
         """Every frame: what moves by itself, and the window's shape."""
@@ -91,10 +145,18 @@ class Hud:
         chosen = {view.view} | ({"Telemetry"} if self.wall.visible else set()) | ({"Keys"} if self.help.visible else set())
         if getattr(self.session, "player_called", False):
             chosen.add("Box")
+        if self.weather and self.weather.visible:
+            chosen.add("Weather")
+        if view.followed == view.player:
+            chosen.add("Drive")
         self.bar.show(chosen, view.play.rate, view.play.reached)
         self.tower.advance(dt)
         self._hint_left -= dt
-        self.hint.show((DRIVING_HINT + (f"     {BOX_HINT}" if self.can_box else "")) if self._hint_left > 0 else "")
+        if self._said_left > 0:
+            self._said_left -= dt
+            if self._said_left <= 0:
+                self.loading.show("")
+        self.hint.show((DRIVING_HINT + (BOX_HINT if self.can_box else "")) if self._hint_left > 0 else "")
 
     def point(self, across: float, up: float) -> None:
         """Mark what a click here would do. Coordinates are ursina's: heights of the window from its middle."""

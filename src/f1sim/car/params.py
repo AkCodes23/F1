@@ -52,9 +52,10 @@ CARS: dict[str, CarParams | DynamicCar] = {
     "gt3": CarParams(2.6, 0.45, 1.2, 310.0, 0.00125, 0.15, 1.45 * GRAVITY, 0.0012, 2.2 * GRAVITY, 0.60, 4.6, 2.0),
     # Dynamic car of the 2022-2025 rules, checked against real laps.
     "f1-2025": DynamicCar(),
-    # The same car with brakes, power, drag, flap and traction measured again (docs/CALIBRATION.md). A car of its own:
+    # The same car with tyres, brakes, power, drag, flap and traction measured again (docs/CALIBRATION.md). A car of its own:
     # drivers trained with "f1-2025" and their results belong to that one.
-    "f1-2025-calibrated": DynamicCar(power=625e3, drag_area=1.40, drs_drag=0.78, traction=0.66, brake_grip=0.665),
+    "f1-2025-calibrated": DynamicCar(mu_front=2.06, mu_rear=2.24, power=625e3, drag_area=1.40, drs_drag=0.78, traction=0.85,
+                                      brake_grip=0.774),
 }
 
 

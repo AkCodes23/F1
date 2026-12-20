@@ -1,0 +1,131 @@
+"""A fast stint model: what the tyres feel over the car's own lap of a circuit, and what their grip is worth in seconds.
+
+    lap = race_lap("Sakhir", car)                 friction of every axle along one lap at race pace
+    run = stint(lap, for_circuit("Sakhir"), 25)   the three slicks for 25 laps, per lap
+    lap.seconds(run.grip)                         lap times
+
+No car is driven: the ideal lap (car.params.speed_profile) on the fastest line, by a driver who uses only `effort` of the grip
+but all of the engine, is repeated. So there is no traffic, no driver who spares his tyres and no track that gains grip. Forces and slip follow sim/dynamics.py [P].
+[P] physics, [E] estimate.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from typing import NamedTuple
+
+import numpy as np
+
+from f1sim.car.condition import HARD, MEDIUM, SOFT, Condition, ConditionParams
+from f1sim.car.dynamic import COMBINED_CAP, GRAVITY, DynamicCar
+from f1sim.car.params import HillsAlong, speed_profile
+from f1sim.track.fast_line import cached_fast_line, lap_time
+from f1sim.track.road import load_road
+
+from .wearing import ROLLING_SLIP
+
+DT = 0.05                  # s, as the simulator's control step
+RACE_FUEL = 55.0           # kg, half a tank: the mean of a race
+EFFORT = 0.87              # share of the grip that a driver uses in the race [E]; laps get about 4% longer
+GRIPS = np.linspace(0.70, 1.10, 9)  # at which the lap time is worked out
+FRICTION_BY_GRIP = 1.5      # force goes with grip and speed in a corner with its root [P]
+SLICKS = (SOFT, MEDIUM, HARD)
+
+
+@dataclass(frozen=True, eq=False)
+class RaceLap:
+    speed: np.ndarray           # m/s, every DT
+    friction_front: np.ndarray  # W
+    friction_rear: np.ndarray
+    used: np.ndarray            # share of the cornering limit in use, 0..1
+    times: np.ndarray           # s of the ideal lap at each of GRIPS
+
+    def seconds(self, grip):
+        return np.interp(grip, GRIPS, self.times)
+
+
+class Stint(NamedTuple):
+    """Arrays are (laps, 3): soft, medium, hard."""
+    grip: np.ndarray            # mean of both axles where the tyres are worked hard
+    wear: np.ndarray            # of the more worn axle, at the end of the lap
+    aged: np.ndarray            # likewise
+    grain: np.ndarray
+    surface: np.ndarray         # C, mean over the lap, (laps, 3, 2): front, rear
+    core: np.ndarray
+
+
+def scaled_grip(car: DynamicCar, share: float) -> DynamicCar:
+    """`car` with exactly `share` of its tyre forces: the load term has to shrink with the rest."""
+    return replace(car, mu_front=car.mu_front * share, mu_rear=car.mu_rear * share, mu_load=car.mu_load * share)
+
+
+def slip_at(car: DynamicCar, share) -> np.ndarray:
+    """Slip angle (rad) at which a tyre makes this share of its peak force."""
+    slip = np.linspace(0, 0.3, 1500)
+    k = car.tyre_b * slip
+    made = np.sin(car.tyre_c * np.arctan(k - car.tyre_e * (k - np.arctan(k))))
+    top = int(np.argmax(made)) + 1
+    return np.interp(share, made[:top], slip[:top])
+
+
+def peak_slip(car: DynamicCar) -> float:
+    return float(slip_at(car, 1.0))
+
+
+def race_lap(circuit: str, car: DynamicCar, effort: float = EFFORT) -> RaceLap:
+    if not 0.5 < effort <= 1:
+        raise ValueError(f"effort must be above 0.5 and at most 1, got {effort}")
+    road, loaded = load_road(circuit, car), replace(car, mass=car.mass + RACE_FUEL)
+    line = cached_fast_line(road, car)
+    hills = HillsAlong(road, line)
+    shut = np.zeros(len(line.station_s), dtype=bool)  # the flap, for most of a race
+    v, accel, _ = speed_profile(line, scaled_grip(loaded, effort), shut, hills)
+    along = (accel + GRAVITY * np.sin(hills.slope)) * loaded.mass + loaded.drag_force(v)
+    front, rear, used = _friction(loaded, v, np.abs(line.curvature) * v**2, along)
+    step = np.full(len(v), line.length / len(v))
+    at = np.concatenate([[0.0], np.cumsum(step / v)[:-1]])
+    grid = np.arange(0.0, at[-1] + step[-1] / v[-1], DT)
+    times = [lap_time(road, scaled_grip(loaded, g), line) for g in GRIPS]
+    return RaceLap(*(np.interp(grid, at, x) for x in (v, front, rear, used)), np.array(times))
+
+
+def _friction(car: DynamicCar, v, lateral, along):
+    """Watts lost in each axle's contact patches, and how hard the corner is taken."""
+    loads, shares = car.axle_loads(v, along / car.mass), (1 - car.cg_to_front / car.wheelbase, car.cg_to_front / car.wheelbase)
+    braking, driving = np.maximum(-along, 0.0), np.maximum(along, 0.0)
+    lost = []
+    for mu, load, share, brakes, drives in zip((car.mu_front, car.mu_rear), loads, shares,
+                                               (car.brake_front, 1 - car.brake_front), (0.0, 1.0)):
+        grip, push = np.maximum(car.axle_grip(mu, load, lateral), 1.0), brakes * braking + drives * driving
+        most = np.where(along < 0, car.brake_grip, car.traction) * grip
+        free = np.sqrt(1 - (COMBINED_CAP * np.minimum(push / most, 1.0)) ** 2)
+        side = car.mass * lateral * share
+        slip = slip_at(car, np.minimum(side / (grip * free), 1.0))
+        lost.append((side * np.sin(slip) + ROLLING_SLIP * push) * v)
+    return *lost, np.minimum(lateral / car.grip(v), 1.0)
+
+
+def stint(lap: RaceLap, params: ConditionParams, laps: int, tyre_temp: float | None = None) -> Stint:
+    """The three slicks from new over `laps` laps. With `tyre_temp` they start at that temperature instead of their blankets'."""
+    cond = Condition(len(SLICKS), params)
+    for car, kind in enumerate(SLICKS):
+        cond.reset(car, compound=kind, tyre_temp=tyre_temp)
+    weight = lap.used**2 / np.sum(lap.used**2)
+    rows, grip = [], np.ones(len(SLICKS))
+    for _ in range(laps):
+        rows.append(_one_lap(cond, lap, weight, grip**FRICTION_BY_GRIP))
+        grip = rows[-1][0]
+    grip, surface, core, wear, aged, grain = (np.array(column) for column in zip(*rows))
+    return Stint(grip, wear, aged, grain, surface, core)
+
+
+def _one_lap(cond: Condition, lap: RaceLap, weight, effort):
+    """`effort`: friction of each car as a share of the lap's, because a tyre without grip cannot be pushed as hard."""
+    s, n = cond.state, len(lap.speed)
+    grip, surface, core = np.zeros(3), np.zeros((3, 2)), np.zeros((3, 2))
+    for i in range(n):
+        out = cond.step(DT, lap.speed[i], effort * lap.friction_front[i], effort * lap.friction_rear[i], 0, 0, 0, 0, crossed_line=i == 0)
+        grip += weight[i] * 0.5 * (out.grip_front + out.grip_rear)
+        surface += np.column_stack([s.surface_front, s.surface_rear]) / n
+        core += np.column_stack([s.core_front, s.core_rear]) / n
+    worst = [np.maximum(a, b) for a, b in ((s.wear_front, s.wear_rear), (s.aged_front, s.aged_rear), (s.grain_front, s.grain_rear))]
+    return grip, surface, core, *worst

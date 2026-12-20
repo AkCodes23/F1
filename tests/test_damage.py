@@ -10,7 +10,7 @@ from f1sim.sim.expert import ExpertDriver
 from f1sim.sim.pressure import Pressures
 from f1sim.sim.telemetry import Telemetry
 from f1sim.sim.wheels import FL, RR, Wheels
-from f1sim.track.catalog_v2 import DATA_DIR
+from f1sim.track.catalog_v2 import CIRCUITS
 
 NEVER = dict(engine=0.0, gearbox=0.0, brakes=0.0, hydraulics=0.0, puncture=0.0, worn_puncture=0.0)
 RACE_KM = 305
@@ -67,7 +67,7 @@ def test_without_rates_a_lap_is_bit_identical():
 
 
 def test_clean_laps_on_every_circuit_damage_nothing():
-    names = sorted(p.stem for p in DATA_DIR.glob("*.csv"))
+    names = sorted(CIRCUITS)
     damage = Damage(DamageParams(**NEVER))
     sim = BatchSim(names, len(names), "f1-2025", effects=[Wheels(), damage])
     driver = ExpertDriver(sim, margin=0.98)

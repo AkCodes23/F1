@@ -3,10 +3,11 @@
 Each axle makes a sideways force from its slip angle (Pacejka curve), reduced by the share of grip that
 drive or braking takes. The velocity is in the car's own frame: vx forward, vy to the left.
 
-Simplification: wheels have no speed of their own, so there is no wheelspin or lock-up. Asking for more
-drive or braking than an axle can give uses COMBINED_CAP of its grip, and the axle then slides sideways
-easily. Below BLEND_FROM the tyre model is ill-defined (slip angle of a standing car), so the motion
-fades into rolling without slip.
+Simplification: wheels have no speed of their own. Asking for more drive or braking than an axle can give
+uses COMBINED_CAP of its grip, and the axle then slides sideways easily. With `slide_loss` in `cond` (off unless
+sim/drivetrain.py sets it) asking for far too much also costs grip, which stands for wheelspin and lock-up.
+Below BLEND_FROM the tyre model is ill-defined (slip angle of a standing car), so the motion fades into rolling
+without slip.
 """
 import numpy as np
 from numba import njit, prange
@@ -23,6 +24,8 @@ DRS_PEDAL = 0.5                   # flap stays open above this much throttle
 SHIFT_UP_RPM, SHIFT_DOWN_RPM = 11900.0, 10600.0
 FULL_POWER_RPM = 10500.0          # the fuel-flow rule caps power above this; below it falls with rpm
 IDLE_RPM = 4000.0
+COAST_PEDAL = 0.1                 # throttle at which the engine no longer holds the car back [E]
+SLIDE_FROM, SLIDE_FULL = 1.1, 1.5 # asked force over the possible one: wheels start to slide, slide completely [E]
 
 # Columns of `force`: averages over the last control step, except the accelerations, which carry over.
 FORCE = {name: i for i, name in enumerate((
@@ -31,8 +34,8 @@ FORCE = {name: i for i, name in enumerate((
 # Columns of `cond`: what surroundings and wear do to each car. Neutral values in NEUTRAL.
 COND = {name: i for i, name in enumerate((
     "grip_front", "grip_rear", "extra_mass", "power", "brake_front", "brake_rear", "drag", "lift_front", "lift_rear",
-    "slope", "bank", "heave"))}
-NEUTRAL = np.array([1, 1, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0], dtype=np.float64)
+    "slope", "bank", "heave", "coast_w", "slide_loss", "side_push", "yaw_push"))}
+NEUTRAL = np.array([1, 1, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0], dtype=np.float64)
 
 
 @njit(cache=True, fastmath=False)
@@ -63,12 +66,25 @@ def axle_grip(mu, load, lateral_shift, mu_load):
 
 
 @njit(cache=True)
+def kept_when_sliding(asked, most, loss):
+    """Share of the force that is left when so much more is asked that the wheels lock or spin."""
+    return 1.0 - loss * min(max((asked / most - SLIDE_FROM) / (SLIDE_FULL - SLIDE_FROM), 0.0), 1.0)
+
+
+@njit(cache=True)
 def choose_gear(gear, vx, ratios):
     if gear < len(ratios) and vx / ratios[gear - 1] * 60 > SHIFT_UP_RPM:
         return gear + 1
     if gear > 1 and vx / ratios[gear - 2] * 60 < SHIFT_DOWN_RPM:
         return gear - 1
     return gear
+
+
+def running_gear(gear, vx, ratios):
+    """(gear, engine speed) at which a car that is moved by something else would be."""
+    while (chosen := choose_gear(gear, vx, ratios)) != gear:
+        gear = chosen
+    return gear, max(abs(vx) / ratios[gear - 1] * 60, IDLE_RPM)
 
 
 @njit(cache=True)
@@ -97,19 +113,33 @@ def substep(x, y, heading, vx, vy, yaw, steer, target, pedal, gear, open_flap, d
     way = 1.0 if vx >= 0 else -1.0
     drive_f = drive_r = 0.0
     taken_f = taken_r = 0.0  # share of each axle's grip used along the car
+    coast = m[12] * abs(vx) / max(vx * vx, 100.0)  # N with which the engine holds the rear wheels back
     if pedal >= 0:
         rpm = max(abs(vx) / ratios[gear - 1] * 60, IDLE_RPM)
         available = power * m[3] * (min(rpm / FULL_POWER_RPM, 1.0) if gear > 1 else 1.0)  # 1st slips the clutch
         drive_r = min(pedal * available / max(abs(vx), 1.0), traction * grip_r)
         taken_r = COMBINED_CAP * drive_r / (traction * grip_r)
+        if m[13] > 0:
+            drive_r *= kept_when_sliding(pedal * available / max(abs(vx), 1.0), traction * grip_r, m[13])
         f[10] += drive_r * max(vx, 0.0)
+        if coast > 0 and pedal < COAST_PEDAL:
+            drive_r -= way * min(coast * (1 - pedal / COAST_PEDAL), brake_grip * grip_r)
+            taken_r = COMBINED_CAP * min(abs(drive_r) / (brake_grip * grip_r), 1.0)
     else:
         drive_f = -way * min(-pedal * brake * brake_front * m[4], brake_grip * grip_f)
-        drive_r = -way * min(-pedal * brake * (1 - brake_front) * m[5], brake_grip * grip_r)
+        asked_r = max(-pedal * brake * (1 - brake_front) * m[5], coast)  # brake-by-wire counts the engine in
+        drive_r = -way * min(asked_r, brake_grip * grip_r)
         whole = COMBINED_CAP / brake_grip  # exactly 1 for a car whose brakes can use all the grip
         taken_f, taken_r = whole * abs(drive_f) / grip_f, whole * abs(drive_r) / grip_r
+        if m[13] > 0:
+            drive_f *= kept_when_sliding(-pedal * brake * brake_front * m[4], brake_grip * grip_f, m[13])
+            drive_r *= kept_when_sliding(asked_r, brake_grip * grip_r, m[13])
         f[11] -= drive_f * vx
-        f[12] -= drive_r * vx
+        if coast > 0:  # what the engine holds back heats no disc, and the motor cannot harvest it
+            drive_r_brakes = -way * max(abs(drive_r) - coast, 0.0)
+            f[12] -= drive_r_brakes * vx
+        else:
+            f[12] -= drive_r * vx
 
     # Across the car
     ahead = max(abs(vx), 1.0)
@@ -124,10 +154,10 @@ def substep(x, y, heading, vx, vy, yaw, steer, target, pedal, gear, open_flap, d
     back, across = drag / max(speed, 1e-3), np.sin(steer)
     along = np.cos(steer)
     push = (drive_f * along + drive_r) / rotating - turn_f * across - back * vx - (roll * way if speed > 0.05 else 0.0)
-    pull = turn_f * along + drive_f * across + turn_r - back * vy
+    pull = turn_f * along + drive_f * across + turn_r - back * vy + m[14]  # m[14], m[15]: wind from the side
     ax = push / mass - GRAVITY * np.sin(m[9])
     ay = pull / mass - GRAVITY * np.sin(m[10])
-    spin = (a * (turn_f * along + drive_f * across) - b * turn_r) / inertia
+    spin = (a * (turn_f * along + drive_f * across) - b * turn_r + m[15]) / inertia
 
     # Fade to rolling without slip at walking pace
     real = min(max((speed - BLEND_FROM) / (BLEND_TO - BLEND_FROM), 0.0), 1.0)

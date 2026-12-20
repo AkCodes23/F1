@@ -12,23 +12,23 @@ MENU_COLUMNS, CELL_W, CELL_H = 3, 330.0, 44.0
 KEY_W, KEY_ROW_H, HELP_W = 190.0, 32.0, 620.0
 BANNER_H, BANNER_Y = 46.0, 92.0
 BANNERS = {"flag": (style.AMBER, style.DARK_TEXT), "green": (style.GREEN, style.DARK_TEXT), "penalty": (style.RED, style.PAPER)}
-VIEW_KEYS = (("Click a car or its row", "see it from on board"), ("C", "on board, chase or trackside view"), ("Tab", "next car"),
+VIEW_KEYS = (("Click a car or its row", "see it from on board"), ("Click the lap counter", "other columns on the timing board"), ("C", "on board, chase or trackside view"), ("Tab", "next car"),
              ("T", "telemetry"), ("P or 1 to 0", "telemetry page"), ("L", "racing line and braking points"),
              ("- and +", "playback speed"), ("M", "circuits"), (", and .", "previous and next circuit"),
              ("Amber dot", "the rule-based helper drives for this AI now"), ("R", "start again, or the next race"), ("H", "this list"), ("Esc", "close, or quit"))
 DRIVE_KEYS = (("W or Up", "throttle"), ("S, Down or Space", "brake"), ("A D or Left Right", "steer"))
-BOX_KEYS = (("B", "call for new tyres"),)
+BOX_KEYS = (("B", "call for new tyres"), ("E", "battery: last the race, full power or recharge"))
+TAKE_KEYS = (("G", "drive the car you follow, or give it back"), ("V", "choose the weather"), ("K", "see the last pit stop again, then earlier ones"))
 PAD_KEYS = (("Gamepad", "left stick steers, triggers drive and brake"),)
 
 
 class Toolbar(Panel):
     """One line of buttons at the top right. `actions`: what each button name does."""
 
-    def __init__(self, actions: dict[str, Callable], can_box: bool):
+    def __init__(self, actions: dict[str, Callable]):
         groups = [[("Circuits", 96)], [(ONBOARD, 96), (CHASE, 76), (TRACKSIDE, 100)], [("-", 38), ("rate", 78), ("+", 38)],
                   [("Telemetry", 108)], [("Keys", 64)]]
-        if can_box:
-            groups.insert(0, [("Box", 72)])
+        groups = [[(name, w)] for name, w in (("Box", 72), ("Drive", 72), ("Weather", 96)) if name in actions] + groups
         width = sum(w for group in groups for _, w in group) + GROUP_GAP * (len(groups) - 1)
         super().__init__("toolbar", (1, 0), (-width - style.EDGE, style.EDGE), (width, BAR_H))
         ground, x = Shape(), 0.0
@@ -83,8 +83,8 @@ class CircuitMenu(Panel):
 
 
 class Help(Panel):
-    def __init__(self, drives: bool, can_box: bool):
-        keys = ((*DRIVE_KEYS, *(BOX_KEYS if can_box else ()), *PAD_KEYS) if drives else ()) + VIEW_KEYS
+    def __init__(self, drives: bool, can_box: bool, can_take: bool = False):
+        keys = ((*DRIVE_KEYS, *(BOX_KEYS if can_box else ()), *PAD_KEYS) if drives else ()) + (TAKE_KEYS if can_take else ()) + VIEW_KEYS
         size = (HELP_W, len(keys) * KEY_ROW_H + 92)
         super().__init__("help", (0.5, 0.5), (-size[0] / 2, -size[1] / 2), size, TOP_LAYER)
         Shape().rect(0, 0, *size, style.INK_SOLID, style.RADIUS).node(self.root)

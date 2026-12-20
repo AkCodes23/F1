@@ -25,6 +25,8 @@ class State(NamedTuple):
     charge: np.ndarray         # J in the store
     deployed: np.ndarray       # J taken from the store this lap
     harvested: np.ndarray      # J put into the store by the MGU-K this lap
+    aged_front: np.ndarray     # 0 fresh rubber, 1 has lost 63% of what heat can take for good
+    aged_rear: np.ndarray
 
 
 class Inputs(NamedTuple):
@@ -56,6 +58,7 @@ MAX_POWER = 1.0e7       # W, larger inputs are treated as this
 MAX_SPEED = 150.0       # m/s
 MAX_TYRE_TEMP = 400.0   # C, rubber is long destroyed
 MAX_DISC_TEMP = 1600.0  # C
+MAX_AGED = 50.0         # nothing is left to lose long before
 KELVIN = 273.15
 
 # No fastmath here: it would let the compiler drop the NaN checks in `clean`.
@@ -133,6 +136,19 @@ def grain_tyre(grain, core, friction, kind, axle, dt, p):
 
 
 @compiled
+def age_tyre(aged, surface, core, kind, dt, p):
+    """Heat changes the rubber for good, at a rate that doubles with every `ageing_doubling` degrees."""
+    temp = p.surface_weight * surface + (1.0 - p.surface_weight) * core
+    rate = p.ageing_rate[kind] * 2.0 ** ((temp - p.ideal_temp[kind]) / p.ageing_doubling)
+    return min(aged + rate * dt, MAX_AGED)
+
+
+@compiled
+def aged_grip(aged, p):
+    return 1.0 - p.ageing_grip_loss * (1.0 - np.exp(-aged))
+
+
+@compiled
 def heat_disc(temp, power, airflow, axle, dt, p):
     hot, cold = temp + KELVIN, p.air_temp + KELVIN
     radiation = p.disc_radiation[axle] * (hot * hot + cold * cold) * (hot + cold)
@@ -147,14 +163,29 @@ def deploy_power(room, request, p):
     return request * p.mguk_power * min(1.0, room / p.ers_taper)
 
 
+@compiled
+def supply(room, request, turbine, p):
+    """W of electricity for the MGU-K (from the MGU-H, from the store) where the MGU-H may feed it directly."""
+    need = request * p.mguk_power / p.mguk_efficiency
+    direct = min(need, turbine * p.mguh_direct)
+    return direct, (need - direct) * min(1.0, room / p.ers_taper)
+
+
 @inlined
 def use_ers(c, request, engine, brake_rear, dt, s, o, p):
     """Move energy between store, MGU-K and MGU-H. Returns the power taken from the rear brakes."""
     charge, drive, harvest, from_brakes = s.charge[c], 0.0, 0.0, 0.0
+    turbine = engine * p.mguh_power
     if request > 0.0:
         room = max(min(charge, p.deploy_limit - s.deployed[c]), 0.0)
-        drive = min(deploy_power(room, request, p), room * p.mguk_efficiency / dt)
-        taken = drive / p.mguk_efficiency * dt
+        if p.mguh_direct > 0.0:
+            direct, stored = supply(room, request, turbine, p)
+            taken = min(stored * dt, room)
+            drive = (direct + taken / dt) * p.mguk_efficiency
+            turbine -= direct
+        else:
+            drive = min(deploy_power(room, request, p), room * p.mguk_efficiency / dt)
+            taken = drive / p.mguk_efficiency * dt
         charge -= taken
         s.deployed[c] += taken
     elif request < 0.0:
@@ -166,7 +197,7 @@ def use_ers(c, request, engine, brake_rear, dt, s, o, p):
         charge += stored
         s.harvested[c] += stored
     room = max(p.store_capacity - charge, 0.0)
-    mguh = min(engine * p.mguh_power * min(1.0, room / p.ers_taper), room / dt)
+    mguh = min(turbine * min(1.0, room / p.ers_taper), room / dt)
     s.charge[c] = min(max(charge + mguh * dt, 0.0), p.store_capacity)
     o.mguh_power[c] = mguh
     o.ers_power[c] = drive - harvest
@@ -197,11 +228,18 @@ def refresh(c, s, o, table):
     kind = s.compound[c]
     o.grip_front[c] = tyre_grip(s.surface_front[c], s.core_front[c], s.wear_front[c], s.grain_front[c], kind, p)
     o.grip_rear[c] = tyre_grip(s.surface_rear[c], s.core_rear[c], s.wear_rear[c], s.grain_rear[c], kind, p)
+    if p.ageing_rate[kind] > 0.0:  # a factor of its own: sim/wheels.py compares two tyres with `tyre_grip`
+        o.grip_front[c] *= aged_grip(s.aged_front[c], p)
+        o.grip_rear[c] *= aged_grip(s.aged_rear[c], p)
     o.brake_front[c] = brake_torque(s.disc_front[c], p)
     o.brake_rear[c] = brake_torque(s.disc_rear[c], p)
     o.engine_available[c] = min(1.0, s.fuel[c] / p.fuel_taper)
     room = max(min(s.charge[c], p.deploy_limit - s.deployed[c]), 0.0)
-    o.ers_available[c] = deploy_power(room, 1.0, p)
+    if p.mguh_direct > 0.0:
+        direct, stored = supply(room, 1.0, o.engine_available[c] * p.mguh_power, p)
+        o.ers_available[c] = (direct + stored) * p.mguk_efficiency
+    else:
+        o.ers_available[c] = deploy_power(room, 1.0, p)
 
 
 @inlined
@@ -227,6 +265,9 @@ def step_car(c, dt, i, crossed, s, o, p):
     if p.grain_growth > 0.0:
         s.grain_front[c] = grain_tyre(s.grain_front[c], s.core_front[c], slide_front, kind, 0, dt, p)
         s.grain_rear[c] = grain_tyre(s.grain_rear[c], s.core_rear[c], slide_rear, kind, 1, dt, p)
+    if p.ageing_rate[kind] > 0.0:
+        s.aged_front[c] = age_tyre(s.aged_front[c], s.surface_front[c], s.core_front[c], kind, dt, p)
+        s.aged_rear[c] = age_tyre(s.aged_rear[c], s.surface_rear[c], s.core_rear[c], kind, dt, p)
     s.surface_front[c], s.core_front[c] = heat_tyre(
         s.surface_front[c], s.core_front[c], slide_front, airflow, wetness, 0, dt, p)
     s.surface_rear[c], s.core_rear[c] = heat_tyre(

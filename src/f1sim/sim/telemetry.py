@@ -7,10 +7,9 @@ once the physics exists, give it a `read` function; logs and panels pick it up.
 """
 from __future__ import annotations
 
-import csv
-import json
 from collections import deque
 from dataclasses import dataclass, field, replace
+from itertools import islice
 from pathlib import Path
 from typing import Callable
 
@@ -19,8 +18,10 @@ import numpy as np
 from f1sim.car.params import GRAVITY
 
 from .dynamics import FORCE
+from .telemetry_files import LogFiles
 
 MIN_BRAKING_W = 1e3  # below this the split between the axles means nothing
+MIN_AIR_N = 500.0    # downforce below which its split and its price in drag mean nothing: a car that hardly moves
 SECTORS = 3  # equal thirds of the lap: the official timing lines are not in the track data
 
 
@@ -48,6 +49,7 @@ class Step:
     sector: np.ndarray
     lap_time: np.ndarray
     delta: np.ndarray
+    delta_last: np.ndarray
 
 
 def _track_angle(step: Step) -> np.ndarray:
@@ -60,6 +62,15 @@ def _track_angle(step: Step) -> np.ndarray:
 def _steer_demand(step: Step) -> np.ndarray:
     sim = step.sim
     return 100 * sim.v**2 * np.abs(np.tan(sim.steer)) / sim.car.wheelbase / sim.car.grip(sim.v)
+
+
+def _turned(after: np.ndarray, before: np.ndarray) -> np.ndarray:
+    """rad, the short way round: a heading may jump by a full turn."""
+    return (after - before + np.pi) % (2 * np.pi) - np.pi
+
+
+def enough_air(step: Step, values) -> np.ndarray:
+    return np.where(step.sim.force[:, FORCE["downforce"]] > MIN_AIR_N, values, np.nan)
 
 
 def _power(step: Step) -> np.ndarray:
@@ -87,11 +98,12 @@ def _aero_balance(step: Step) -> np.ndarray:
     """For the car as built; effects that move the balance list their own channel of this name, which replaces it."""
     front = step.sim.car.aero_front
     rear = (1 - front) * np.where(step.sim.drs, step.sim.car.drs_rear_lift, 1.0)
-    return 100 * front / (front + rear)
+    return enough_air(step, 100 * front / (front + rear))
 
 
 def _lift_to_drag(step: Step) -> np.ndarray:
-    return step.sim.force[:, FORCE["downforce"]] / np.maximum(step.sim.force[:, FORCE["drag"]], 1.0)
+    force = step.sim.force
+    return enough_air(step, force[:, FORCE["downforce"]] / np.maximum(force[:, FORCE["drag"]], 1.0))
 
 
 CORNERS = {"fl": "front left", "fr": "front right", "rl": "rear left", "rr": "rear right"}
@@ -102,7 +114,8 @@ COMMON: tuple[Channel, ...] = (
     Channel("lap_time", "timing", "s", "since the line was crossed", lambda p: p.lap_time),
     Channel("sector", "timing", "", "1 to 3, equal thirds of the lap", lambda p: p.sector),
     Channel("delta", "timing", "s", "to the best flying lap at the same place; + is slower", lambda p: p.delta),
-    Channel("speed", "motion", "km/h", "", lambda p: p.sim.v * 3.6),
+    Channel("delta_last", "timing", "s", "to the lap before, if that was a full flying lap; + is slower", lambda p: p.delta_last),
+    Channel("speed", "motion", "km/h", "forwards or backwards", lambda p: np.abs(p.sim.v) * 3.6),
     Channel("long_g", "motion", "g", "+ accelerating, - braking", lambda p: p.accel / GRAVITY),
     Channel("lat_g", "motion", "g", "+ turning left", lambda p: p.sim.v * p.yaw_rate / GRAVITY),
     Channel("yaw_rate", "motion", "deg/s", "+ turning left", lambda p: np.degrees(p.yaw_rate)),
@@ -111,7 +124,7 @@ COMMON: tuple[Channel, ...] = (
     Channel("steer_input", "driver", "%", "+ left", lambda p: 100 * p.sim.last_steer),
     Channel("steer_angle", "driver", "deg", "at the road wheels, + left", lambda p: np.degrees(p.sim.steer)),
     Channel("grip_used", "grip", "%", "share of the grip available; of the busier axle where there are two", lambda p: 100 * p.sim.load),
-    Channel("grip_limit", "grip", "g", "grip available at this speed", lambda p: p.sim.car.grip(p.sim.v) / GRAVITY),
+    Channel("grip_limit", "grip", "g", "grip of the car as built at this speed, on new tyres and a dry road", lambda p: p.sim.car.grip(p.sim.v) / GRAVITY),
     Channel("aero_grip", "grip", "g", "part of grip_limit that comes from speed",
             lambda p: (p.sim.car.grip(p.sim.v) - p.sim.car.grip(0.0)) / GRAVITY),
     Channel("distance", "position", "m", "along the centreline from the line", lambda p: p.sim.s),
@@ -141,7 +154,7 @@ DYNAMIC: tuple[Channel, ...] = (
     Channel("air_drag", "aero", "kN", "", _force("drag", 1e-3)),
     Channel("lift_to_drag", "aero", "", "downforce per drag", _lift_to_drag),
     Channel("aero_balance", "aero", "%", "share of the downforce on the front axle", _aero_balance),
-    Channel("brake_share", "brakes", "%", "share of the braking done by the front axle, only while braking", _brake_share),
+    Channel("brake_share", "brakes", "%", "share of the disc braking done in front, only while braking; the motor brakes the rear too", _brake_share),
     Channel("car_mass", "chassis", "kg", "with driver and fuel", lambda p: p.sim.mass),
     Channel("body_slip", "motion", "deg", "angle between where the car points and where it goes, + moving left",
             lambda p: np.degrees(np.arctan2(p.sim.vy, np.maximum(np.abs(p.sim.v), 1.0)))),
@@ -211,6 +224,10 @@ WISHED: tuple[Channel, ...] = (  # what a real car also measures
 )
 
 
+# What a car does not do while something else moves it, such as the pit lane: nothing updates these then
+IDLE = {"ers_deploy", "turbine_power", "fuel_flow", "grip_used"}
+
+
 def channels(car, wearing: bool = False, extra: tuple[Channel, ...] = ()) -> tuple[Channel, ...]:
     """Every channel for this car: the ones it computes, then the ones it lacks. A name listed again in `extra`
     replaces the earlier one: the effect knows better."""
@@ -246,30 +263,35 @@ class Telemetry:
         self.channels = channels(sim.car, sim.wearing is not None, extra)
         self._read = [ch for ch in self.channels if ch.modelled]
         self._column = {ch.name: i for i, ch in enumerate(self._read)}
+        self._idle = [i for name, i in self._column.items() if name in IDLE]
         self.events: deque = deque(maxlen=None if keep is None else 200)
         self._rows = [deque(maxlen=keep) for _ in range(n)]
         self._laps: list[list[Lap]] = [[] for _ in range(n)]
-        self._reference: list = [None] * n  # best flying lap as (metres, seconds) arrays
+        self._reference, self._last = [None] * n, [None] * n  # best and latest flying lap as (metres, seconds) arrays
         self._stint, self._seen = np.zeros(n, dtype=int), np.full(n, -1)
         self._was_off = np.zeros(n, dtype=bool)
+        self._carried = sim.held.copy()
+        self.live = np.zeros(n, dtype=bool)  # cars whose latest values are of this moment
         self._v, self._heading, self._t, self._progress = (np.full(n, np.nan) for _ in range(4))
         self._timing = [_Timing(0) for _ in range(n)]
-        self._files = _Files(folder, n, labels, self.channels) if folder else None
+        self._files = LogFiles(folder, n, labels, self.channels) if folder else None
 
     def record(self) -> None:
         sim = self.sim
         for c in np.flatnonzero(sim.spawns != self._seen):
             self._begin_stint(c)
-        moved = sim.t > self._t  # cars that are out or finished are not simulated and not logged
+        moved = self.live = sim.t > self._t  # cars that are out or finished are not simulated and not logged
         dt = np.where(moved, sim.t - self._t, np.nan)
         progress = sim.start + sim.travelled
-        lap, sector, lap_time, delta = np.zeros((4, sim.n_cars))
+        timed = np.zeros((5, sim.n_cars))  # as _lap_state gives them
         for c in np.flatnonzero(moved):
             if not sim.off[c]:
                 self._time_marks(c, progress[c])
-            lap[c], sector[c], lap_time[c], delta[c] = self._lap_state(c, progress[c])
-        step = Step(sim, (sim.v - self._v) / dt, (sim.heading - self._heading) / dt, self._stint, lap, sector, lap_time, delta)
+            timed[:, c] = self._lap_state(c, progress[c])
+        step = Step(sim, (sim.v - self._v) / dt, _turned(sim.heading, self._heading) / dt, self._stint, *timed)
         values = np.column_stack([np.asarray(ch.read(step), dtype=np.float64) for ch in self._read])
+        values[np.ix_(self._carried, self._idle)] = 0.0
+        self._carried = sim.held.copy()  # who will be moved by something else in the next step
         for c in np.flatnonzero(moved):
             self._rows[c].append(values[c])
             if self._files:
@@ -307,27 +329,29 @@ class Telemetry:
     def _finish_lap(self, c: int, k: int) -> None:
         timing = self._timing[c]
         times = [timing.marks.get(k - i) for i in range(SECTORS, -1, -1)]
-        trace, timing.trace = timing.trace, []
+        trace, timing.trace, self._last[c] = timing.trace, [], None
         if None in times:  # the car joined part-way round this lap
             return
         lap = Lap(times[-1] - times[0], tuple(b - a for a, b in zip(times, times[1:])), standing=times[0] == 0.0)
         best = self.best_lap(c)
         self._laps[c].append(lap)
         self._event(c, "lap", lap_time=round(lap.time, 3), sectors=[round(x, 3) for x in lap.sectors], standing=lap.standing)
-        if not lap.standing and (best is None or lap.time < best):
-            self._reference[c] = np.array(trace + [(self._length(c), lap.time)]).T
+        if lap.standing:
+            return
+        self._last[c] = np.array(trace + [(self._length(c), lap.time)]).T
+        if best is None or lap.time < best:
+            self._reference[c] = self._last[c]
 
-    def _lap_state(self, c: int, progress: float) -> tuple[float, float, float, float]:
+    def _lap_state(self, c: int, progress: float) -> tuple[float, ...]:
         timing, length = self._timing[c], self._length(c)
         sector = (timing.next_mark - 1) % SECTORS + 1
         line = (timing.next_mark - 1) // SECTORS * SECTORS
         if line not in timing.marks:
-            return 0, sector, np.nan, np.nan
+            return 0, sector, np.nan, np.nan, np.nan
         metres, seconds = progress - line / SECTORS * length, self.sim.t[c] - timing.marks[line]
         timing.trace.append((metres, seconds))
-        reference = self._reference[c]
-        delta = np.nan if reference is None else seconds - np.interp(metres, *reference)
-        return line // SECTORS + 1, sector, seconds, delta
+        deltas = (np.nan if ref is None else seconds - np.interp(metres, *ref) for ref in (self._reference[c], self._last[c]))
+        return line // SECTORS + 1, sector, seconds, *deltas
 
     def _event(self, c: int, event: str, **details) -> None:
         sim = self.sim
@@ -349,7 +373,11 @@ class Telemetry:
 
         The lap in progress was started by the previous driver, so it will not count either.
         """
-        self._laps[c], self._reference[c] = [], None
+        self._laps[c], self._reference[c], self._last[c] = [], None, None
+        self.void_lap(c)
+
+    def void_lap(self, c: int) -> None:
+        """The lap in progress will not count."""
         self._timing[c].marks.clear()
 
     def latest(self, c: int) -> dict[str, float]:
@@ -361,35 +389,12 @@ class Telemetry:
         rows = np.array(self._rows[c]).reshape(-1, len(self._read))
         return {name: rows[:, i] for name, i in self._column.items()}
 
+    def recent(self, c: int, names, samples: int) -> dict[str, np.ndarray]:
+        """The last samples of a few channels: the whole log is large, and charts are drawn many times a second."""
+        rows = self._rows[c]
+        last = list(islice(reversed(rows), samples))[::-1]
+        return {name: np.array([row[self._column[name]] for row in last]) for name in names}
+
     def close(self) -> None:
         if self._files:
             self._files.close()
-
-
-class _Files:
-    """car<N>.csv (one row per step), events.jsonl and channels.json, which explains the columns."""
-
-    def __init__(self, folder: Path, n_cars: int, labels, listed: tuple[Channel, ...]):
-        folder = Path(folder)
-        folder.mkdir(parents=True, exist_ok=True)
-        about = {"cars": list(labels or [f"car {c + 1}" for c in range(n_cars)]),
-                 "channels": {ch.name: {"unit": ch.unit, "group": ch.group, "about": ch.about} for ch in listed if ch.modelled},
-                 "not_modelled": {ch.name: {"unit": ch.unit, "group": ch.group, "about": ch.about}
-                                  for ch in listed if not ch.modelled}}
-        (folder / "channels.json").write_text(json.dumps(about, indent=2))
-        self._cars = [open(folder / f"car{c + 1}.csv", "w", newline="") for c in range(n_cars)]
-        self._writers = [csv.writer(f) for f in self._cars]
-        for writer in self._writers:
-            writer.writerow([ch.name for ch in listed if ch.modelled])
-        self._events = open(folder / "events.jsonl", "w")
-
-    def row(self, c: int, values: np.ndarray) -> None:
-        self._writers[c].writerow(["" if np.isnan(x) else f"{x:.4f}".rstrip("0").rstrip(".") for x in values])
-
-    def event(self, entry: dict) -> None:
-        self._events.write(json.dumps(entry) + "\n")
-        self._events.flush()
-
-    def close(self) -> None:
-        for f in (*self._cars, self._events):
-            f.close()

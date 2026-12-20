@@ -40,6 +40,10 @@ FARTHEST_M = 2.0          # farther from the line than this, it returns no more 
 SPEED_GAIN = 1.5          # m/s^2 per m/s of speed error
 MAX_SLIP = 0.1            # rad of extra steering for tyre slip
 GRIPPING, SLIDING = 0.10, 0.20   # rad of rear slip: up to the first the tyre still gains, at the second power is off
+OVERSTEER, SPINNING = np.radians(0.5), np.radians(4.0)  # rear slip beyond the front's: from the first the brakes ease, at the second they are off
+SAFE_SLIDE = np.radians(5.0)      # rear slip from which the wheel is also turned back, ahead of the peak at 8.2 degrees [E]
+CATCH = 0.5               # rad of steering taken back per step and rad of rear slip beyond that [E]
+MOST_FRONT = np.radians(8.5)      # front slip to ask for at most: past its peak a tyre turns the car less, not more [E]
 CLEAN_GRIPS = (MARGIN, 0.95, 0.92, 0.90)  # tried on the fast line; the highest at which nothing goes wrong is used
 CLEAN_LAPS = 2            # driven to find out: one from standing, one flying
 CLEAN_LIMIT_S = 400.0
@@ -206,6 +210,8 @@ class ExpertDriver:
         self.most_accel = np.full(sim.n_cars, np.inf)
         self.aside = np.zeros((3, sim.n_cars))  # where to be beside the path: m to the left, m/s, m/s^2 (race/easing.py)
         self.throttle = np.ones(sim.n_cars)  # share of the traction to accelerate with
+        self.releases_brakes = False  # in a slide, and steers against it; for cars that lose downforce by one (sim/airflow.py)
+        self.brakes = np.ones(sim.n_cars)  # share of their torque that the discs give now: the pedal makes up for the rest
         self.trust = np.ones(sim.n_cars)  # share of the dry grip to steer, brake and accelerate with
 
     @property
@@ -216,7 +222,9 @@ class ExpertDriver:
     def _locate(self) -> np.ndarray:
         """Place on the line, as a fractional index. Searches near where the car is along the road."""
         sim, k = self.sim, self.path
-        guess = np.array([np.searchsorted(self.plans[t].line.station_s, s) for t, s in zip(k, sim.s)])
+        guess = np.empty(sim.n_cars, dtype=np.int64)
+        for t in np.unique(k):
+            guess[k == t] = np.searchsorted(self.plans[t].line.station_s, sim.s[k == t])
         near = (guess[:, None] + np.arange(-12, 13)) % self._n[k][:, None]
         row = k[:, None]
         best = np.argmin((self._x[row, near] - sim.x[:, None]) ** 2 + (self._y[row, near] - sim.y[:, None]) ** 2, axis=1)
@@ -282,7 +290,14 @@ class ExpertDriver:
         if sim.car.dynamic:  # its tyres need slip to turn the car
             slip = sim.force[:, FORCE["slip_rear"]] - sim.force[:, FORCE["slip_front"]]
             steer = steer + np.clip(slip, -MAX_SLIP, MAX_SLIP)
-        return steer
+        return self._caught(steer) if self.releases_brakes else steer
+
+    def _caught(self, steer) -> np.ndarray:
+        """`steer`, turned back while the rear slides, and never so far that the front slides past its peak."""
+        rear, front = self.sim.force[:, FORCE["slip_rear"]], self.sim.force[:, FORCE["slip_front"]]
+        steer = steer + CATCH * (rear - np.clip(rear, -SAFE_SLIDE, SAFE_SLIDE))
+        rolling = self.sim.steer + front  # the angle at which the front wheels would not slip at all
+        return np.clip(steer, rolling - MOST_FRONT, rolling + MOST_FRONT)
 
     def _pedal(self, v, want, slope, sideways) -> np.ndarray:
         """Pedal for an acceleration (m/s^2, as felt on a level road plus the pull of the hill)."""
@@ -300,4 +315,8 @@ class ExpertDriver:
         force = (want + car.drag_force(v) / car.mass) * car.mass * car.rotating
         push = np.minimum(force * v / car.power, car.traction_pedal(v, spare * self.trust) * held * self.throttle)
         most = self.trust * car._at("stop", v) * np.maximum(spare, BRAKE_KEPT) * car.mass * car.rotating
-        return np.where(force >= 0, push, np.maximum(force, -most) / car.brake_force)
+        brakes = np.maximum(force, -most) / (car.brake_force * self.brakes)
+        if self.releases_brakes:
+            beyond = slip - np.abs(sim.force[:, FORCE["slip_front"]])
+            brakes = np.maximum(brakes, -1.0) * np.clip((SPINNING - beyond) / (SPINNING - OVERSTEER), 0.0, 1.0)
+        return np.where(force >= 0, push, brakes)

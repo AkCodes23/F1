@@ -17,6 +17,10 @@ class Theme:
     zenith: tuple = (0.22, 0.45, 0.78)
     clouds: float = 0.45
     street: bool = False    # walls and buildings close to the road, pavement instead of grass
+    runoff: tuple | None = None   # colour of painted asphalt beside the road; None: bare asphalt
+    mounds: int = 0         # dunes or grassy knolls near the road
+    mound_colour: tuple = (0.62, 0.60, 0.42)
+    arena: bool = False     # a large oval stadium, as near to the circuit as there is room
 
 
 GREEN, LUSH, DRY, SAND = (0.33, 0.47, 0.20), (0.26, 0.43, 0.19), (0.50, 0.49, 0.27), (0.76, 0.65, 0.47)
@@ -40,4 +44,12 @@ THEMES: dict[str, Theme] = {
     "Singapore": Theme(LUSH, 900, "palm", 200, (20, 170), 60, clouds=0.55, street=True),
     "Jeddah": Theme(SAND, 450, "palm", 130, (8, 50), 50, street=True, **DESERT),
     "Baku": Theme(DRY, 450, "broadleaf", 280, (12, 55), 260, (0.50, 0.45, 0.35), clouds=0.20, street=True),
+    "Shanghai": Theme(GREEN, 1900, "broadleaf", 130, (15, 120), 30, horizon=(0.84, 0.87, 0.89), clouds=0.65),
+    "MexicoCity": Theme(DRY, 1500, "broadleaf", 260, (8, 45), 1500, (0.36, 0.40, 0.38), horizon=(0.84, 0.86, 0.87), clouds=0.40, arena=True),
+    "SaoPaulo": Theme(LUSH, 1500, "broadleaf", 330, (10, 60), 160, clouds=0.60),
+    "Imola": Theme(LUSH, 2400, "broadleaf", 70, (7, 18), 420, mounds=26, mound_colour=(0.25, 0.41, 0.18)),
+    "Lusail": Theme(SAND, 480, "palm", 90, (12, 150), 20, arena=True, **DESERT),
+    "Miami": Theme(LUSH, 1300, "palm", 110, (8, 45), 5, clouds=0.45, runoff=(0.10, 0.66, 0.70), arena=True),
+    "LasVegas": Theme(SAND, 350, "palm", 230, (12, 140), 500, street=True, **DESERT),
+    "Zandvoort": Theme((0.54, 0.54, 0.33), 420, "broadleaf", 60, (6, 25), 45, (0.60, 0.58, 0.42), clouds=0.65, mounds=170, mound_colour=(0.70, 0.65, 0.45)),
 }

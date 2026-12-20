@@ -138,11 +138,15 @@ class RaceResult:
             raise ValueError("a result needs each car once, with its laps")
         if min(self.laps) < 0 or max(self.laps) > self.planned_laps or self.planned_laps < 1:
             raise ValueError("completed laps must lie between 0 and the planned laps")
+        if not {self.fastest_lap, *self.disqualified} - {None} <= set(self.order):
+            raise ValueError("the fastest lap and disqualifications must belong to cars that started")
+        if self.green_laps is not None and not 0 <= self.green_laps <= self.planned_laps:
+            raise ValueError("green laps must lie between 0 and the planned laps")
         if not self.ranked:
             raise ValueError("every car is disqualified")
         for group in self.tied:
             places = sorted(self.classified.index(c) for c in group if c in self.classified)
-            if len(places) != len(group) or places != list(range(places[0], places[0] + len(group))):
+            if not group or len(places) != len(group) or places != list(range(places[0], places[0] + len(group))):
                 raise ValueError(f"cars {group} cannot share a place: they must be classified next to each other")
 
     @property

@@ -98,13 +98,15 @@ def test_pit_lane_starts_and_ends_on_the_road(track):
         found = track.project(x, y, hint_s=s)
         assert found.on_track
         assert track.wrap_delta(found.s - s) == pytest.approx(0.0, abs=0.5)
-    assert 0 < (p.exit_s - p.entry_s) % track.length < 800
+    assert 0 < (p.exit_s - p.entry_s) % track.length < 1300  # a real one may cut a corner
 
 
 def test_pit_lane_is_smooth_and_drivable(track):
     p = pitlane.pit_lane(track)
     assert (np.diff(p.d) > 0).all()
     turn = np.abs(np.diff(np.unwrap(p.heading)) / np.diff(p.d))
+    if p.real:  # its hairpins are driven more slowly than the limit (race/pitstops.py)
+        turn = turn[(p.d[1:] > p.box_d[0]) & (p.d[1:] < p.box_d[-1])]
     assert turn.max() * p.speed_limit ** 2 < 2.0 * 9.81
 
 
@@ -132,7 +134,7 @@ def test_pit_side_and_speed_limit():
     assert pitlane.pit_lane(monza, side="left").side == 1
     assert pitlane.pit_lane(monza, side="right").side == -1
     assert pitlane.pit_lane(monza).speed_limit == pytest.approx(80 / 3.6)
-    assert pitlane.pit_lane(melbourne).speed_limit == pytest.approx(60 / 3.6)
+    assert pitlane.pit_lane(melbourne).speed_limit == pytest.approx(80 / 3.6)  # driven there in 2025, see pitlane.py
     assert pitlane.pit_lane(monza, speed_limit_kmh=60).speed_limit == pytest.approx(60 / 3.6)
     with pytest.raises(ValueError, match="side"):
         pitlane.pit_lane(monza, side="up")

@@ -274,7 +274,7 @@ def control_channels(control) -> tuple[Channel, ...]:
     return (Channel("flag", "race", "", "at this car's place: 0 green, 1 yellow, 2 double yellow",
                     lambda p: control.flags[control.sector]),
             Channel("blue_flag", "race", "", "1 when about to be lapped", lambda p: control.blue),
-            Channel("race_control", "race", "", "0 green, 1 VSC, 2 VSC ending, 3 safety car, 4 in this lap, 5 restart",
+            Channel("race_control", "race", "", "0 green, 1 VSC, 2 VSC ending, 3 safety car, 4 in this lap, 5 restart, 6 red flag",
                     lambda p: everyone(control.state)),
             Channel("penalty", "race", "s", "added to the finishing time unless served", lambda p: control.time_penalty),
             Channel("track_limits", "race", "", "times off the track", lambda p: control.warnings))

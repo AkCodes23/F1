@@ -21,6 +21,8 @@ app = open_window("test", offscreen=True)
 RACE = TOWER + """
 from f1sim.viewer import cameras
 view = RaceView(RaceSession("Spielberg", cars=8, laps=3), "", "")
+while view.session.race.t < 0:  # the lights are on
+    view.session.step()
 view.ignore = True
 for _ in range(60):
     view.advance(0.05)
@@ -57,10 +59,13 @@ assert abs(check_projection(np.array([tuple(nose)]))[0, 0]) < 0.01
 # a click on a car in the picture: from behind the followed one, its neighbours are in sight
 view.before = view.now = view._snapshot()
 view.set_view("chase")
+view.hud.tower.change_columns()
+view.hud.tower.change_columns()  # the narrow board covers no car
 view.advance(0.05)
 points = check_projection(np.column_stack([view.now[:, 0], view.now[:, 2] + 0.5, view.now[:, 1]]))
 inside = [c for c in range(8) if points[c, 2] > 1 and abs(points[c, 0]) < 0.4 and abs(points[c, 1]) < 0.3]
-target = min(inside, key=lambda c: points[c, 2] if c != view.followed else 1e9)
+clear = lambda c: min([np.hypot(*(points[c, :2] - points[o, :2])) for o in range(8) if 0 < points[o, 2] < points[c, 2]], default=9.0)
+target = max((c for c in inside if c != view.followed), key=clear)  # the one that nothing nearer covers
 view.click(*points[target, :2])
 assert view.view == "onboard" and view.followed == target
 
@@ -109,6 +114,8 @@ me = session.player
 view.advance(0.05)
 assert view.followed == me and view.view == "chase" and view.hud.hint.visible and "Box" in view.hud.bar.regions
 assert next(r.name for r in view.hud.rows if r.car == me) == "You"
+while session.race.t < 0:  # the lights are on
+    view.advance(0.05)
 held_keys["w"] = 1
 for _ in range(80):
     view.advance(0.05)
@@ -127,6 +134,41 @@ assert not session.player_called
 for _ in range(300):
     view.hud.advance(0.05)
 assert not view.hud.hint.visible
+"""
+TAKE = TOWER + """
+from ursina import held_keys
+session = RaceSession("Spielberg", cars=6, laps=3)
+view = RaceView(session, "", "")
+view.ignore = True
+for _ in range(60):
+    view.advance(0.05)
+assert view.player is None and "Drive" in view.hud.bar.regions and "Box" not in view.hud.bar.regions
+view.play.faster()
+view.follow(3)
+view.input("g")
+assert view.player == session.player == 3 and view.play.rate == 1 and "Box" in view.hud.bar.regions
+held_keys["s"] = 1
+for _ in range(10):
+    view.advance(0.05)
+held_keys["s"] = 0
+assert session.sim.last_pedal[3] == -1 and view.hud.hint.visible
+assert view.hud._words(next(r for r in view.hud.rows if r.car == 3)).endswith("you are driving")
+view.input("h")
+assert view.hud.help.visible
+view.input("h")
+view.input("tab")
+other = view.followed
+view.input("g")  # straight from one car to another
+assert session.player == other != 3
+view.click(*middle(view, view.hud.bar, "Drive"))
+assert session.player is None and "Box" not in view.hud.bar.regions
+view.advance(0.05)
+assert not view.hud.hint.visible
+session.race.out[2] = True
+view.follow(2)
+view.input("g")
+assert session.player is None and view.hud.loading.visible  # says why
+app.step()
 """
 EMPTY = """
 import math
@@ -170,6 +212,10 @@ def test_clicks_keys_and_views_in_a_race():
 
 def test_you_can_drive_in_the_race_with_keys_and_a_gamepad():
     run(DRIVE)
+
+
+def test_you_can_take_over_the_car_you_follow_and_give_it_back():
+    run(TAKE)
 
 
 def test_an_empty_text_has_a_finite_place():

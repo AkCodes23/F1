@@ -1,129 +1,162 @@
-# Calibration of the car "f1-2025" against real laps
+# Calibration of the car "f1-2025-calibrated" against real laps
 
-Measured 2026-12-20. The car "f1-2025" was left as it is. The proposal is in the simulator as the car "f1-2025-calibrated".
+Measured 2026-12-20. The car "f1-2025" was left as it is: old results and trained drivers belong to it.
 
-    python -m f1sim.validate_car                 the car as it is      (add --proposed for the new values)
-    python -m f1sim.validate_car --edges         lap time against how much road may be used
-    python -m f1sim.validate_car --fit           the fit behind the values
-    python -m f1sim.validate_car Spielberg --model runs/realistic_car_fasttd3/best.zip
+    python -m f1sim.calibrate                     the calibrated car: ideal and driven laps against real ones
+    python -m f1sim.calibrate --car f1-2025       another car
+    python -m f1sim.calibrate --tyres             the fit of the tyre grip (some minutes)
+    python -m f1sim.validate_car --proposed       the ideal lap only, with more detail
+    python -m f1sim.validate_car --fit            the fit of power, drag, flap, brakes and traction
 
-The figures here are fitted to OpenF1 laps. The raw laps are not in this repository; fetch them for your own use with
-`tools/fetch_real_laps.py`.
+The figures here are derived from OpenF1 laps that are kept for use on this computer, not for redistribution. Settle that
+before publishing this file, as for `data/tracks_v2/SOURCE.md`.
+
+There were two rounds. Round 1 set power, drag, flap, brakes and traction, and left the tyres alone because our racing line
+was too slow to judge them. Round 2 came after the line of least lap time (`track/fast_line.py`). It is made anew for every car
+tried, and the car is judged twice: by its ideal lap and by the lap that our rule-based driver drives.
 
 ## Result
 
-1. **Braking is too strong, the clearest fault.** 260 to 160 km/h takes 0.75 s; the real cars needed 0.86 s (fit circuits).
-   It shows on every group of circuits, on straight-line samples alone, and on the paths of all four trained drivers replayed.
-2. **Power and drag both look too low.** They nearly cancel, which hid it. The old fit pooled Monza, which has the smallest
-   wings and many of the high-speed samples, with the others under one drag value.
-3. **Driving out of slow corners looks too slow**, so traction is probably too low. Part of that gap comes from our racing line.
-4. **Grip cannot be judged from the ideal lap.** It is 9 to 17% too slow in fast corners, but mainly because of our line.
-5. **The proposal takes back about half of the 0.9 s by which the best driver beats the Spielberg pole lap.**
+1. **The tyres had too much grip.** On the faster line the ideal lap of round 1 was 5.7% faster than the real laps of the fit
+   circuits and 6.2% faster on the check circuits. With 13% less tyre grip that is 1.8% and 2.6%.
+2. **The car's limits fit better now, the laps of our driver fit worse.** On the check circuits its lap goes from 1.1% too fast to
+   2.6% too slow. The old car hid a slow driver behind too much grip.
+3. **The size of the correction rests on an assumption**: how far a real driver is from the ideal lap (see "How the grip was found").
+4. **One drag value cannot serve all circuits.** Monza needs 1.11 m2, Budapest 1.53 m2. This needs wings per circuit.
 
-## Proposed values
+## Values
 
-| Number | Now | Proposed | Confidence | Why |
-|---|---|---|---|---|
-| `power` | 555 kW | 625 kW | medium | separate fits agree: 625 (fit), 616 (check), 615 (other), 636 kW (estimated widths), if power is the same at all speeds |
-| `drag_area` | 0.99 m2 | 1.40 m2 | medium as an average | median of the fit circuits. Really a wing setting: 1.10 Monza, 1.17 Silverstone, 1.42 Suzuka, 1.52 Budapest |
-| `drs_drag` | 0.84 | 0.78 | low to medium | check circuits alone give 0.84, "other" 0.76 |
-| share of grip used in braking (new) | 0.95 (`COMBINED_CAP`) | 0.70 | high that it is lower, medium on the size | 0.68 to 0.75 for other lines; check circuits 0.62, other 0.66 |
-| `traction` | 0.60 | 0.66 | low to medium | see below; 0.60 to 0.72 is possible |
+| Number | f1-2025 | Round 1 | Now | Confidence | Why |
+|---|---|---|---|---|---|
+| `mu_front`, `mu_rear` | 2.37, 2.58 | same | 2.06, 2.24 | high that it is lower, medium on the size | 0.87 of the old grip; corner times on the fit circuits ask for 0.87 to 0.88, and 0.84 to 0.91 when one circuit is left out |
+| `brake_grip` | 0.95 | 0.665 | 0.774 | as in round 1 | the same braking force as before: 0.774 x 0.87 = 0.67 |
+| `traction` | 0.60 | 0.66 | 0.85 | low to medium | driving out of corners, fit circuits only; see below |
+| `power` | 555 kW | 625 kW | 625 kW | medium | found again from straights alone: 625 (fit), 616 (check), 615 kW (other) |
+| `drag_area` | 0.99 m2 | 1.40 m2 | 1.40 m2 | medium as an average | median of the fit circuits 1.39; changing it helps Monza and hurts Budapest or the reverse |
+| `drs_drag` | 0.84 | 0.78 | 0.78 | low to medium | 0.79 (fit), 0.84 (check), 0.76 (other) |
+| `lift_area` | 5.6 m2 | 5.6 m2 | 5.6 m2 | low | cannot be told from tyre grip, see below |
 
-- Power and drag must change together. One without the other makes the car worse.
-- The braking share is `DynamicCar.brake_grip`, felt by the physics and the planning alike. `TrialCar.brake_share` 0.70 counts on top of the
-  0.95 of `COMBINED_CAP`, so it equals `brake_grip` 0.665 (mean difference 0.01% between 90 and 310 km/h, 5% at worst).
-- Lowering only `brake_force` (to 30 kN) mends 260-160 km/h but not 160-100 km/h, and makes the hardest braking 18% too weak.
-  `brake_force` stays at 40 kN: the laps allow about 38 to 48 kN.
-- Grip, downforce and everything else: no change proposed.
-
-**Traction.** The automatic fit gives 0.72 (0.70 to 0.75 for other lines), but it times the exits on our racing line, which is a poor one.
-On the paths of the trained drivers at Spielberg, 90 to 140 km/h takes 1.25 s now, 1.15 to 1.17 s with 0.66 and 1.05 to 1.08 s with 0.72;
-the real car took 1.19 s. That is one exit. The acceleration of the real cars without any line (under 1 g of cornering) puts 0.66 near the
-upper quarter of the samples at 110 to 130 km/h and 0.72 near the top tenth at 130 to 150 km/h. So 0.66 was set by hand, after seeing both.
+Most grip in a corner, in g: 2.3 at 72 km/h (was 2.7), 3.7 at 180 (4.2), 4.9 at 252 (5.6), 5.8 at 306 (6.7).
 
 ## Before and after
 
-Mean difference, simulated minus real, with the line 0.0 m from the white lines. Circuits used for fitting: Monza, Budapest, Spielberg,
-Sakhir. Check: Silverstone, Suzuka. Other: Spa, Montreal, Austin. One real lap per circuit, so 4, 2 and 3 laps.
+Both on the fastest line of the car in question. Mean error, simulated against real; in brackets the mean size of the error. "Before" is
+round 1. **Check circuits: Silverstone and Suzuka, never used to choose a value.** Fit: Monza, Budapest, Spielberg, Sakhir.
+The last column says what happened to the size of the error on the check circuits.
 
-| Quantity | Fit: before | after | Check: before | after | Other: before | after | Events (fit/check/other) |
-|---|---|---|---|---|---|---|---|
-| Lap time | -2.5% | -1.6% | -2.8% | -1.5% | -1.9% | -0.8% | 4/2/3 |
-| Speed along the lap, rms, km/h | 11.1 | **12.7** | 13.6 | 12.0 | 11.1 | **12.1** | 4/2/3 |
-| Mean speed along the lap | +0.8% | -0.3% | +1.7% | -0.1% | +0.8% | -0.6% | 4/2/3 |
-| Top speed, DRS open, km/h | +6.4 | -1.3 | +12.3 | +4.8 | +4.9 | -4.5 | 4/2/3 |
-| Top speed, DRS closed, km/h | +7.2 | -4.1 | +15.2 | +6.3 | +8.2 | +0.1 | 4/2/3 |
-| Top speed, mean size of the error, km/h | 8.6 | 8.7 | 12.4 | 4.8 | 5.0 | **5.3** | 4/2/3 |
-| Braking 260-160 km/h, time | -12.5% | +1.1% | -22.0% | -9.3% | -14.2% | -0.4% | 13/5/11 |
-| Braking 260-160 km/h, distance | -13.3% | 0.0% | -23.0% | -10.0% | -15.1% | -1.1% | 13/5/11 |
-| Braking 160-100 km/h, time | -16.1% | -3.4% | -18.5% | -6.8% | -22.4% | -15.4% | 6/1/7 |
-| Hardest braking | +4.9% | -4.9% | +20.5% | +5.6% | +5.3% | +0.4% | 4/2/3 |
-| Driving out 90-140 km/h, time | +26.3% | +18.6% | +18.9% | +11.5% | +20.1% | +13.8% | 4/1/7 |
-| Driving out 120-160 km/h, time | +4.2% | +1.2% | +11.4% | +5.7% | +25.2% | +17.9% | 10/4/10 (fit after: 8) |
-| Driving out 160-220 km/h, time | +1.5% | **-4.6%** | +2.7% | **-3.2%** | -2.5% | **-8.0%** | 15/6/12 |
-| Slowest speed, slow corners (under 120 km/h) | +4.2% | +4.1% | +3.8% | +3.8% | +0.4% | +0.4% | 10/6/11 |
-| Slowest speed, medium (120-200) | -4.0% | -4.0% | -5.8% | -5.9% | -6.1% | -6.2% | 13/5/8 |
-| Slowest speed, fast (200-300) | -11.2% | -11.2% | -16.7% | -16.7% | -9.1% | -9.2% | 9/4/5 |
+| Ideal lap | Fit: before | now | Check: before | now | Check events | Check |
+|---|---|---|---|---|---|---|
+| Lap time | -5.7% | -1.8% | -6.2% | -2.6% | 2 | better |
+| Mean speed along the lap | +3.6% | +0.5% | +4.1% | +1.2% | 2 | better |
+| Speed along the lap, rms, km/h | 17.5 | 13.0 | 18.1 | 11.5 | 2 | better |
+| Slowest speed, slow corners | +26.1% (26.1) | +11.0% (13.3) | +25.6% (25.6) | +10.4% (12.1) | 6 | better |
+| Slowest speed, medium corners | +18.5% (18.5) | +4.6% (6.7) | +14.2% (14.2) | +0.7% (2.5) | 5 | better |
+| Slowest speed, fast corners | +14.1% (14.1) | +1.3% (4.1) | +19.2% (19.2) | +5.1% (5.1) | 4 | better |
+| Time through slow corners | -14.1% (14.1) | -6.6% (7.3) | -14.2% (14.2) | -5.2% (6.1) | 6 | better |
+| Time through medium corners | -12.8% (12.8) | -3.0% (6.0) | -10.5% (10.5) | +1.3% (2.0) | 5 | better |
+| Time through fast corners | -11.1% (11.1) | -0.5% (3.9) | -14.9% (14.9) | -3.8% (3.8) | 4 | better |
+| Speed at the end of straights | +5.5 km/h (4.0%) | +2.4 (2.9%) | +4.0 km/h (3.1%) | +2.0 (2.5%) | 13 | better |
+| Starts to brake later by | +5 m (8) | +3 m (7) | -3 m (15) | -10 m (10) | 11, 10 | smaller errors, but now all one way |
+| Hardest braking | -5.6% (8.3) | -5.7% (8.1) | +8.6% (8.6) | +4.5% (4.5) | 2 | better |
+| Braking 260-160 km/h, time | +6.3% (8.6) | -0.1% (7.3) | -3.5% (9.9) | -9.2% (9.2) | 4, 5 | bias **worse**, size about the same |
+| Braking 160-100 km/h, time | +2.5% (20.3) | +4.6% (27.2) | -10.1% | **-19.9%** | 1 | **worse**, one stop |
+| Driving out 90-140 km/h, time | +9.6% | +1.6% (13.0) | +25.8% | -8.1% | 1 | better, one exit |
+| Driving out 120-160 km/h, time | +22.6% (27.7) | -0.9% (12.2) | +8.4% (8.4) | -5.8% (5.8) | 2 | better |
+| Driving out 160-220 km/h, time | +0.7% (5.1) | **-3.5% (6.9)** | -0.9% (7.3) | -0.4% (6.9) | 4, 6 | about the same |
 
-Bold: worse than before. The standard error is about 3 to 4% of the value for 260-160 km/h and 10% or more for 160-100 km/h;
-`validate_car` prints it for every number.
+| Lap of our driver | Fit: before | now | Check: before | now | Check events | Check |
+|---|---|---|---|---|---|---|
+| Lap time | -0.2% (2.3) | **+3.5% (3.9)** | -1.1% (1.1) | **+2.6% (2.6)** | 2 | **worse** |
+| Mean speed along the lap | -0.7% (1.7) | **-3.1% (3.2)** | -0.1% (1.0) | **-2.8% (2.8)** | 2 | **worse** |
+| Speed along the lap, rms, km/h | 12.4 | **16.2** | 10.9 | **14.5** | 2 | **worse** |
+| Slowest speed, slow corners | +10.9% (12.6) | -0.3% (10.6) | +13.9% (13.9) | +1.7% (6.9) | 6 | better |
+| Slowest speed, medium corners | +4.8% (7.8) | **-7.2% (8.4)** | +2.3% (3.2) | **-9.1% (9.1)** | 5 | **worse** |
+| Slowest speed, fast corners | +0.2% (6.1) | **-10.7% (11.1)** | +5.8% (5.8) | **-6.5% (6.5)** | 4 | **worse** |
+| Time through slow corners | -4.4% (6.3) | +2.7% (**7.9**) | -6.6% (6.6) | +2.1% (5.0) | 6 | better |
+| Time through medium corners | -2.8% (6.3) | **+7.3% (8.2)** | -0.7% (3.6) | **+10.7% (10.7)** | 5 | **worse** |
+| Time through fast corners | +0.5% (5.8) | **+11.9% (12.0)** | -4.8% (4.8) | **+6.7% (6.7)** | 4 | **worse** |
+| Speed at the end of straights | +0.4 km/h (2.3%) | -2.1 (2.1%) | -1.5 km/h (2.0%) | **-3.9 (2.2%)** | 13 | **worse** |
+| Starts to brake later by | +4 m (7) | 0 m (9) | +2 m (18) | -14 m (14) | 11 | smaller errors, but now all one way |
+| Hardest braking | -7.2% (9.3) | -8.1% (9.8) | +1.2% (1.3) | +0.7% (0.7) | 2 | better |
+| Braking 260-160 km/h, time | +0.9% (8.2) | +2.1% (**13.0**) | -3.5% (9.0) | -2.7% (**13.8**) | 5, 4 | bias better, size **worse** |
+| Driving out 90-140 km/h, time | +23.5% | +3.0% (3.9) | +15.1% | -7.7% (7.7) | 1, 2 | better |
+| Driving out 120-160 km/h, time | +14.9% (18.0) | -2.5% (13.8) | +20.7% (20.7) | +1.2% (5.8) | 3, 4 | better |
+| Driving out 160-220 km/h, time | +0.4% (6.3) | -0.1% (7.3) | +4.1% (6.7) | +2.3% (5.0) | 6 | better |
 
-Full throttle on straights, size of the error in m/s2 at the real samples (median per lap, then mean over laps): fit 0.67 to **0.78**,
-check 0.85 to 0.61, other 0.56 to **0.67**. So the circuits kept out of the fit are split: one group better, one worse. The cause is
-that one drag value cannot serve all wings. Monza shows it most: its ideal lap goes from 0.992 to 1.009 of the real one, with a top speed
-16 km/h too low; Spa loses 12 km/h. `car/setup.py` would give the new car about 1.06 m2 with the smallest wings, close to the 1.10 m2 measured at Monza.
+Placed between the two laps as explained below, the time through the corners of the check circuits goes from -8.6% to +0.5% (slow), from
+-9.9% to +2.3% (medium) and from -12.0% to -0.1% (fast). These are the numbers the tyres were fitted to, on the other circuits.
 
-| Flat road | Now | Proposed | Range used in tests/test_dynamic_car.py |
-|---|---|---|---|
-| 0-100 km/h | 2.90 s | 2.61 s | 2.0-3.1 s, about 2.6 s usually quoted |
-| 0-200 km/h | 5.31 s | 4.84 s | 4.0-5.8 s |
-| 300-0 km/h | 2.41 s, 83 m | 3.23 s, 104 m | 60-130 m |
+### Which part is the car, which part the driver
 
-Those ranges are the project's own "commonly quoted" figures; no published source for them is on this computer.
+A right car driven perfectly should be a little faster than a real lap. On the check circuits the car's own limits are 2.6% faster than
+the real lap and our driver is 2.6% slower. So of the 5.2% between the two nothing speaks for a car that is too slow: **the 2.6% that a
+viewer sees is the driver.** It plans with at most 98% of the grip and stays 1 m from the lines, and in medium and fast corners it
+gives away 7 to 12% of the time. The ideal lap being 2.6% too fast may be a driver error every real lap has, or grip that is still too
+high; these laps cannot tell.
 
-| Circuit | Group | Real lap, s | Ideal/real now | Proposed |
-|---|---|---|---|---|
-| Monza | fit | 78.79 | 0.992 | 1.009 |
-| Budapest | fit | 74.89 | 0.970 | 0.975 |
-| Spielberg | fit | 63.97 | 1.001 | 1.006 |
-| Sakhir | fit | 89.17 | 0.944 | 0.952 |
-| Silverstone | check | 84.89 | 0.979 | 0.993 |
-| Suzuka | check | 86.98 | 0.965 | 0.977 |
-| Spa | other | 100.56 | 0.988 | 1.007 |
-| Montreal | other | 70.90 | 0.992 | 0.999 |
-| Austin | other | 92.33 | 0.965 | 0.970 |
-| Melbourne | width estimated | 75.10 | 0.977 | 0.991 |
-| Catalunya | width estimated | 71.38 | 0.961 | 0.971 |
-| Yas Marina | width estimated | 82.21 | 0.966 | 0.975 |
-| Monaco | width estimated | 69.95 | 0.920 | 0.925 |
-| Singapore | width estimated | 89.16 | 0.921 | 0.926 |
-| Jeddah | width estimated | 87.29 | 0.956 | 0.967 |
-| Baku | width estimated | 100.20 | 0.927 | 0.939 |
+| Circuit | Group | Real, s | Ideal before | now | Driver before | now |
+|---|---|---|---|---|---|---|
+| Monza | fit | 78.79 | 75.93 | 78.57 | 80.50 | 82.80 |
+| Budapest | fit | 74.89 | 69.57 | 73.25 | 74.24 | 77.95 |
+| Spielberg | fit | 63.97 | 61.68 | 64.18 | 65.30 | 67.50 |
+| Sakhir | fit | 89.17 | 81.60 | 84.59 | 85.60 | 88.45 |
+| Silverstone | check | 84.89 | 80.05 | 83.07 | 84.24 | 87.22 |
+| Suzuka | check | 86.98 | 81.10 | 84.36 | 85.75 | 89.13 |
+| Spa | other | 100.56 | 97.39 | 100.60 | 102.03 | 105.60 |
+| Montreal | other | 70.90 | 67.82 | 70.02 | 72.30 | 74.39 |
+| Austin | other | 92.33 | 85.84 | 89.09 | 90.69 | 94.87 |
+| Melbourne | width estimated | 75.10 | 71.08 | 73.45 | 75.12 | 77.51 |
+| Catalunya | width estimated | 71.38 | 66.20 | 69.01 | 70.12 | 73.35 |
+| Yas Marina | width estimated | 82.21 | 76.92 | 79.94 | 81.31 | 84.40 |
+| Monaco | width estimated | 69.95 | 61.48 | 64.26 | 67.96 | 70.90 |
+| Singapore | width estimated | 89.16 | 78.38 | 82.00 | 84.14 | 87.69 |
+| Jeddah | width estimated | 87.29 | 78.71 | 82.39 | 85.60 | 88.90 |
+| Baku | width estimated | 100.20 | 90.76 | 93.85 | 96.55 | 99.54 |
 
-Lap time was never fitted. Two errors pull it in opposite directions: an ideal lap has no driver error and no delay between braking,
-turning and driving out, which makes it too fast; our line makes it too slow. A ratio near 1 is therefore no proof of a right car.
+Lap time was never fitted.
 
-## Why grip is left alone
+## How the grip was found
 
-A fit to the slowest corner speeds asked for 9 to 13% more grip between 216 and 288 km/h. It was rejected. The slowest speeds
-in the four fast corners of Spielberg, in km/h:
+- **Between two laps.** The ideal lap alone asks for about 0.83 of the old grip, our driver's lap alone for about 0.96. A real driver is
+  somewhere between. Where, was taken from three trained drivers (fasttd3, apprentice, flashsac) with the car "f1-2025" at Spielberg:
+  20% of the way to the ideal lap in slow corners, 88% in medium and 63% in fast ones. **One circuit, another car, simulated drivers: this
+  is the weakest link.** Moving all three by 20 points moves the result between 0.85 and 0.90.
+- **The size.** The first fit gave 0.874 from corner times and 0.853 from slowest speeds; 0.87 was taken. `calibrate --tyres`, run
+  afterwards with the new traction, gives 0.884, and 0.903, 0.870, 0.855 and 0.906 without Monza, Budapest, Spielberg and Sakhir. The
+  values were not moved again: the difference is smaller than that spread.
+- **Tyres, not downforce.** If downforce were wrong, slow corners would ask for another correction than fast ones. Alone, slow corners ask
+  for 0.91, medium for 0.84 and fast for 0.91. No mix of tyres and downforce gives that pattern. With both free, the downforce area jumps
+  between 4.8 and 9.0 m2 when one circuit is left out, and the fit hardly improves. So only the tyres were changed.
+- **Braking force was kept.** Round 1 measured it from timed stops. `brake_grip` went up by as much as the tyres went down.
+- **Traction** was chosen on the fit circuits among 0.70, 0.774 (the force of round 1), 0.85 and 0.92. Driving out from 120 to 160 km/h is
+  off by +3% (ideal) and -2% (driven) with 0.85, and by +10% and +6% with 0.774. It drives 12% harder than round 1. This disagrees with
+  round 1, which saw so much force only in the top tenth of real samples at 130 to 150 km/h; the check circuits, with one to four exits,
+  now drive out up to 8% too quickly. It was not lowered for that, because the check circuits are not for tuning.
 
-| Lap | 1 | 2 | 3 | 4 |
-|---|---|---|---|---|
-| Real | 207 | 233 | 260 | 201 |
-| Ideal lap on our line | 176 | 198 | 233 | 171 |
-| Ideal lap on the path fasttd3 drove, same car | 212 | 260 | 276 | 188 |
-| fasttd3 | 215 | 251 | 276 | 206 |
+## Drag and downforce per circuit
 
-With today's grip the car is faster than the real one in three of the four, once it is on a better path. The line with the least
-curvature is not the fastest: at Spielberg it costs 1.5 s (2.3%) against that path, where `track/line.py` assumes about 1%. That path goes
-up to 0.39 m over the white lines, which explains at most 0.5 s of it. One circuit only: no driver was trained with this car elsewhere.
+What each circuit would need with the other values above. Drag comes from full throttle on straights, so no line is involved.
 
-Slow corners point the other way: 4% too fast on the fit and check circuits. The likely cause is again the line. On the path of fasttd3
-the same car is slower than the real one in both slow corners of Spielberg (66 against 74 km/h, 107 against 112).
+| Circuit | Drag area, m2 | Downforce area, m2 (16 to 84% range) |
+|---|---|---|
+| Monza | 1.11 | 4.8 (4.5-5.0) |
+| Spa | 1.21 | 5.6 (5.4-5.7) |
+| Silverstone | 1.25 | 5.5 (5.2-5.7) |
+| Spielberg | 1.30 | 6.9 (6.8-7.1) |
+| Montreal | 1.36 | 5.5 (4.8-6.7) |
+| Austin | 1.43 | 5.5 (5.2-5.8) |
+| Suzuka | 1.48 | 5.7 (5.6-6.0) |
+| Sakhir | 1.50 | 4.4 (3.5-5.2) |
+| Budapest | 1.53 | 5.9 (5.6-6.3) |
+
+The order of drag is the order of wings one would expect. It includes wind and air density (Spielberg is high up). Downforce is weak
+evidence: more at Spielberg than at Budapest and less at Sakhir than at Monza cannot be the wings, so errors of the road end up in it.
+With one drag value the ends of straights are 11 km/h too slow at Monza and 9 to 10 km/h too fast at Budapest and Sakhir (ideal lap).
+**Proposal, not built here:** a wing level per circuit, set from drag, with the downforce that `car/setup.py` gives for it.
 
 ## Why drivers beat the pole lap at Spielberg
+
+From round 1, with the car "f1-2025"; "proposed" means the values of round 1.
 
 | | fasttd3 | apprentice |
 |---|---|---|
@@ -140,8 +173,60 @@ the same car is slower than the real one in both slow corners of Spielberg (66 a
   than the real car in two of three matched stops.
 - The proposed values make these paths 0.4 to 0.5 s slower. Trained drivers would probably still beat this pole lap, by less.
 - What is left could be too much grip in fast corners or a wrong shape of the circuit: `data/tracks_v2/SOURCE.md` notes that the real lap
-  leaves this road by up to 5 m near 3.8 km, and the real car's centre seems to be 2.3 m beyond the line in the median corner, more than
-  the rules allow. **Spielberg is a poor circuit to judge the car by.**
+  leaves this road by up to 5 m near 3.8 km, and the recorded path is 2.3 m beyond the line in the median corner, more than
+  the rules allow. That path is not the driver's own (see "Noise and method"), so it proves nothing about track limits. **Spielberg is a poor circuit to judge the car by.**
+
+## Power unit (2026-12-20)
+
+Only for the corrected car with `wearing=True`. `car.power` and everything worked out from it (ideal laps, lines, wings) is unchanged.
+
+**What real laps show** [M]: 84 qualifying laps (14 drivers, fit and check circuits), drag free for every car, give 617 kW at the wheels
+on the fit circuits and 626 kW on the check circuits, against 625 kW in the car. In the first 8 s of a straight the power stays within
+about 3% of its mean. Before and after pit stops in races the same cars give 0.960 of their qualifying power on the fit
+circuits (7 cars), 0.959 on the check circuits (4 cars) and 0.971 on 20 circuits (49 cars). Fuel in the race is an estimate.
+
+**What was wrong**: the engine alone gave 554 kW at the wheels and the motor another 106, switched off at Monza after about 4 s of a
+straight. And all energy of the MGU-H went through the battery, inside the 4 MJ a lap; the rules let it feed the motor directly,
+outside that limit [R].
+
+**Now**: engine 596 kW (was 630), from the assumption that the motor is on 95% of the time in qualifying [E]; MGU-H 54 kW (was 40),
+chosen on the fit circuits among 48, 54, 60 and 75 so that a race lap has 0.96 of the qualifying power [F]. Together 716 kW at the
+crank; Mercedes publishes "700+ kW" and 75 kW for the MGU-H [R].
+
+The car as it races and trains (ERS mode "race"), kW at the wheels at full throttle. "Real" is the measured race power, scaled so that
+the qualifying power of the same cars is the 625 kW of this car. One lap of the rule-based driver per circuit.
+
+| | Fit: real | before | now | Check: real | before | now |
+|---|---|---|---|---|---|---|
+| Mean of the lap | 600 | 606 | 600 | 599 | 597 | **592** |
+| 0 to 2 s after the throttle opened | 590 | 614 | 607 | 601 | 613 | 606 |
+| 2 to 4 s | 614 | 618 | 612 | 596 | 600 | 598 |
+| 4 to 6 s | 612 | 594 | 612 | 571 | 598 | 592 |
+| 6 to 9 s | 594 | 568 | 579 | 582 | 576 | **590** |
+| over 9 s | 574 | 554 | **548** | 536 | 554 | 524 |
+| Mean size of the error of the five | | 19 | 12 | | 13 | 10 |
+
+The check circuits rest on 4 cars, whose race power is uncertain by about 10 kW. So they show no measurable change, neither better
+nor worse. The fit circuits are better, but two numbers were set with their help.
+
+**Still wrong**: in this mode the motor is cut completely late on long straights, with the part that the MGU-H could give for nothing.
+That leaves 525 kW there, less than before (554) and less than the real 536 to 574.
+
+Tried and not kept: the MGU-H driving the motor everywhere, and the plan spending only what braking gives back, with 58 kW for the MGU-H
+(chosen again on the fit circuits). Mean size of the error of the five rows: fit 12 to 9 kW, check **10 to 15 kW**. Over 9 s: fit 574 kW
+against a real 574, check 573 against a real 536. It was taken back for the check circuits, but their real figure over 9 s is a single
+sample of one car (37 samples on the fit circuits). Without that row both versions miss the check circuits by 9 kW.
+
+Another check, not of the race mode: qualifying straights from the real speed at their start, with 4 MJ from the battery spent in the
+best places and the MGU-H always feeding the motor.
+
+| Error in km/h | Fit: before | now | Check: before | now |
+|---|---|---|---|---|
+| Speed along the straight, rms | 3.09 | 2.04 | 2.98 | 2.45 |
+| Speed at the end, mean size | 3.65 | 2.82 | 3.32 | **3.67** |
+
+The end got worse at Suzuka (2.9 to 3.7), better at Silverstone. A constant 625 kW shows the same error at Suzuka, so it may be the drag
+there. Speeds cannot tell engine, motor and losses (`DRIVELINE`) apart, only their sum and its shape along a straight.
 
 ## What the data cannot decide
 
@@ -149,24 +234,41 @@ the same car is slower than the real one in both slow corners of Spielberg (66 a
 - **Grip, downforce and load sensitivity**: very different mixes (downforce area 5.6 to 9 m2) fit the corner speeds equally well.
 - **Brakes or driver**: a real driver who brakes below the limit looks like a weaker car. The same holds for traction.
 - **Corners on the seven circuits with estimated widths.** Their slow corners are 12% too fast, most likely through the widths.
+- **What is wrong in slow corners.** Roads redrawn from the laps of 14 drivers were tried in three ways on 12 or 13 circuits (the inner edge, both
+  edges, and centreline plus edges with two margins). Sakhir improved, most others got worse or only moved the error to faster corners.
+  None was kept. Measured road edges are needed, not more laps.
 
 ## Noise and method
 
 - About 4 samples a second, gaps up to 1.3 s, speed in whole km/h, brake only on or off. Both laps go through the same measuring code at
   the same places, but the simulated one has no sensor noise, so the hardest braking is the least certain figure.
-- Positions are about 2 m off along the road, so cornering forces from the real path read too high (up to 1.5 times the car's limit at Spielberg).
+- **OpenF1's positions do not show the driver's line.** Found after both rounds, with the best laps of 14 drivers on each of the 16
+  circuits: their points lie a median of 0.02 to 0.03 m from one common curve, far closer together than cars drive. The
+  feed appears to place every car on one fixed line per circuit. Speed, pedals, gears and times differ per car and stay usable.
+  Cornering forces, edge use and road widths cannot be read from these paths. This explains forces of up to 1.5 times the car's limit at Spielberg.
+- What that changes here: the 0 m that the ideal line keeps from the car's centre to the white line is now an assumption, not a measurement.
+  1 m of road is worth 0.9 to 3.4% of lap time (above), so part of the tyre grip found could be an error in this number.
+  The grip was fitted to speeds and times, not to the paths, and was not fitted again.
 - One lap per circuit, different cars, drivers, years, wind, temperature and tyres. The check group is two laps and five hard stops.
 - Some events cannot be matched after a change, so a few rows compare slightly different sets.
 - Hills are taken out of the accelerations. Wind, altitude and air density are not: Spielberg's thin air makes its drag area look small.
-- The values come from the fit circuits, but two choices were made after the other circuits had been looked at: a drag value per circuit
-  with the median as the result, and traction 0.66. The check is therefore not fully blind.
+- Stops and exits that can be matched change with the car, so before and after are not always the same events.
+- The values of round 1 come from the fit circuits, but two choices were made after the other circuits had been looked at: a drag value per circuit
+  with the median as the result, and traction 0.66. Round 2 chose nothing from them, but
+  starts from those values. The check is therefore not fully blind.
 - The replays used today's source. Its car file is the same as in the frozen copy the drivers were trained with; other simulator files differ.
   fasttd3, apprentice, PPO and FlashSAC repeated their recorded laps to within 0.05 s.
 
+## Races with this car
+
+8 cars, 3 laps, tyre wear, all effects, race control, our drivers; today's line against the faster one at Spa and Spielberg, dry with
+seeds 0 to 2 and in 8 mm/h of rain with seed 0, with and without the effects made for the corrected car. The faster line never had more
+cars out: none in the 12 dry pairs, and in the rain 2 against 2 at Spa with the new effects and none otherwise. These races used
+the values above on both circuits, not wings per circuit.
+
 ## Next steps
 
-1. Find a faster line than the one with the least curvature, or use a trained driver's path. Without that neither grip nor lap time can be judged.
-2. Add the braking share to the car, then change power, drag, flap and traction together. Old drivers and results belong to the old car:
-   give the new one its own name.
-3. Set wings per circuit, at least for Monza and Spa.
+1. A faster driver: medium and fast corners, where it gives away 7 to 12% of the time. Do not add grip to the car for that.
+2. Wings per circuit, from the drag column above.
+3. Find how close a real driver comes to the ideal lap from something better than simulated drivers on one circuit.
 4. Judge pace on a circuit whose shape fits the real lap better than Spielberg's.

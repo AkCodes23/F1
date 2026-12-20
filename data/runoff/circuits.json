@@ -1,0 +1,802 @@
+{
+ "Austin": {
+  "map_shift_p95_m": 1.5,
+  "barrier_mapped": 0.893,
+  "barrier_bridged": 0.019,
+  "surface_mapped": 0.166,
+  "gravel_somewhere": 0.0,
+  "barrier_m": [
+   4.7,
+   12.9,
+   52.6
+  ],
+  "area_edge_beyond_ours_m": [
+   -1.5,
+   0.1,
+   0.4,
+   0.8,
+   1.9
+  ],
+  "area_share": 1.0,
+  "road": {
+   "length_m": 5508.442,
+   "quarters": [
+    [
+     0.961,
+     4.022
+    ],
+    [
+     824.011,
+     165.83
+    ],
+    [
+     1556.542,
+     631.821
+    ],
+    [
+     557.07,
+     255.968
+    ]
+   ]
+  }
+ },
+ "Baku": {
+  "map_shift_p95_m": 0.0,
+  "barrier_mapped": 0.0,
+  "barrier_bridged": 0.0,
+  "surface_mapped": 0.0,
+  "gravel_somewhere": 0.0,
+  "barrier_m": [
+   1.5,
+   1.5,
+   6.0
+  ],
+  "road": {
+   "length_m": 5992.758,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     -603.954,
+     116.349
+    ],
+    [
+     -1414.907,
+     -327.244
+    ],
+    [
+     -1210.549,
+     -778.741
+    ]
+   ]
+  }
+ },
+ "Budapest": {
+  "map_shift_p95_m": 5.2,
+  "barrier_mapped": 0.155,
+  "barrier_bridged": 0.004,
+  "surface_mapped": 0.0,
+  "gravel_somewhere": 0.027,
+  "barrier_m": [
+   10.0,
+   10.0,
+   30.0
+  ],
+  "road": {
+   "length_m": 4377.394,
+   "quarters": [
+    [
+     -2.448,
+     0.126
+    ],
+    [
+     -89.392,
+     238.49
+    ],
+    [
+     249.32,
+     1042.08
+    ],
+    [
+     498.378,
+     166.397
+    ]
+   ]
+  }
+ },
+ "Catalunya": {
+  "map_shift_p95_m": 1.8,
+  "barrier_mapped": 0.053,
+  "barrier_bridged": 0.0,
+  "surface_mapped": 0.0,
+  "gravel_somewhere": 0.381,
+  "barrier_m": [
+   10.0,
+   10.0,
+   49.4
+  ],
+  "road": {
+   "length_m": 4669.84,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     -752.522,
+     -741.501
+    ],
+    [
+     -478.041,
+     -559.42
+    ],
+    [
+     0.481,
+     218.72
+    ]
+   ]
+  }
+ },
+ "Imola": {
+  "map_shift_p95_m": 4.2,
+  "barrier_mapped": 0.273,
+  "barrier_bridged": 0.006,
+  "surface_mapped": 0.199,
+  "gravel_somewhere": 0.374,
+  "barrier_m": [
+   6.0,
+   13.6,
+   34.9
+  ],
+  "road": {
+   "length_m": 4910.061,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     -1090.665,
+     -222.363
+    ],
+    [
+     -885.909,
+     -813.619
+    ],
+    [
+     -111.576,
+     -374.746
+    ]
+   ]
+  }
+ },
+ "Jeddah": {
+  "map_shift_p95_m": 3.3,
+  "barrier_mapped": 0.0,
+  "barrier_bridged": 0.0,
+  "surface_mapped": 0.0,
+  "gravel_somewhere": 0.0,
+  "barrier_m": [
+   1.5,
+   1.5,
+   6.0
+  ],
+  "road": {
+   "length_m": 6184.704,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     -375.729,
+     1355.043
+    ],
+    [
+     -341.444,
+     1597.208
+    ],
+    [
+     -215.22,
+     193.134
+    ]
+   ]
+  }
+ },
+ "LasVegas": {
+  "map_shift_p95_m": 0.0,
+  "barrier_mapped": 0.0,
+  "barrier_bridged": 0.0,
+  "surface_mapped": 0.0,
+  "gravel_somewhere": 0.0,
+  "barrier_m": [
+   1.5,
+   1.5,
+   8.0
+  ],
+  "road": {
+   "length_m": 6217.858,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     -141.037,
+     1110.931
+    ],
+    [
+     -469.591,
+     1833.411
+    ],
+    [
+     -942.567,
+     538.941
+    ]
+   ]
+  }
+ },
+ "Lusail": {
+  "map_shift_p95_m": 6.9,
+  "barrier_mapped": 0.065,
+  "barrier_bridged": 0.008,
+  "surface_mapped": 0.01,
+  "gravel_somewhere": 1.0,
+  "barrier_m": [
+   15.0,
+   15.0,
+   38.2
+  ],
+  "road": {
+   "length_m": 5421.912,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     4.773,
+     859.003
+    ],
+    [
+     572.451,
+     752.496
+    ],
+    [
+     876.428,
+     91.663
+    ]
+   ]
+  }
+ },
+ "Melbourne": {
+  "map_shift_p95_m": 0.0,
+  "barrier_mapped": 0.0,
+  "barrier_bridged": 0.0,
+  "surface_mapped": 0.0,
+  "gravel_somewhere": 0.412,
+  "barrier_m": [
+   5.0,
+   5.0,
+   20.0
+  ],
+  "road": {
+   "length_m": 5270.872,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     -463.744,
+     976.888
+    ],
+    [
+     191.654,
+     808.003
+    ],
+    [
+     801.178,
+     -171.975
+    ]
+   ]
+  }
+ },
+ "MexicoCity": {
+  "map_shift_p95_m": 4.9,
+  "barrier_mapped": 0.651,
+  "barrier_bridged": 0.015,
+  "surface_mapped": 0.053,
+  "gravel_somewhere": 0.0,
+  "barrier_m": [
+   2.1,
+   4.3,
+   21.7
+  ],
+  "road": {
+   "length_m": 4298.083,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     1063.676,
+     -152.055
+    ],
+    [
+     948.956,
+     -969.379
+    ],
+    [
+     408.339,
+     -358.894
+    ]
+   ]
+  }
+ },
+ "Miami": {
+  "map_shift_p95_m": 2.8,
+  "barrier_mapped": 0.0,
+  "barrier_bridged": 0.0,
+  "surface_mapped": 0.0,
+  "gravel_somewhere": 0.0,
+  "barrier_m": [
+   3.0,
+   3.0,
+   12.0
+  ],
+  "road": {
+   "length_m": 5429.216,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     -401.925,
+     -323.14
+    ],
+    [
+     410.377,
+     -469.955
+    ],
+    [
+     431.932,
+     46.698
+    ]
+   ]
+  }
+ },
+ "Monaco": {
+  "map_shift_p95_m": 0.0,
+  "barrier_mapped": 0.044,
+  "barrier_bridged": 0.001,
+  "surface_mapped": 0.0,
+  "gravel_somewhere": 0.0,
+  "barrier_m": [
+   1.5,
+   3.0,
+   3.0
+  ],
+  "road": {
+   "length_m": 3326.335,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     517.528,
+     435.79
+    ],
+    [
+     697.193,
+     437.774
+    ],
+    [
+     44.616,
+     69.133
+    ]
+   ]
+  }
+ },
+ "Montreal": {
+  "map_shift_p95_m": 0.8,
+  "barrier_mapped": 0.638,
+  "barrier_bridged": 0.015,
+  "surface_mapped": 0.0,
+  "gravel_somewhere": 0.0,
+  "barrier_m": [
+   1.5,
+   3.2,
+   15.8
+  ],
+  "road": {
+   "length_m": 4358.121,
+   "quarters": [
+    [
+     0.123,
+     -0.739
+    ],
+    [
+     -421.32,
+     115.304
+    ],
+    [
+     -423.488,
+     1054.049
+    ],
+    [
+     -205.994,
+     1051.485
+    ]
+   ]
+  }
+ },
+ "Monza": {
+  "map_shift_p95_m": 1.5,
+  "barrier_mapped": 0.222,
+  "barrier_bridged": 0.002,
+  "surface_mapped": 0.181,
+  "gravel_somewhere": 0.191,
+  "barrier_m": [
+   6.5,
+   13.6,
+   42.0
+  ],
+  "road": {
+   "length_m": 5790.608,
+   "quarters": [
+    [
+     -0.32,
+     1.088
+    ],
+    [
+     165.298,
+     1392.856
+    ],
+    [
+     1235.974,
+     1357.997
+    ],
+    [
+     306.015,
+     360.714
+    ]
+   ]
+  }
+ },
+ "Sakhir": {
+  "map_shift_p95_m": 4.0,
+  "barrier_mapped": 0.659,
+  "barrier_bridged": 0.024,
+  "surface_mapped": 0.0,
+  "gravel_somewhere": 0.0,
+  "barrier_m": [
+   5.9,
+   10.6,
+   49.6
+  ],
+  "road": {
+   "length_m": 5406.472,
+   "quarters": [
+    [
+     -1.439,
+     -1.563
+    ],
+    [
+     615.23,
+     631.39
+    ],
+    [
+     267.82,
+     544.119
+    ],
+    [
+     673.099,
+     -6.222
+    ]
+   ]
+  }
+ },
+ "SaoPaulo": {
+  "map_shift_p95_m": 6.0,
+  "barrier_mapped": 0.093,
+  "barrier_bridged": 0.0,
+  "surface_mapped": 0.0,
+  "gravel_somewhere": 0.0,
+  "barrier_m": [
+   6.0,
+   6.0,
+   45.8
+  ],
+  "road": {
+   "length_m": 4305.069,
+   "quarters": [
+    [
+     -0.519,
+     -0.52
+    ],
+    [
+     527.584,
+     100.354
+    ],
+    [
+     40.302,
+     151.528
+    ],
+    [
+     381.88,
+     638.884
+    ]
+   ]
+  }
+ },
+ "Shanghai": {
+  "map_shift_p95_m": 4.7,
+  "barrier_mapped": 0.0,
+  "barrier_bridged": 0.0,
+  "surface_mapped": 0.034,
+  "gravel_somewhere": 0.314,
+  "barrier_m": [
+   10.0,
+   10.0,
+   35.0
+  ],
+  "road": {
+   "length_m": 5446.193,
+   "quarters": [
+    [
+     0.057,
+     -0.025
+    ],
+    [
+     -646.092,
+     288.939
+    ],
+    [
+     -2.048,
+     391.836
+    ],
+    [
+     123.922,
+     392.782
+    ]
+   ]
+  }
+ },
+ "Silverstone": {
+  "map_shift_p95_m": 3.4,
+  "barrier_mapped": 0.474,
+  "barrier_bridged": 0.005,
+  "surface_mapped": 0.239,
+  "gravel_somewhere": 0.239,
+  "barrier_m": [
+   2.6,
+   24.7,
+   45.1
+  ],
+  "road": {
+   "length_m": 5887.276,
+   "quarters": [
+    [
+     3.439,
+     -0.495
+    ],
+    [
+     637.74,
+     688.131
+    ],
+    [
+     624.026,
+     1184.138
+    ],
+    [
+     737.791,
+     -4.864
+    ]
+   ]
+  }
+ },
+ "Singapore": {
+  "map_shift_p95_m": 0.0,
+  "barrier_mapped": 0.0,
+  "barrier_bridged": 0.0,
+  "surface_mapped": 0.0,
+  "gravel_somewhere": 0.0,
+  "barrier_m": [
+   1.5,
+   1.5,
+   6.0
+  ],
+  "road": {
+   "length_m": 4898.493,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     -426.783,
+     81.138
+    ],
+    [
+     -1337.89,
+     0.157
+    ],
+    [
+     -950.027,
+     7.497
+    ]
+   ]
+  }
+ },
+ "Spa": {
+  "map_shift_p95_m": 1.9,
+  "barrier_mapped": 0.747,
+  "barrier_bridged": 0.006,
+  "surface_mapped": 0.0,
+  "gravel_somewhere": 0.292,
+  "barrier_m": [
+   3.4,
+   9.6,
+   33.9
+  ],
+  "road": {
+   "length_m": 7000.643,
+   "quarters": [
+    [
+     -0.223,
+     2.076
+    ],
+    [
+     664.961,
+     -629.961
+    ],
+    [
+     590.265,
+     -1321.164
+    ],
+    [
+     -393.081,
+     -1413.684
+    ]
+   ]
+  }
+ },
+ "Spielberg": {
+  "map_shift_p95_m": 3.4,
+  "barrier_mapped": 0.764,
+  "barrier_bridged": 0.007,
+  "surface_mapped": 0.0,
+  "gravel_somewhere": 0.069,
+  "barrier_m": [
+   3.6,
+   7.7,
+   43.6
+  ],
+  "road": {
+   "length_m": 4315.828,
+   "quarters": [
+    [
+     -1.208,
+     -0.935
+    ],
+    [
+     -754.087,
+     425.377
+    ],
+    [
+     -201.347,
+     601.244
+    ],
+    [
+     -311.598,
+     300.643
+    ]
+   ]
+  }
+ },
+ "Suzuka": {
+  "map_shift_p95_m": 1.8,
+  "barrier_mapped": 0.582,
+  "barrier_bridged": 0.031,
+  "surface_mapped": 0.238,
+  "gravel_somewhere": 0.238,
+  "barrier_m": [
+   2.2,
+   8.3,
+   41.4
+  ],
+  "road": {
+   "length_m": 5803.348,
+   "quarters": [
+    [
+     3.105,
+     0.142
+    ],
+    [
+     -27.314,
+     -296.826
+    ],
+    [
+     -732.056,
+     219.387
+    ],
+    [
+     -1267.508,
+     66.731
+    ]
+   ]
+  }
+ },
+ "YasMarina": {
+  "map_shift_p95_m": 2.2,
+  "barrier_mapped": 0.098,
+  "barrier_bridged": 0.002,
+  "surface_mapped": 0.0,
+  "gravel_somewhere": 0.0,
+  "barrier_m": [
+   8.0,
+   8.0,
+   25.0
+  ],
+  "road": {
+   "length_m": 5287.946,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     178.963,
+     857.281
+    ],
+    [
+     -251.344,
+     -121.939
+    ],
+    [
+     417.337,
+     -574.727
+    ]
+   ]
+  }
+ },
+ "Zandvoort": {
+  "map_shift_p95_m": 1.7,
+  "barrier_mapped": 0.211,
+  "barrier_bridged": 0.001,
+  "surface_mapped": 0.0,
+  "gravel_somewhere": 0.477,
+  "barrier_m": [
+   2.7,
+   6.0,
+   26.4
+  ],
+  "road": {
+   "length_m": 4271.86,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     226.207,
+     -56.625
+    ],
+    [
+     598.354,
+     -356.035
+    ],
+    [
+     86.024,
+     -176.065
+    ]
+   ]
+  }
+ }
+}

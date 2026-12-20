@@ -1,4 +1,4 @@
-"""Build data/tracks_v2: current layouts of 16 circuits with height and banking.
+"""Build data/tracks_v2: current layouts of 24 circuits with height and banking.
 
     .venv/Scripts/python.exe tools/build_tracks.py [--geojson FILE] [--only NAME ...]
 
@@ -27,12 +27,19 @@ DATA = ROOT / "data"
 GEOJSON = "https://raw.githubusercontent.com/bacinger/f1-circuits/fda4a2f74728fa033c81ba8d3b628966a4a095d2/f1-circuits.geojson"
 GEOJSON_SHA256 = "71b8ca6b456994c34320f39c1f5682a09cab87f632e4eb3f5b318106ba609c63"
 UNCHANGED = ("Monza", "Silverstone", "Spa", "Suzuka", "Budapest", "Spielberg", "Sakhir", "Montreal", "Austin")
+UNCHANGED_LATER = ("Shanghai", "MexicoCity", "SaoPaulo")  # also as TUMFTM drew them, but not in `clock_offset`
+# TUMFTM begins Mexico City at the line where the race starts. Laps are timed at another one, over 200 m before it (FIA
+# circuit map 2025), and that is where the other circuits begin.
+BEGINS_AT_THE_GRID = ("MexicoCity",)
 # name: (id in the GeoJSON, drawn against the driving direction, FIA reference width in metres)
 REBUILT = {"YasMarina": ("ae-2009", False, 12), "Melbourne": ("au-1953", False, 11), "Catalunya": ("es-1991", False, 11),
            "Monaco": ("mc-1929", False, 10), "Singapore": ("sg-2008", True, 9), "Jeddah": ("sa-2021", False, 12),
-           "Baku": ("az-2016", False, 9)}
+           "Baku": ("az-2016", False, 9), "Imola": ("it-1953", False, 10), "Lusail": ("qa-2004", False, 12),
+           "Miami": ("us-2022", False, 12), "LasVegas": ("us-2023", False, 13), "Zandvoort": ("nl-1948", False, 10)}
 SAME_START_AS_BEFORE = ("YasMarina", "Melbourne", "Catalunya")  # the old data holds the start line
 BANKING = {"Jeddah": 12.0, "YasMarina": 5.0}  # degrees, in the longest left-hand bend (turn 13 and turn 9)
+# Where several bends are banked: (about the middle, metres from the line; degrees). The outside edge is the higher one.
+BANKED_BENDS = {"Zandvoort": ((900, 12.0), (3800, 18.0))}  # turns 3 and 14
 # False dip of 3-4 m in the recorded height on Suzuka's bridge (metres from the line): left out
 WRONG_HEIGHT = {"Suzuka": (4899, 4938)}
 STEP_M = 2.5
@@ -237,7 +244,9 @@ def start_at(table: np.ndarray, point: np.ndarray) -> np.ndarray:
 
 
 def clock_offset() -> float:
-    """Lap time at which the car passes the TUMFTM start line, median of the unchanged circuits."""
+    """Lap time at which the car passes the TUMFTM start line, median of nine circuits.
+
+    Always the same nine: another one would move the start line of every rebuilt circuit."""
     offsets = []
     for name in UNCHANGED:
         track, _ = old_track(name)
@@ -264,8 +273,20 @@ def rebuild(name: str, shapes: dict, offset_s: float) -> np.ndarray:
         m, t = fit_line(old[:, :2], table[:, :2], keep=65)
         start = old[0, :2] @ m.T + t
     else:
-        start = np.array([np.interp(offset_s, lap["t"], lap["xy"][:, k]) for k in (0, 1)])
+        start = timing_line(lap, offset_s)
     return start_at(table, start)
+
+
+def timing_line(lap: dict, offset_s: float) -> np.ndarray:
+    return np.array([np.interp(offset_s, lap["t"], lap["xy"][:, k]) for k in (0, 1)])
+
+
+def as_drawn(name: str, offset_s: float) -> np.ndarray:
+    """x, y, width right, width left as TUMFTM has them, beginning at the timing line."""
+    track, table = old_track(name)
+    if name not in BEGINS_AT_THE_GRID:
+        return table
+    return start_at(table, timing_line(lay_lap_on(track, read_lap(name))[0], offset_s))
 
 
 def banking_at(track: Track, degrees: float, grid: np.ndarray) -> np.ndarray:
@@ -278,6 +299,20 @@ def banking_at(track: Track, degrees: float, grid: np.ndarray) -> np.ndarray:
     print(f"   banked bend {s[0]:.0f}-{s[-1]:.0f} m, turns {np.degrees(max(turned) * track.length / len(track.s)):.0f} degrees")
     distance = np.maximum(np.maximum(s[0] - grid, grid - s[-1]), 0)
     return -degrees * np.clip(1 - distance / (2 * BANKING_RAMP_M), 0, 1)
+
+
+def banking_of_bends(track: Track, bends: tuple[tuple[float, float], ...], grid: np.ndarray) -> np.ndarray:
+    """Banking in the bends nearest to the given places, to either side: positive in right-hand bends."""
+    smooth = gaussian_filter1d(track.curvature, 5, mode="wrap")
+    runs, count = label(np.abs(smooth) > 1 / 250)
+    total = np.zeros(len(grid))
+    for middle, degrees in bends:
+        k = min(range(1, count + 1), key=lambda k: abs(track.s[runs == k].mean() - middle))
+        s, turned = track.s[runs == k], np.degrees(smooth[runs == k].sum() * track.length / len(track.s))
+        print(f"   banked bend {s[0]:.0f}-{s[-1]:.0f} m, turns {turned:+.0f} degrees (+ = left)")
+        distance = np.maximum(np.maximum(s[0] - grid, grid - s[-1]), 0)
+        total -= np.sign(turned) * degrees * np.clip(1 - distance / (2 * BANKING_RAMP_M), 0, 1)
+    return total
 
 
 def drs_zones(track: Track, s: np.ndarray, is_open: np.ndarray) -> list[tuple[int, int]]:
@@ -307,7 +342,7 @@ def write(name: str, columns: np.ndarray) -> None:
 
 
 def build(name: str, shapes: dict, offset_s: float) -> None:
-    table = old_track(name)[1] if name in UNCHANGED else rebuild(name, shapes, offset_s)
+    table = as_drawn(name, offset_s) if name in (*UNCHANGED, *UNCHANGED_LATER) else rebuild(name, shapes, offset_s)
     track = track_of(name, table)
     lap, scale = lay_lap_on(track, read_lap(name))
     s, lateral = place_lap(track, lap)
@@ -317,7 +352,10 @@ def build(name: str, shapes: dict, offset_s: float) -> None:
     first, last = WRONG_HEIGHT.get(name, (0, 0))
     good = (s <= first) | (s >= last)
     z = on_loop(track, s[good], lap["z"][good], HEIGHT_SMOOTH_M, grid)
-    banking = banking_at(track, BANKING[name], grid) if name in BANKING else np.zeros(len(grid))
+    if name in BANKED_BENDS:
+        banking = banking_of_bends(track, BANKED_BENDS[name], grid)
+    else:
+        banking = banking_at(track, BANKING[name], grid) if name in BANKING else np.zeros(len(grid))
     write(name, np.column_stack([table, z - z[0], banking]))
     report(track, lap, s, lateral, scale, z, grid)
 
@@ -337,7 +375,8 @@ def report(track, lap, s, lateral, scale, z, grid) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--geojson", type=Path)
-    parser.add_argument("--only", nargs="+", choices=[*UNCHANGED, *REBUILT], default=[*UNCHANGED, *REBUILT])
+    known = [*UNCHANGED, *UNCHANGED_LATER, *REBUILT]
+    parser.add_argument("--only", nargs="+", choices=known, default=known)
     args = parser.parse_args()
     shapes = read_geojson(args.geojson)
     offset_s = clock_offset()

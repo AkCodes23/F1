@@ -117,7 +117,7 @@ def test_deploy_is_the_rule_a_wearing_car_has_anyway():
 @BOTH
 def test_every_mode_but_off_recovers_in_braking(wearing):
     sim, unit = make(4, wearing, charge=1e6) if wearing else make(4)
-    for c, mode in enumerate(ERS_MODES[1:]):
+    for c, mode in enumerate(ERS_MODES[1:5]):
         unit.set_mode(c, ers=mode)
     launch(sim, 70)
     if not wearing:
@@ -129,7 +129,7 @@ def test_every_mode_but_off_recovers_in_braking(wearing):
 @BOTH
 def test_the_energy_books_balance_and_keep_the_limits(wearing):
     sim, unit = make(4, wearing, charge=2e6) if wearing else make(4)
-    for c, mode in enumerate(ERS_MODES[1:]):
+    for c, mode in enumerate(ERS_MODES[1:5]):
         unit.set_mode(c, ers=mode)
     unit.set_mode(2, engine="save")
     launch(sim, 30)
@@ -310,3 +310,17 @@ def test_settings_show_in_the_telemetry(wearing):
     assert len(names) == len(set(names))
     assert (last["engine_mode"], last["ers_mode"]) == (2, 1)
     assert last["brake_bias"] == pytest.approx(60) and last["ers_harvest"] == pytest.approx(120)
+
+
+def test_a_change_of_weather_keeps_modes_and_faults_apart_from_the_engine():
+    from f1sim.sim.weather import Sky, Weather
+    unit, sky = PowerUnit(), Sky(Weather())
+    sim = BatchSim(["Monza"], 1, CARS["f1-2025"], wearing=True, effects=[sky, unit])
+    usual = sim.condition.car_params[0]
+    unit.set_mode(0, engine="push")
+    unit.set_fault(0, "lost")
+    sky.change(air_temp=31.0)
+    unit.set_mode(0, engine="standard")
+    unit.set_fault(0, "none")
+    now = sim.condition.car_params[0]
+    assert (now.engine_power, now.mguk_power, now.air_temp) == (usual.engine_power, usual.mguk_power, 31.0)

@@ -5,7 +5,7 @@ import pytest
 from f1sim.car.condition_params import HARD, INTERMEDIATE, MEDIUM, SOFT, WET
 from f1sim.race.drivers import RaceDrivers
 from f1sim.race.race import Race
-from f1sim.race.strategy import Decision
+from f1sim.race.strategy import Decision, best_plan
 from f1sim.race.weekend import Weekend
 from f1sim.sim.weather import Sky, Weather
 
@@ -59,11 +59,41 @@ def test_a_stop_costs_about_what_the_strategist_is_told():
     assert race.t - stayed == pytest.approx(race.pits.pit_loss, abs=4.0)
 
 
+def test_places_that_change_through_a_stop_are_not_overtakes():
+    race = race_with(lambda now, model: Decision(None, 0.0, ""), cars=3)
+    race.pits.calls[0] = HARD
+    places = [race.order.position.copy()]
+    drive(race, lambda r: places.append(r.order.position.copy()) or r.pits.stops[0] == 1 and not r.pits.inside.any())
+    assert places[0].tolist() == [1, 2, 3] and places[-1][0] == 3
+    moves = [(np.diff(p) != 0).any() for p in zip(places, places[1:])]
+    assert any(moves) and race.passes[0] == 0
+    on_road = int(places[-1][1] > places[-1][2])  # the third may have passed the second on the road
+    assert race.passes.sum() == on_road
+
+
+def test_start_tyres_are_chosen_to_be_driven_on():
+    """Mediums that come off before the first lap would satisfy the rules for nothing and bring every car in on lap 1."""
+    race = Race("Spielberg", cars=3, laps=10, wearing=True, pits=True, fuel=20)
+    pits = race.pits
+    assert pits._ranked_tyres(10)[0] == SOFT
+    plan = best_plan(pits.model, 10, pits.pit_loss, compound=MEDIUM, at_once=False)
+    assert plan.compounds[0] == MEDIUM and plan.stops[0] >= 1
+
+
+def test_a_car_that_is_called_in_gets_the_second_compound_that_it_still_needs():
+    race = Race("Spielberg", cars=1, laps=10, wearing=True, pits=True, fuel=20)
+    race.sim.condition.state.compound[0] = SOFT
+    for laps_left in (1, 5):
+        assert race.pits._best_tyre(0, laps_left) != SOFT
+    race.pits.used[0] = (MEDIUM,)
+    assert race.pits._best_tyre(0, 1) == SOFT
+
+
 def test_team_mates_queue_for_one_box():
-    race, team = race_with(call_at(2), cars=12), [0, 11]  # 11 teams, so the second cars start at 11
-    race.pits.own_call[1:11] = True  # nobody calls the others in
-    race.place(1, distance=race.distance[11], speed=55)
-    race.place(11, distance=race.distance[0] - 40.0, speed=55)
+    race, team = race_with(call_at(2), cars=9), [0, 8]  # eight teams, so the second cars start at 8
+    race.pits.own_call[1:8] = True  # nobody calls the others in
+    race.place(1, distance=race.distance[8], speed=55)
+    race.place(8, distance=race.distance[0] - 40.0, speed=55)
     seen = drive(race, lambda r: r.pits.stops[team].min() == 1)
     both = [d[team] for _, inside, d, _ in seen if inside[team].all()]
     assert both and min(abs(d[0] - d[1]) for d in both) > 5

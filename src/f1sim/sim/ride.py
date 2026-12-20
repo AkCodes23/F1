@@ -40,9 +40,9 @@ from f1sim.track.road import KERB_WIDTH_M
 from . import kernel
 from .dynamics import COND, DRS_PEDAL, FORCE
 from .effects import Effect
+from .road_bumps import bump_at, bump_table, road_bump  # noqa: F401  road_bump is used from here
 
-# SUBSTEPS, SLOW and SETTLE_ROUNDS are numerical choices, not properties of a car.
-SUBSTEPS = 10     # per control step: 5 ms, against about 90 ms for the fastest bounce
+SUBSTEPS = 10     # numerical choices, like the next two; per control step: 5 ms, against about 90 ms for the fastest bounce
 SLOW = 10.0       # m/s, below this the parts of `cond` that count per unit of air pressure fade out
 SETTLE_ROUNDS = 40
 BLOCK = 16        # cars that one thread takes at a time
@@ -50,10 +50,6 @@ EXTRA_MASS, SLOPE, BANK, HEAVE, DRAG = (COND[name] for name in ("extra_mass", "s
 LIFT_FRONT, LIFT_REAR, AX, AY = COND["lift_front"], COND["lift_rear"], FORCE["ax"], FORCE["ay"]
 SETUP = ("static_front", "static_rear", "stiff_front", "stiff_rear")  # what a team changes between sessions
 SWITCHES = ("roll", "kerbs", "porpoising")
-# Road roughness: waves of these lengths, sizes in proportion to length as in ISO 8608 (waviness 2) [R].
-WAVE_M = np.array([23.0, 11.0, 6.0])          # [E]
-WAVE_START = np.array([0.3, 2.1, 4.4])        # rad, arbitrary but fixed, so that every lap is the same
-WAVE_SIZE = WAVE_M * np.sqrt(2 / np.sum(WAVE_M**2))  # rms of the sum is 1
 
 
 @dataclass(frozen=True)
@@ -115,16 +111,6 @@ def floor_flow(height, best, sharpness):
     return 2 * r / (1 + r * r)
 
 
-@njit(cache=True)
-def road_bump(place, lap, size):
-    """Height of the road's bumps. Whole waves per lap, so that the start line is no step."""
-    total = 0.0
-    for k in range(len(WAVE_M)):
-        turns = max(np.floor(lap / WAVE_M[k] + 0.5), 1.0)
-        total += WAVE_SIZE[k] * np.sin(2 * np.pi * turns * place / lap + WAVE_START[k])
-    return size * total
-
-
 class Build(NamedTuple):
     """Numbers of the car and its set-up for the compiled functions, made in Ride._numbers; arrays are front, rear."""
     arms: np.ndarray           # m ahead of the centre of mass
@@ -154,7 +140,8 @@ class Build(NamedTuple):
     plank: float
     plank_stiff: float
     plank_friction: float
-    roughness: float
+    bumps: np.ndarray          # m, a row per circuit (road_bumps.py)
+    bumpy: np.ndarray          # whether the circuit has any
 
 
 @njit(cache=True)
@@ -176,7 +163,7 @@ def kerb_rise(c, rise, track_id, near, heading, lateral, left, right, n, length,
 
 
 @njit(cache=True)
-def bounce(body, flow, kerb, mean, push, down, kerb_under, seal, speed, s, lap, h, b, room):
+def bounce(body, flow, kerb, mean, push, down, kerb_under, seal, speed, s, lap, road, bumpy, h, b, room):
     """Move one car's body on by one control step. Updates body, flow and kerb; fills `mean`.
     body: rise above the height at rest, front and rear, then the speeds of both. mean: lift factors, load on the
     tyres above that at rest, load on the plank; each front and rear, averaged over the step. room: work space.
@@ -194,13 +181,13 @@ def bounce(body, flow, kerb, mean, push, down, kerb_under, seal, speed, s, lap, 
     keep_kerb = np.exp(-speed * h / b.kerb_climb)
     mean[:] = 0.0
     for i in range(2):
-        before[i] = road_bump(s + b.arms[i], lap, b.roughness) if b.roughness > 0 else 0.0
+        before[i] = bump_at(road, s + b.arms[i], lap) if bumpy else 0.0
     for k in range(SUBSTEPS):
         for i in range(2):
             height, pace = b.static[i] + body[i], body[i + 2]
             bump = 0.0
-            if b.roughness > 0:
-                bump = road_bump(s + b.arms[i] + speed * h * (k + 1), lap, b.roughness)
+            if bumpy:
+                bump = bump_at(road, s + b.arms[i] + speed * h * (k + 1), lap)
             old = kerb[i]
             kerb[i] = kerb_under[i] + (old - kerb_under[i]) * keep_kerb
             under[i] = kerb[i] + bump
@@ -253,7 +240,8 @@ def ride_cars(first, last, cond, body, flow, kerb, roll, mean, split, h, b, v, v
         if b.kerb_height > 0:
             kerb_rise(c, under, track_id, near, heading, lateral, left, right, n, length, theta, kerb_at, b)
         felt = mean[c]
-        bounce(body[c], flow[c], kerb[c], felt, push, down, under, seal, speed, s[c], length[track_id[c]], h, b, room)
+        k = track_id[c]
+        bounce(body[c], flow[c], kerb[c], felt, push, down, under, seal, speed, s[c], length[k], b.bumps[k], b.bumpy[k], h, b, room)
 
         # Into `cond`. `heave` loads the axles as weight does; the rest of `extra` goes from the rear axle to the front.
         extra = felt[2] - push[0] - down[0] * felt[0]
@@ -294,8 +282,9 @@ def settled(push, down, static, stiff, best, gain, share, sharpness, plank):
 class Ride(Effect):
     """All arrays are (n_cars, 2): front, rear, unless said otherwise."""
 
-    def __init__(self, params: RideParams = STANDARD):
-        self.params = p = params
+    def __init__(self, params: RideParams = STANDARD, bumps=None):
+        """`bumps`: gives the roughness of a circuit by its name, in place of the one in `params`."""
+        self.params, self._bumps = (p := params), bumps
         self._static = np.array([p.static_front, p.static_rear])
         self._stiff = np.array([p.stiff_front, p.stiff_rear])
         self._damp = np.array([p.damp_front, p.damp_rear])
@@ -349,7 +338,7 @@ class Ride(Effect):
         return made[:, 0] / np.maximum(made.sum(axis=1), 1e-9)  # a strong tailwind can leave none
 
     def channels(self) -> tuple:
-        from .telemetry import Channel
+        from .telemetry import Channel, enough_air
         rake = lambda p: (self.height[:, 1] - self.height[:, 0]) / p.sim.car.wheelbase
         return (
             Channel("ride_height_front", "chassis", "mm", "floor to road, front axle", lambda p: 1e3 * self.height[:, 0]),
@@ -357,7 +346,8 @@ class Ride(Effect):
             Channel("pitch", "chassis", "deg", "floor against road, + nose down; includes the rake of the set-up",
                     lambda p: np.degrees(rake(p))),
             Channel("roll", "chassis", "deg", "+ leaning to the right, as when turning left", lambda p: np.degrees(self.roll)),
-            Channel("aero_balance", "aero", "%", "share of the downforce on the front axle", lambda p: 100 * self.balance),
+            Channel("aero_balance", "aero", "%", "share of the downforce on the front axle",
+                    lambda p: enough_air(p, 100 * self.balance)),
             Channel("plank_load", "chassis", "kN", "carried by the plank on the road", lambda p: 1e-3 * self.touching.sum(axis=1)),
         )
 
@@ -366,12 +356,14 @@ class Ride(Effect):
     def _numbers(self, sim) -> Build:
         p, car = self.params, sim.car
         same = {name: getattr(owner, name) for owner in (car, p) for name in Build._fields if hasattr(owner, name)}
+        sizes = np.array([self._bumps(k) if self._bumps else p.roughness for k in sim.names], dtype=float)
         return Build(**same | dict(
             arms=self._arms, weight_share=self._weight_share, aero_share=self._aero_share, rest=self._rest, motion=self._motion,
             stiff=self._stiff, damp=self._damp, static=self._static, best=self._best, gain=self._gain,
             half_track=0.5 * car.track_width, shift=car.cg_height / car.wheelbase,
             lean=car.cg_height / p.roll_stiffness if p.roll else 0.0, leak=p.floor_half_width / p.roll_seal,
-            kerb_height=p.kerb_height if p.kerbs and not sim.plain else 0.0, lag=self._lag))
+            kerb_height=p.kerb_height if p.kerbs and not sim.plain else 0.0, lag=self._lag,
+            bumps=bump_table(sim._length, sizes), bumpy=sizes > 0))
 
     def _solve_motion(self, car, h: float) -> np.ndarray:
         """Exact change of (rise, speed) over h for a body on its springs, heave and pitch together [P]."""

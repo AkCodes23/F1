@@ -30,7 +30,7 @@ def test_simple_car_keeps_its_old_flat_circuits_and_dynamic_car_gets_the_current
     old, new = load_road("YasMarina", CARS["f1"]), load_road("YasMarina", CAR)
     assert old.track.length > 5500 > 5300 > new.track.length
     assert not old.slope.any() and new.slope.any()
-    assert list(circuits(CAR)) and set(circuits(CARS["f1"])) == set(circuits(CAR)) and len(circuits(CAR)) == 16
+    assert list(circuits(CAR)) and set(circuits(CARS["f1"])) == set(circuits(CAR)) and len(circuits(CAR)) == 23
 
 
 def test_simple_car_drives_the_newer_circuits_without_their_hills():

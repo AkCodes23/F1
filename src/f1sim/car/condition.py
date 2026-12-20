@@ -65,6 +65,12 @@ class Condition:
             self._fit_tyres(c, compound, tyre_temp)
             refresh(c, self.state, self.outputs, self._table)
 
+    def wear_in(self, car_index, front: float, rear: float) -> None:
+        """Tyres that have been driven on already: 0 new, 1 at the end of a normal stint."""
+        for c in self._cars(car_index):
+            self.state.wear_front[c], self.state.wear_rear[c] = _within("wear", front, 0, 2), _within("wear", rear, 0, 2)
+            refresh(c, self.state, self.outputs, self._table)
+
     def step(self, dt: float, speed, friction_front, friction_rear, brake_front, brake_rear,
              engine, ers, crossed_line=False, active=True, wetness=0.0) -> Outputs:
         """Advance active cars by dt seconds. Each input is one number or one value per car.
@@ -94,7 +100,7 @@ class Condition:
         temp = _within("tyre_temp", self._warmed(c, kind) if tyre_temp is None else tyre_temp, -50, 300)
         s = self.state
         s.surface_front[c] = s.surface_rear[c] = s.core_front[c] = s.core_rear[c] = temp
-        s.grain_front[c] = s.grain_rear[c] = 0.0
+        s.grain_front[c] = s.grain_rear[c] = s.aged_front[c] = s.aged_rear[c] = 0.0
         s.wear_front[c] = s.wear_rear[c] = s.tyre_distance[c] = s.tyre_laps[c] = 0.0
         s.compound[c] = kind
 

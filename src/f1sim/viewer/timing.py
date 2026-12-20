@@ -8,6 +8,7 @@ import numpy as np
 RACING, PIT, OUT, FINISHED = "racing", "pit", "out", "finished"
 STANDING_MPS, STANDING_AFTER_S = 0.5, 2.0
 RECENT_MESSAGE_S = 8.0     # how long a message stays up once the road is clear
+STILL = {"speed", "throttle", "brake", "rpm", "tow", "drs", "drs_allowed"}
 SLIPSTREAM_FROM = 3.0      # % of drag saved below which it is not worth a mark
 
 
@@ -24,6 +25,31 @@ class Row(NamedTuple):
     helped: bool = False
     detail: str = ""
     detail_right: str = ""
+    ahead: str = ""              # from here on as in TowerRow
+    closing: float = np.nan
+    last: str = "-"
+    best: str = "-"
+    age: int = 0
+    gained: int = 0
+    fastest: bool = False
+    personal_best: bool = False
+    drs: bool = False
+
+
+BOARD = ("ahead", "closing", "last", "best", "age", "gained", "fastest", "personal_best", "drs")
+COLUMNS = {"gaps": ("AHEAD", "LEADER", "LAST LAP"), "laps": ("AHEAD", "LAST LAP", "BEST LAP"), "short": ("AHEAD",)}
+NEXT_COLUMNS = {"gaps": "laps", "laps": "short", "short": "gaps"}
+_FIELD = {"AHEAD": "ahead", "LEADER": "gap", "LAST LAP": "last", "BEST LAP": "best"}
+WORDS = {PIT: "PIT", OUT: "OUT"}
+
+
+def cells(row: Row, view: str) -> tuple[str, ...]:
+    """What the columns of a view say about a car. The first one tells when it is in the pits or out."""
+    texts = ["" if name == "LEADER" and row.gap == "leader" else getattr(row, _FIELD[name]) for name in COLUMNS[view]]
+    if row.status in WORDS:
+        texts = [WORDS[row.status], *("" if row.status == OUT or _FIELD[name] == "gap" else text
+                                      for name, text in zip(COLUMNS[view][1:], texts[1:]))]
+    return tuple(texts)
 
 
 def clock(seconds) -> str:
@@ -37,8 +63,15 @@ def where_text(now: dict) -> str:
     lap = f"lap {now['lap']:.0f}" if now["lap"] else "out lap"
     if now.get("in_pit", 0) == 1:
         return f"Pit lane, {lap}   {clock(now['lap_time'])}"
-    delta = "" if np.isnan(now["delta"]) else f"   {now['delta']:+.2f} to best"
+    against = (("best", now["delta"]), ("last", now["delta_last"]))
+    known = [f"{seconds:+.2f} to {which}" for which, seconds in against if not np.isnan(seconds)]
+    delta = "   " + ", ".join(known) if known else ""
     return f"{lap.capitalize()}, sector {now['sector']:.0f}   {clock(now['lap_time'])}{delta}"
+
+
+def at_rest(now: dict) -> dict:
+    """The last values of a car that is out or has parked: what moves with the car is zero by now."""
+    return {name: 0.0 if name in STILL else value for name, value in now.items()}
 
 
 def rows_of(session) -> list[Row]:
@@ -46,7 +79,8 @@ def rows_of(session) -> list[Row]:
     if hasattr(session, "tower"):
         helped = getattr(session, "helped", None)
         return [Row(r.car, r.place, r.number, r.name, r.gap, r.tyre, r.stops, r.status,
-                    bool(helped is not None and helped[r.car])) for r in session.tower()]
+                    bool(helped is not None and helped[r.car]), **{k: getattr(r, k) for k in BOARD if hasattr(r, k)})
+                for r in session.tower()]
     sim = session.sim
     order = sorted(range(sim.n_cars), key=lambda c: -(sim.start[c] + sim.travelled[c]))
     return [_plain_row(session, c) for c in order]

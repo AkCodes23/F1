@@ -136,6 +136,8 @@ class RaceControl:
         self._direct(now, called)
         self._instruct()
         self._stewards.update(now - self._before)
+        if self.race.pits is not None and self.race.pits.boxes:
+            self.race.pits.boxes.report(self)
         self.penalties.serve(self.neutral)
         if self.neutral:  # the race reads `eligible` in its next step; afterwards a car has to earn it again
             self.race.eligible[:] = self.race._lines.eligible[:] = False
@@ -381,6 +383,9 @@ class ObedientDrivers(RaceDrivers):
 
     def _pit_entry(self, c: int) -> float:
         return min(super()._pit_entry(c), self.control.most_accel[c])
+
+    def _may_defend(self, c: int) -> bool:
+        return not self.control.blue[c] and not self.control.no_passing[c]
 
     def _wanted(self, c: int, others: np.ndarray, ahead: np.ndarray) -> int:
         if self.control.no_passing[c]:  # only a car in trouble is worth leaving the line for

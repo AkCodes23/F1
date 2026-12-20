@@ -26,7 +26,7 @@ def test_viewer_renders_a_track_with_visible_road(tmp_path):
 
 
 def test_unknown_track_exits_with_a_helpful_message():
-    r = subprocess.run([sys.executable, "-m", "f1sim.viewer.app", "Imola"], capture_output=True, text=True, timeout=60)
+    r = subprocess.run([sys.executable, "-m", "f1sim.viewer.app", "Nowhere"], capture_output=True, text=True, timeout=60)
     assert r.returncode == 2 and "Monza" in r.stderr
 
 

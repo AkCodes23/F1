@@ -74,6 +74,21 @@ def test_delta_compares_with_the_best_flying_lap_at_the_same_place(run):
     assert np.abs(third).max() < 0.2  # the scripted driver repeats itself
 
 
+def test_delta_last_compares_with_the_lap_before_even_when_that_was_not_the_best():
+    _, telemetry, _ = drive(laps=2)
+    best = telemetry._reference[0]
+    telemetry._last[0] = np.array([best[0], best[1] + 1.0])  # as if the lap before had been a second slower
+    _, _, _, to_best, to_last = telemetry._lap_state(0, 2 * telemetry._length(0) + 500.0)
+    assert to_last == pytest.approx(to_best - 1.0)
+
+
+def test_delta_last_is_empty_after_the_standing_lap_and_known_after_a_flying_one(run):
+    log = run[1].table(0)
+    assert np.isnan(log["delta_last"][log["lap"] <= 2]).all()
+    third = log["lap"] == 3
+    assert log["delta_last"][third] == pytest.approx(log["delta"][third])  # the lap before was the only flying one
+
+
 def test_leaving_the_track_is_an_event_and_credits_no_lap():
     sim = BatchSim(["Monza"], 2)
     for c in range(2):

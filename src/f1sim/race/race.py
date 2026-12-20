@@ -13,11 +13,13 @@ import numpy as np
 
 from f1sim.sim.batch import BatchSim
 from f1sim.sim.dynamics import COND
+from f1sim.sim.runoff import into_barriers
 
 from .contact import resolve_contacts
 from .grid import CARS, starting_grid
 from .pitstops import PitStops
 from .order import DetectionLines, RaceOrder, count_overtakes, race_order
+from .realism import NOTHING
 from .trouble import Trouble
 from .wake import ERAS, wake_effect
 
@@ -35,14 +37,17 @@ class Race:
     """`order`, `out`, `hits` and `passes` describe the race so far; index is the car, car 0 started on pole."""
 
     def __init__(self, track: str, cars: int = CARS, laps: int = 5, car: str = "f1-2025", wearing: bool = False,
-                 era: str = "2025", seed: int = 0, pits: bool = False, fuel: float | None = None, order=None, effects=()):
+                 era: str = "2025", seed: int = 0, pits: bool = False, fuel: float | None = None, order=None, effects=(),
+                 stint_model=None):
         """`pits`: cars stop for tyres (needs wearing). `fuel`: kg at the start. `order`: car on each grid slot, None for
-        an empty one, for example StartingGrid.slots of a Weekend."""
+        an empty one, for example StartingGrid.slots of a Weekend. `stint_model`: what the pit wall expects of the tyres,
+        a function of the seconds of a dry lap that gives a strategy.StintModel."""
         self.sim = sim = BatchSim([track], cars, car, wearing=wearing, effects=effects)
         if not sim.car.dynamic:
             raise ValueError("a race needs the realistic car")
         sim.free_drive = True  # going wide costs time, it does not stop the car
         self.laps, self.seed, self.wake = laps, seed, ERAS[era]
+        self.realism, self.starts = NOTHING, None  # human and race-day features (realism.py), off
         self.trouble = Trouble(sim)
         self.damage = self.trouble.damage
         self._race = np.zeros(cars, dtype=np.int64)
@@ -60,6 +65,8 @@ class Race:
         self.flag_laps = np.zeros(cars, dtype=np.int64)
         self.best_lap = np.full(cars, np.nan)
         self.pits = PitStops(self) if pits else None
+        if self.pits and stint_model:
+            self.pits.model = stint_model(self.pits.model.base)
         slots = list(range(cars)) if order is None else list(order)
         if sorted(c for c in slots if c is not None) != list(range(cars)) or len(slots) > CARS:
             raise ValueError("the grid order must name every car once")
@@ -122,7 +129,7 @@ class Race:
         if self.pits:
             self.pits.before_step()
         actions = np.where(self.out[:, None], [0.0, -1.0], actions)
-        before = self.distance
+        before, in_lane = self.distance, sim.held.copy()
         sim.step(actions)
         if self.pits:
             self.pits.after_step(before)
@@ -135,7 +142,8 @@ class Race:
         self.t += sim.dt
         self._retire()
         old, self.order = self.order.position, self._order()
-        self.passes += count_overtakes(old, self.order.position, self._race)[0]
+        on_road = ~(in_lane | sim.held)  # places that change through a pit stop are not won by overtaking
+        self.passes += count_overtakes(np.where(on_road, old, 0), self.order.position, self._race)[0]
 
     def _surround(self) -> None:
         """Slipstream, dirty air and DRS permission for the coming step."""
@@ -184,8 +192,7 @@ class Race:
         if stuck.any():
             stuck &= ~self._blocked()
         self._standing = np.where(stuck, self._standing + sim.dt, 0.0)
-        beyond = np.maximum(sim.lateral - sim.left, -sim.lateral - sim.right)
-        self._throw_out((self._standing > STANDING_S) | (beyond > FAR_OFF_M) & ~sim.held)
+        self._throw_out((self._standing > STANDING_S) | into_barriers(sim, FAR_OFF_M))
         self._out_for += sim.dt * self.out
         self.cleared |= self._out_for > CLEARED_AFTER_S
 
