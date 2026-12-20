@@ -99,7 +99,30 @@ def test_a_puncture_empties_one_tyre_and_takes_the_grip_of_that_axle():
 
 
 @pytest.mark.parametrize("make", [lambda: CoolingParams(heat_share=-1), lambda: CoolingParams(limit=np.nan), lambda: CoolingParams(still=0.0),
+                                  lambda: CoolingParams(dirty_air_temp=-1), lambda: CoolingParams(dirty_air_temp=120),
                                   lambda: PressureParams(hot_front=0), lambda: PressureParams(hot_rear=4.0), lambda: PressureParams(width=-1)])
 def test_impossible_numbers_are_refused(make):
     with pytest.raises(ValueError):
         make()
+
+
+def test_dirty_air_intake_heating_raises_coolant_in_slipstream():
+    def run_hot(dirty_air_temp, drag):
+        cooling = Cooling(CoolingParams(dirty_air_temp=dirty_air_temp))
+        sim = BatchSim(["Spielberg"], 1, "f1-2025", wearing=True, effects=[Sky(Weather(air_temp=35.0)), cooling])
+        sim.v[0], sim.force[0, FORCE["engine_w"]] = 60.0, 0.7 * sim.car.power
+        cond = NEUTRAL[None].copy()
+        cond[0, COND["drag"]] = drag
+        for _ in range(int(600 / sim.dt)):
+            cooling.before(sim, cond.copy(), np.zeros((1, 2)))
+            cooling.after(sim, np.zeros((1, 2)), np.ones(1, dtype=bool))
+        felt = cond.copy()
+        cooling.before(sim, felt, np.zeros((1, 2)))
+        return cooling.coolant[0], felt[0, COND["power"]]
+
+    base_t, _ = run_hot(0.0, 0.8)
+    hot_t, hot_power = run_hot(35.0, 0.8)
+    clean_t, _ = run_hot(35.0, 1.0)
+    assert hot_t > base_t + 5.0
+    assert hot_t > clean_t + 5.0
+    assert hot_power < 1.0

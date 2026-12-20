@@ -79,11 +79,12 @@ class RacingEpisodes:
     after `episode_steps` a race starts anew elsewhere."""
 
     def __init__(self, track: str, n_cars: int, rng, car: str = CORRECTED, episode_steps: int = EPISODE_STEPS,
-                 racers: int = RACERS, rivals: int = 1, extras: tuple[str, ...] = ()):
+                 racers: int = RACERS, rivals: int = 1, extras: tuple[str, ...] = (), randomise: bool = False):
         if n_cars % racers:
             raise ValueError(f"{n_cars} cars cannot be split into races of {racers}")
         self.sim = sim = _race_sim(track, n_cars, car, int(rng.integers(2**31)))
-        self.rng, self.episode_steps, self.racers = rng, episode_steps, racers
+        self.rng, self.episode_steps, self.racers, self.randomise = rng, episode_steps, racers, randomise
+        self._grip_scale, self._drag_scale = np.ones(n_cars), np.ones(n_cars)
         self.sky = next(e for e in sim.effects if isinstance(e, Sky))
         self.race, self.present = np.arange(n_cars) // racers, np.ones(n_cars, dtype=bool)
         self._length = np.full(n_cars, sim.tracks[0].length)
@@ -121,7 +122,8 @@ class RacingEpisodes:
     def spawn(self, c: int) -> None:
         sim, rng, first = self.sim, self.rng, self._from_grid[self.race[c]]
         standing = first >= 0 and not self._started[c]
-        sim.fit(c, fuel=float(rng.uniform(*FUEL_KG)), compound=self.days.tyre(DRY) if self.days else str(rng.choice(DRY)))
+        sim.fit(c, fuel=float(rng.uniform(*(2.0, 100.0) if self.randomise else FUEL_KG)),
+                compound=self.days.tyre(DRY) if self.days else str(rng.choice(DRY)))
         if standing:
             slot = first + self._slots[c]
             sim.place(c, self._grid.s[slot], self._grid.lateral[slot])
@@ -132,8 +134,12 @@ class RacingEpisodes:
             if mate is not None:
                 speed = min(sim.v[mate] * rng.uniform(*JOIN_SPEED), sim.safe_speed(c, s) * 0.9)
             sim.place(c, s, rng.uniform(-0.4 * right, 0.4 * left), speed, rng.normal(0, 0.02))
-            worn = rng.uniform(0.0, MOST_WORN)
+            worn = rng.uniform(0.0, 0.95 if self.randomise else MOST_WORN)
             sim.condition.wear_in(c, *np.clip(worn + rng.normal(0, 0.05, 2), 0.0, 1.0))
+        if self.randomise:
+            self._grip_scale[c] = rng.uniform(0.90, 1.10)
+            self._drag_scale[c] = rng.uniform(0.95, 1.05)
+            sim.cond[c, COND["grip_front"]] = sim.cond[c, COND["grip_rear"]] = self._grip_scale[c]
         if c in self._rivals:
             self.rules.pace[c] = rng.uniform(*RIVAL_PACE)
             self._by_past[c] = self.past is not None and rng.random() < PAST_SHARE
@@ -258,7 +264,7 @@ class RacingEpisodes:
     def _surround(self, gaps: np.ndarray) -> None:
         sim = self.sim
         drag, down = wake_effect(sim.s, sim.lateral, self.race, self.present, self._length, ERAS["2025"])
-        sim.cond[:, COND["drag"]] = drag
+        sim.cond[:, COND["drag"]] = drag * self._drag_scale
         sim.cond[:, COND["lift_front"]] = sim.cond[:, COND["lift_rear"]] = down
         if self.racers == 1:  # alone, as in qualifying: free to use
             sim.drs_allowed[:] = True
@@ -306,14 +312,14 @@ class RacingVecEnv(F1VecEnv):
     """Races on several circuits for the learners: the same number of cars on each, all seen as one row of cars."""
 
     def __init__(self, tracks, n_envs: int, car: str = CORRECTED, seed=0, episode_steps: int = EPISODE_STEPS,
-                 racers: int = RACERS, extras: tuple[str, ...] = ()):
+                 racers: int = RACERS, extras: tuple[str, ...] = (), randomise: bool = False):
         """`seed`: a number, or a list with the seed of each circuit."""
         learners = racers - 1
         if n_envs % (len(tracks) * learners):
             raise ValueError(f"{n_envs} cars do not fill races with {learners} learners on {len(tracks)} circuits")
         each, seeds = n_envs // len(tracks), seed if isinstance(seed, list) else np.random.SeedSequence(seed).spawn(len(tracks))
         self.fields = [RacingEpisodes(track, each // learners * racers, np.random.default_rng(s), car, episode_steps, racers,
-                                      extras=extras)
+                                      extras=extras, randomise=randomise)
                        for track, s in zip(tracks, seeds)]
         self._each, self._returns, self.render_mode = each, np.zeros(n_envs), None
         self._actions_each = action_size(extras)

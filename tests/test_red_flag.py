@@ -126,3 +126,16 @@ def test_without_the_feature_race_control_is_the_usual_one():
     race.realism = Realism(red_flags=True)
     assert isinstance(race_control(race), StoppableControl)
     assert type(race_control(race, ControlParams(neutralise=False))) is RaceControl
+
+
+def test_red_flag_service_respects_remaining_tyre_sets():
+    race, control, _ = field([7.2], laps=10)
+    assert race.pits.boxes is not None
+    now = int(race.sim.condition.state.compound[0])
+    ranked = race.pits._ranked_tyres(8, (*race.pits.used[0], now))
+    assert len(ranked) >= 2
+    race.pits.boxes.sets[0, ranked[0]] = 0
+    control._service(0)
+    fitted = int(race.sim.condition.state.compound[0])
+    assert fitted != ranked[0]
+    assert (race.pits.boxes.sets[0] >= 0).all()

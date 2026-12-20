@@ -56,6 +56,7 @@ class PitStops:
         self._cap = self._speed_caps()
         self.entry_speed = float(self._cap[0])
         self.pit_loss = self._loss(ideal)
+        self.neutral_share = np.ones(n)  # speed share under VSC/SC, updated by RaceControl [P]
         self.boxes = None
         self.inside, self.calls = np.zeros(n, dtype=bool), np.full(n, -1)
         self.stops, self.used = np.zeros(n, dtype=np.int64), [() for _ in range(n)]
@@ -151,6 +152,9 @@ class PitStops:
         other = (int(compounds[ahead[0]]), self._age(ahead[0])) if len(ahead) else None
         later = self.pit_loss if self.boxes is None else self.pit_loss + self.boxes.crew_loss(c)
         loss = later if self.boxes is None else max(0.0, self.pit_loss + self.boxes.extra_loss(c))
+        share = float(self.neutral_share[c])
+        if share < 1.0:
+            loss = max(0.0, loss - self.road_time * (1.0 / max(share, 0.2) - 1.0))  # [P] neutralised bypass discount
         return Situation(int(compounds[c]), self._age(c), max(0, race.laps - int(round(at_exit))), loss,
                          self.used[c], float(order.gap_ahead_s[c]),
                          float(order.gap_ahead_s[behind[0]]) if len(behind) else np.inf, other, self._water(), self._trend(),

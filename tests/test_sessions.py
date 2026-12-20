@@ -161,7 +161,7 @@ class ClockSim:
     """Stands in for BatchSim: car i needs `LAPS[i]` seconds a lap and goes off at `OFF[i]` seconds of its first attempt."""
     LAPS, OFF, dt = (80.0, 100.0, 90.0), (None, None, 50.0), 0.05
 
-    def __init__(self, tracks, n_cars, car):
+    def __init__(self, tracks, n_cars, car, effects=()):
         self.n_cars, self.names, self.car = n_cars, tracks, car
         self.t, self.laps, self.off = np.zeros(n_cars), np.zeros(n_cars, dtype=int), np.zeros(n_cars, dtype=bool)
         self.last_lap, self.placed = np.full(n_cars, np.nan), np.zeros(n_cars, dtype=int)
@@ -231,3 +231,11 @@ def test_rule_based_drivers_come_two_to_a_team_and_keep_their_pace():
     field = sessions.field_of(entries, 5)
     assert field == sessions.field_of(entries, 5) and field != sessions.field_of(entries, 6)
     assert all(0.92 <= e.pace <= 1 for e in field)
+
+
+@pytest.mark.parametrize("track", ["MexicoCity", "Spielberg"])
+def test_qualify_completes_timed_laps_in_local_air_density(track):
+    real = sessions.RealSimulator([Entrant("A", pace=0.97), Entrant("B", pace=0.96)])
+    laps = real.qualify(track, (0, 1), 300.0)
+    assert {lap.car for lap in laps} == {0, 1}
+    assert all(lap.seconds > 50 for lap in laps)

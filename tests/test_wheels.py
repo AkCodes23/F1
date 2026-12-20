@@ -141,3 +141,37 @@ def test_cars_with_neutral_conditions_stay_neutral():
     for _ in range(100):
         wheels.after(sim, np.zeros((1, 2)), np.ones(1, dtype=bool))
     np.testing.assert_allclose(wheels._tyres(sim), 1.0)
+
+
+def test_split_mu_braking_yaws_toward_higher_grip_and_accelerating_toward_lower_grip():
+    def yaw_for(lateral, force_col, watts, split_yaw=True):
+        wheels = Wheels(WheelParams(split_yaw=split_yaw))
+        sim = BatchSim(["Spielberg"], 1, "f1-2025", plain=False, effects=[wheels])
+        sim.v[0] = 50.0
+        sim.left[0], sim.right[0] = 6.0, 6.0
+        sim.lateral[0] = lateral
+        sim.force[0, [FORCE["load_front"], FORCE["load_rear"]]] = 7000.0, 9000.0
+        sim.force[0, force_col] = watts
+        return felt(wheels, sim)[0, COND["yaw_push"]]
+
+    assert yaw_for(0.0, FORCE["brake_front_w"], 5e5) == 0.0
+    assert yaw_for(-6.5, FORCE["brake_front_w"], 5e5, split_yaw=False) == 0.0
+    assert yaw_for(-6.5, FORCE["brake_front_w"], 5e5) > 1000.0  # right on grass: braking pulls left
+    assert yaw_for(-6.5, FORCE["engine_w"], 5e5) < -1000.0      # right on grass: throttle pulls right
+
+
+def test_all_effects_keeps_split_yaw_and_dirty_air_heating_off_by_default():
+    from f1sim.sim.cooling import Cooling
+    from f1sim.sim.full import all_effects
+
+    default_effects = all_effects(corrected=True)
+    default_wheels = next(e for e in default_effects if isinstance(e, Wheels))
+    default_cooling = next(e for e in default_effects if isinstance(e, Cooling))
+    assert default_wheels.params.split_yaw is False
+    assert default_cooling.params.dirty_air_temp == 0.0
+
+    enabled_effects = all_effects(corrected=True, split_yaw=True, dirty_air_heating=True)
+    enabled_wheels = next(e for e in enabled_effects if isinstance(e, Wheels))
+    enabled_cooling = next(e for e in enabled_effects if isinstance(e, Cooling))
+    assert enabled_wheels.params.split_yaw is True
+    assert enabled_cooling.params.dirty_air_temp == 35.0

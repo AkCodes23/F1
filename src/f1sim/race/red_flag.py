@@ -214,9 +214,12 @@ class StoppableControl(RaceControl):
         now = int(condition.state.compound[c])
         left = race.laps - max(int(race.distance[c] // self._lap), 0)
         tyres = race.pits._ranked_tyres(left, (*race.pits.used[c], now))
+        if race.pits.boxes is not None and tyres:
+            available = [k for k in tyres if k in race.pits.boxes.can_fit(c)]
+            tyres = available or tyres
         race.pits.used[c] = (*race.pits.used[c], now)
         new = int(tyres[0]) if tyres else now
         condition.pit_stop(c, new)
-        if race.pits.boxes and tyres:
+        if race.pits.boxes and tyres and race.pits.boxes.sets[c, new] > 0:
             race.pits.boxes.sets[c, new] -= 1
         race.pits._fitted_at[c] = race.distance[c] // self._lap

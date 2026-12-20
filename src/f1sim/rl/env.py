@@ -6,6 +6,7 @@ import numpy as np
 from stable_baselines3.common.vec_env import VecEnv
 
 from f1sim.sim.batch import BatchSim, observation_size
+from f1sim.sim.dynamics import COND
 from f1sim.sim.expert import ExpertDriver
 
 PROGRESS_REWARD = 0.02     # per metre of lap progress
@@ -25,9 +26,9 @@ def observation_space(car) -> gym.spaces.Box:
 class Episodes:
     """Reward, termination and random spawns, shared by both environments."""
 
-    def __init__(self, tracks, n_cars, car, episode_steps, rng):
+    def __init__(self, tracks, n_cars, car, episode_steps, rng, randomise: bool = False):
         self.sim = BatchSim(tracks, n_cars, car)
-        self.rng, self.episode_steps = rng, episode_steps
+        self.rng, self.episode_steps, self.randomise = rng, episode_steps, randomise
         self.steps = np.zeros(n_cars, dtype=np.int64)
         self.stalled = np.zeros(n_cars, dtype=np.int64)
         self.last_steer = np.zeros(n_cars)
@@ -37,10 +38,15 @@ class Episodes:
         sim, rng, options = self.sim, self.rng, options or {}
         sim.track_id[c] = rng.integers(len(sim.tracks))
         s = options.get("s", rng.uniform(0, sim.tracks[sim.track_id[c]].length))
-        speed = options.get("speed", sim.safe_speed(c, s) * rng.uniform(0.0, 0.9))
+        top = 0.98 if self.randomise else 0.9
+        speed = options.get("speed", sim.safe_speed(c, s) * rng.uniform(0.0, top))
         right, left = sim.tracks[sim.track_id[c]].widths_at(s)
         jitter = 0.0 if "s" in options else 1.0
         sim.place(c, s, jitter * rng.uniform(-0.5 * right, 0.5 * left), speed, jitter * rng.normal(0, 0.03))
+        if self.randomise and sim.car.dynamic:
+            grip = rng.uniform(0.90, 1.10)
+            sim.cond[c, COND["grip_front"]] = sim.cond[c, COND["grip_rear"]] = grip
+            sim.cond[c, COND["drag"]] = rng.uniform(0.95, 1.05)
         self.steps[c] = self.stalled[c] = self.last_steer[c] = 0
 
     def step(self, actions):
@@ -86,8 +92,9 @@ class F1Env(gym.Env):
 class F1VecEnv(VecEnv):
     """Many cars for Stable-Baselines3, stepped together in one process."""
 
-    def __init__(self, tracks, n_envs: int, car="f1", seed: int = 0, episode_steps: int = EPISODE_STEPS):
-        self.episodes = Episodes(tracks, n_envs, car, episode_steps, np.random.default_rng(seed))
+    def __init__(self, tracks, n_envs: int, car="f1", seed: int = 0, episode_steps: int = EPISODE_STEPS,
+                 randomise: bool = False):
+        self.episodes = Episodes(tracks, n_envs, car, episode_steps, np.random.default_rng(seed), randomise=randomise)
         self.sim = self.episodes.sim
         self._returns = np.zeros(n_envs)
         self.render_mode = None
