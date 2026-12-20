@@ -21,6 +21,8 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor, nn
 
+from .replay import Replay
+
 ATOMS = 101
 
 
@@ -37,28 +39,12 @@ class Settings:
     rate: float = 3e-4
     final_rate_share: float = 0.5
     value_range: tuple[float, float] = (-5.0, 5.0)
+    n_step: int = 1              # steps of reward in a learning target; above 1 only with --upgraded
+    critic_norm: bool = False    # layer normalisation in FastTD3's critics; only with --upgraded
 
-
-class Replay:
-    """The last `buffer_steps` transitions of every car, kept on the learning device."""
-
-    def __init__(self, steps: int, cars: int, obs_size: int, action_size: int, device):
-        make = lambda *size: torch.zeros((steps, cars, *size), device=device)
-        self.obs, self.next_obs, self.action = make(obs_size), make(obs_size), make(action_size)
-        self.reward, self.terminated = make(), make()
-        self.steps, self.cars, self.filled, self._at = steps, cars, 0, 0
-
-    def add(self, obs, action, reward, next_obs, terminated) -> None:
-        for store, value in ((self.obs, obs), (self.action, action), (self.reward, reward),
-                             (self.next_obs, next_obs), (self.terminated, terminated)):
-            store[self._at] = value
-        self._at = (self._at + 1) % self.steps
-        self.filled = min(self.filled + 1, self.steps)
-
-    def sample(self, count: int) -> tuple[Tensor, ...]:
-        device = self.obs.device
-        i = torch.randint(self.filled, (count,), device=device), torch.randint(self.cars, (count,), device=device)
-        return self.obs[i], self.action[i], self.reward[i], self.next_obs[i], self.terminated[i]
+    def __post_init__(self):
+        if not 1 <= self.n_step < self.buffer_steps:
+            raise ValueError(f"n_step must be from 1 to {self.buffer_steps - 1}")
 
 
 def project_returns(log_probs: Tensor, reward: Tensor, discount: Tensor, support: Tensor, bonus=0.0) -> Tensor:
@@ -96,11 +82,11 @@ class ParallelAgent:
     def observe(self, obs, action, reward, next_obs, terminated, truncated) -> None:
         if self.replay is None:
             s = self.settings
-            self.replay = Replay(s.buffer_steps, s.cars, self.obs_size, self.action_size, self.device)
+            self.replay = Replay(s.buffer_steps, s.cars, self.obs_size, self.action_size, self.device, s.gamma, s.n_step)
         tensors = [torch.as_tensor(np.asarray(a), dtype=torch.float32, device=self.device)
                    for a in (obs, action, reward, next_obs, terminated, truncated)]
         self._track_statistics(tensors[0], tensors[2], torch.maximum(tensors[4], tensors[5]))
-        self.replay.add(*tensors[:5])
+        self.replay.add(*tensors)
 
     def learn(self, progress: float) -> None:
         """The updates that go with one simulation step. `progress` runs from 0 to 1 over the budget."""
@@ -268,7 +254,7 @@ class FlashSAC(ParallelAgent):
         self._mean, self._count = self._mean + delta * n / total, total
 
     def _update(self, batch, update_policy: bool) -> None:
-        obs, action, reward, next_obs, terminated = batch
+        obs, action, reward, next_obs, discount = batch
         s = self.settings
         reward = reward / torch.maximum(torch.sqrt(self._var + 1e-8), self._largest / s.value_range[1])
         actor_step, critic_step, temperature_step = self.optimisers
@@ -286,7 +272,7 @@ class FlashSAC(ParallelAgent):
             pairs = torch.cat([torch.cat([obs, next_obs]), torch.cat([action, next_action])], -1)[None]
             ahead = self.target(pairs, True)[:, len(obs):].log_softmax(-1)
             bonus = -(self.log_temperature.exp() * next_log_prob)[:, None]
-            goal = project_returns(_of_lower_critic(ahead, self.support), reward, s.gamma * (1 - terminated), self.support, bonus)
+            goal = project_returns(_of_lower_critic(ahead, self.support), reward, discount, self.support, bonus)
         guess = self.critic(pairs, True)[:, : len(obs)].log_softmax(-1)
         self._step(critic_step, -(goal * guess).sum(-1).mean())
         self.critic.normalise()
@@ -296,10 +282,10 @@ class FlashSAC(ParallelAgent):
 
 # ---------------------------------------------------------------- FastTD3
 
-def _mlp(inputs: int, sizes: tuple[int, ...], outputs: int) -> nn.Sequential:
+def _mlp(inputs: int, sizes: tuple[int, ...], outputs: int, norm: bool = False) -> nn.Sequential:
     layers = []
     for a, b in zip((inputs, *sizes), sizes):
-        layers += [nn.Linear(a, b), nn.ReLU()]
+        layers += [nn.Linear(a, b), *([nn.LayerNorm(b)] if norm else []), nn.ReLU()]
     return nn.Sequential(*layers, nn.Linear(sizes[-1], outputs))
 
 
@@ -343,7 +329,8 @@ class FastTD3(ParallelAgent):
         self._std = None
 
     def _networks(self):
-        critic = nn.ModuleList(_mlp(self.obs_size + self.action_size, (1024, 512, 256), ATOMS) for _ in range(2))
+        sizes, norm = (1024, 512, 256), self.settings.critic_norm
+        critic = nn.ModuleList(_mlp(self.obs_size + self.action_size, sizes, ATOMS, norm) for _ in range(2))
         return _Actor(self.obs_size, self.action_size), critic
 
     def _mean_action(self, obs: Tensor) -> Tensor:
@@ -367,12 +354,12 @@ class FastTD3(ParallelAgent):
         return torch.stack([critic(pairs) for critic in critics]).log_softmax(-1)
 
     def _update(self, batch, update_policy: bool) -> None:
-        obs, action, reward, next_obs, terminated = batch
+        obs, action, reward, next_obs, discount = batch
         s = self.settings
         with torch.no_grad():
             noise = (torch.randn_like(action) * self.TARGET_NOISE).clamp(-self.TARGET_CLIP, self.TARGET_CLIP)
             ahead = self._values(self.target, next_obs, (self.actor(next_obs) + noise).clamp(-1, 1))
-            goal = project_returns(_of_lower_critic(ahead, self.support), reward, s.gamma * (1 - terminated), self.support)
+            goal = project_returns(_of_lower_critic(ahead, self.support), reward, discount, self.support)
         self._step(self.optimisers[1], -(goal * self._values(self.critic, obs, action)).sum(-1).sum(0).mean())
         if update_policy:
             self.critic.requires_grad_(False)

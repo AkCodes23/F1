@@ -11,6 +11,8 @@ import numpy as np
 import torch
 from stable_baselines3 import PPO
 
+from .upgrades import track_inputs
+
 BLOCK_STEPS = 128       # simulation steps between rounds of studying
 REMEMBERED_BLOCKS = 40
 STUDY_BATCHES, STUDY_BATCH = 64, 1024
@@ -43,6 +45,7 @@ class Apprentice(PPO):
                 shown = teacher()
                 action = np.where(own[:, None], self.predict(obs, deterministic=True)[0], shown)
                 fresh, reward, done, _ = env.step(np.clip(action + rng.normal(0, WOBBLE, action.shape), -1, 1))
+                track_inputs(self.policy, fresh)  # only where the inputs are normalised (--upgraded)
                 block.append((obs, shown, reward, done))
                 obs, self.num_timesteps = fresh, self.num_timesteps + env.num_envs
             blocks = (blocks + [self._prepare(block, obs)])[-REMEMBERED_BLOCKS:]
