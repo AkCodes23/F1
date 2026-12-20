@@ -133,6 +133,16 @@ class _BudgetCallback(BaseCallback):
         return self.budget(self.model, self.num_timesteps)
 
 
+def _callbacks(budget: Budget, upgraded: bool):
+    if not upgraded:
+        return _BudgetCallback(budget)
+    from stable_baselines3.common.callbacks import CallbackList
+    from .upgrades import TrackInputs
+    both = CallbackList([TrackInputs(), _BudgetCallback(budget)])
+    both.budget = budget  # what the Apprentice's lessons consult
+    return both
+
+
 def parse(arguments=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Train a driver.")
     parser.add_argument("--algo", choices=list(ALGORITHMS), default="ppo")
@@ -151,6 +161,7 @@ def parse(arguments=None) -> argparse.Namespace:
     parser.add_argument("--processes", type=int, default=4, help="with --racing: so many share the circuits")
     parser.add_argument("--decay", action="store_true", help="shrink the learning rate over the budget")
     parser.add_argument("--device", choices=["cpu", "cuda"], help="default: the GPU where it helps and is available")
+    parser.add_argument("--upgraded", action="store_true", help="the learner upgrades of upgrades.py (after the 2026-12-20 round)")
     parser.add_argument("--name", help="run folder name")
     args = parser.parse_args(arguments)
     if args.stage and args.minutes is not None:
@@ -193,12 +204,12 @@ def main() -> None:
         budget.on_progress = env.grow
     if "past" in args.extras:
         budget.on_best = env.remember
-    model = build(args.algo, env, args.seed, budget.decayed if args.decay else float, args.device, args.variant)
+    model = build(args.algo, env, args.seed, budget.decayed if args.decay else float, args.device, args.variant, args.upgraded)
     if hasattr(model, "explore"):
         from .parallel import train as train_parallel
         train_parallel(model, env, budget)
     else:
-        model.learn(FOREVER, callback=_BudgetCallback(budget))
+        model.learn(FOREVER, callback=_callbacks(budget, args.upgraded))
     keep_model(model, folder, "latest")
     budget.describe(finished=True)
     env.close()
