@@ -171,3 +171,34 @@ def test_the_strategist_is_told_that_the_road_gets_wetter():
     assert race.pits.situation(0).water_trend > 0.05
     dry = Race("Spielberg", cars=2, laps=6, wearing=True, pits=True, fuel=12.0, effects=[Sky(Weather())])
     assert dry.pits.situation(0).water_trend == 0
+
+
+def test_safety_car_and_vsc_lower_current_pit_loss_without_changing_future_pit_loss():
+    from dataclasses import replace
+    from f1sim.race.control import SAFETY_CAR, VSC, RaceControl
+    from f1sim.race.strategy import decide
+
+    race = Race("Spielberg", cars=2, laps=20, wearing=True, pits=True, fuel=30.0)
+    control = RaceControl(race)
+    green = race.pits.situation(0)
+    assert green.pit_loss == pytest.approx(green.pit_loss_later)
+
+    control.state = VSC
+    control._instruct()
+    vsc = race.pits.situation(0)
+    assert vsc.pit_loss < green.pit_loss - 1.0
+    assert vsc.pit_loss_later == pytest.approx(green.pit_loss_later)
+
+    control.state = SAFETY_CAR
+    control.timed[:] = True
+    control._instruct()
+    sc = race.pits.situation(0)
+    assert sc.pit_loss <= vsc.pit_loss
+    assert sc.pit_loss_later == pytest.approx(green.pit_loss_later)
+
+    # Under green a slightly used soft stays out, under a deep SC discount stopping pays off.
+    race.sim.condition.state.compound[0] = SOFT
+    race.pits._fitted_at[0] = -8.0
+    race.distance[0] = 0.0
+    assert not decide(replace(green, age=8, laps_left=12), race.pits.model).pit
+    assert decide(replace(sc, age=8, laps_left=12, pit_loss=green.pit_loss - 10.0), race.pits.model).pit

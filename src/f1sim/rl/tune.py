@@ -30,12 +30,15 @@ GROWTH_GB, DISK_LEFT_GB = 5.0, 5.0   # what we count on Windows adding to its ow
 RUNS = Path("runs")
 # Four kinds of road, because every circuit more means fewer laps on each: slow, fast, twisty with stops, and walls.
 RACING_CIRCUITS = ("Spielberg", "Monza", "Sakhir", "Budapest")
+RACING_MANY_CIRCUITS = ("Spielberg", "Monza", "Sakhir", "Budapest", "Spa", "Montreal", "Austin", "Melbourne",
+                        "Catalunya", "YasMarina", "Monaco", "Singapore")
 UNSEEN = ("Silverstone", "Suzuka")  # never trained on, so they can test what a driver learned in general
 EXPERIMENTS: dict[str, list[str]] = {
     "one_circuit": ["--tracks", "Spielberg"],
     "many_circuits": ["--tracks", *(name for name in circuits(CARS["f1"]) if name not in UNSEEN)],
     "realistic_car": ["--tracks", "Spielberg", "--car", "f1-2025"],
     "racing": ["--racing", "--car", "f1-2025-calibrated", "--tracks", *RACING_CIRCUITS],
+    "racing_many": ["--racing", "--randomise", "--car", "f1-2025-calibrated", "--tracks", *RACING_MANY_CIRCUITS],
 }
 TUNING_EVALUATIONS, FINAL_EVALUATIONS = 15, 40
 
@@ -126,10 +129,26 @@ def train_side_by_side(jobs: list[list[str]], gpu_python: str | None) -> list[st
     return [name for name, process in started if process.wait() != 0]
 
 
+def stage_jobs(stage: str, algos: list[str], seeds: list[int] | None = None, runs: Path = RUNS) -> tuple[list[list[str]], list[str]]:
+    """Build final-stage jobs for each algorithm and seed, preserving `{stage}_{algo}` for seed 0."""
+    jobs, missing_names = [], []
+    for seed in seeds or [0]:
+        for algo in algos:
+            name = f"{stage}_{algo}" if seed == 0 else f"{stage}_{algo}_s{seed}"
+            try:
+                extra = [*EXPERIMENTS[stage], *(["--seed", str(seed)] if seed != 0 else [])]
+                jobs.append(job(algo, winner(algo, runs), name, "final", FINAL_EVALUATIONS, extra))
+            except FileNotFoundError as missing:
+                print(missing, flush=True)
+                missing_names.append(name)
+    return jobs, missing_names
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("stages", nargs="+", choices=["tuning", *EXPERIMENTS], metavar="STAGE")
     parser.add_argument("--algos", nargs="+", choices=list(ALGORITHMS), default=list(ALGORITHMS), metavar="ALGO")
+    parser.add_argument("--seeds", nargs="+", type=int, default=[0], help="random seeds for final stages")
     parser.add_argument("--gpu-python", help="Python with CUDA, for the algorithms that use the graphics card")
     args = parser.parse_args()
     Path("out").mkdir(exist_ok=True)
@@ -142,13 +161,8 @@ def main() -> None:
             for algo in args.algos:
                 failed += _choose(algo)
             continue
-        jobs = []
-        for algo in args.algos:
-            try:
-                jobs.append(job(algo, winner(algo), f"{stage}_{algo}", "final", FINAL_EVALUATIONS, EXPERIMENTS[stage]))
-            except FileNotFoundError as missing:
-                print(missing, flush=True)
-                failed.append(f"{stage}_{algo}")
+        jobs, missing = stage_jobs(stage, args.algos, args.seeds)
+        failed += missing
         free = free_memory_gb() + page_file_growth_gb(shutil.disk_usage(Path.home().anchor).free / 1024**3)
         planned = groups(jobs, free)
         print(f"{free:.1f} GB can be used: {' then '.join(str(len(g)) for g in planned)} side by side", flush=True)

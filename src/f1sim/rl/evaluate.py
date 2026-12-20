@@ -67,17 +67,42 @@ def _number(value) -> float | None:
     return None if np.isnan(value) else float(value)
 
 
-def main() -> None:
+def main(argv=None) -> None:
     parser = argparse.ArgumentParser(description="Time a trained driver on one or more circuits.")
     parser.add_argument("model", type=Path, help="e.g. runs/all_ppo/best.zip")
-    parser.add_argument("--tracks", nargs="*", default=list(circuits(CARS["f1"])), choices=list(circuits(CARS["f1"])), metavar="TRACK")
-    args = parser.parse_args()
+    parser.add_argument("--tracks", nargs="*", metavar="TRACK")
+    args = parser.parse_args(argv)
+    config_path = args.model.parent / "config.json"
+    config = json.loads(config_path.read_text()) if config_path.exists() else {}
+    car = config.get("car", "f1")
+    known = list(circuits(CARS[car]))
+    if args.tracks:
+        bad = [t for t in args.tracks if t not in known]
+        if bad:
+            parser.error(f"car {car!r} has no circuit(s): {', '.join(bad)}")
+        tracks = args.tracks
+    else:
+        tracks = config.get("tracks") or known
     act = load_policy(args.model)
+    if act.racing:
+        from .exam import RaceExam
+
+        exam = RaceExam(tracks, car=car, seed=REPORT_SEED, cars=REPORT_CARS, extras=act.extras)
+        result = exam.measure(act)
+        print(f"car: {car}  racing: True  crash rate: {result['crash_rate']:.0%}  "
+              f"passes/car/min: {result['passes']:.2f}  contacts/car/min: {result['contacts']:.2f}")
+        print(f"{'circuit':13}{'flying lap':>11}{'real pole':>11}{'ratio':>7}")
+        for row in result["laps"]:
+            pole, lap = row["reference_s"], row["flying_s"]
+            shown = f"{lap:10.2f}s{pole:10.2f}s{lap / pole:7.2f}" if lap else f"{'off track at ' + format(row['distance_laps'], '.2f') + ' laps':>29}"
+            print(f"{row['track']:13}{shown}")
+        return
+    print(f"car: {car}")
     print(f"{'circuit':13}{'flying lap':>11}{'real pole':>11}{'ratio':>7}{'off-track rate':>16}")
-    for row in timed_laps(act, args.tracks):
-        pole, lap = reference_lap(row["track"], CARS["f1"]), row["flying_s"]
+    for row in timed_laps(act, tracks, car=car):
+        pole, lap = reference_lap(row["track"], CARS[car]), row["flying_s"]
         shown = f"{lap:10.2f}s{pole:10.2f}s{lap / pole:7.2f}" if lap else f"{'off track at ' + format(row['distance_laps'], '.2f') + ' laps':>29}"
-        print(f"{row['track']:13}{shown}{crash_rate(act, [row['track']], cars=REPORT_CARS, seed=REPORT_SEED):15.0%}")
+        print(f"{row['track']:13}{shown}{crash_rate(act, [row['track']], car=car, cars=REPORT_CARS, seed=REPORT_SEED):15.0%}")
 
 
 if __name__ == "__main__":

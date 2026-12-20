@@ -34,6 +34,7 @@ class CoolingParams:
     least_power: float = 0.5        # share of power that is always left [E]
     opening_air: float = 0.15       # more cooling at opening 1, less at -1 [E]
     opening_drag: float = 0.015     # more drag at opening 1, less at -1 [E]
+    dirty_air_temp: float = 0.0     # C intake-air rise per unit slipstream drag drop [E]
 
     def __post_init__(self):
         for f in fields(self):
@@ -42,26 +43,30 @@ class CoolingParams:
                 raise ValueError(f"{f.name} must be a number above zero")
         if max(self.least_power, self.opening_air, self.opening_drag) > 1:
             raise ValueError("least_power, opening_air and opening_drag must be at most 1")
+        if self.dirty_air_temp > 100:
+            raise ValueError("dirty_air_temp must be at most 100 C")
 
 
 @njit(cache=True)
-def protect_engine(cond, flow, power, coolant, opening, limit, loss, least_power, opening_drag):
-    """Fills `flow` (air that reaches the radiators) and `power`, and works both into `cond`."""
+def protect_engine(cond, flow, intake_rise, power, coolant, opening, limit, loss, least_power, opening_drag, dirty_air_temp):
+    """Fills `flow` (air that reaches the radiators), `intake_rise` and `power`, and works them into `cond`."""
     for c in range(len(cond)):
-        flow[c] = 1 - FLOW_LOSS * min(max(1 - cond[c, DRAG], 0.0), 1.0)
+        wake = min(max(1 - cond[c, DRAG], 0.0), 1.0)
+        flow[c] = 1 - FLOW_LOSS * wake
+        intake_rise[c] = dirty_air_temp * wake
         power[c] = min(max(1 - loss * max(coolant[c] - limit, 0.0), least_power), 1.0)
         cond[c, POWER] *= power[c]
         cond[c, DRAG] *= 1 + opening_drag * opening[c]
 
 
 @njit(cache=True)
-def heat_engine(coolant, active, v, force, flow, opening, table, dt, heat_share, capacity, radiator, still, opening_air):
+def heat_engine(coolant, active, v, force, flow, intake_rise, opening, table, dt, heat_share, capacity, radiator, still, opening_air):
     for c in range(len(coolant)):
         if not active[c]:
             continue
         through = (abs(v[c]) / FULL_HEAT_AT) ** 0.8 * flow[c] * (1 + opening_air * opening[c])
         out = still + radiator * through
-        goal = table[c].air_temp + heat_share * max(force[c, ENGINE_W], 0.0) / out
+        goal = table[c].air_temp + intake_rise[c] + heat_share * max(force[c, ENGINE_W], 0.0) / out
         coolant[c] = goal + (coolant[c] - goal) * np.exp(-out * dt / capacity)  # exact for one step [P]
 
 
@@ -75,6 +80,7 @@ class Cooling(Effect):
         n = sim.n_cars
         self.coolant, self.opening = np.full(n, self.params.start), np.zeros(n)  # C; -1 closed to 1 open
         self._flow = np.ones(n)          # share of the free air that reaches the radiators
+        self._intake_rise = np.zeros(n)  # C added to ambient air in dirty air
         self.power = np.ones(n)          # share of the engine's power that is left
 
     def fit(self, c, opening: float) -> None:
@@ -83,16 +89,17 @@ class Cooling(Effect):
         self.opening[c] = opening
 
     def renew(self, sim, c: int) -> None:
-        self.coolant[c], self._flow[c], self.power[c] = self.params.start, 1.0, 1.0
+        self.coolant[c], self._flow[c], self._intake_rise[c], self.power[c] = self.params.start, 1.0, 0.0, 1.0
 
     def before(self, sim, cond: np.ndarray, actions: np.ndarray) -> None:
         p = self.params
-        protect_engine(cond, self._flow, self.power, self.coolant, self.opening, p.limit, p.loss, p.least_power, p.opening_drag)
+        protect_engine(cond, self._flow, self._intake_rise, self.power, self.coolant, self.opening,
+                       p.limit, p.loss, p.least_power, p.opening_drag, p.dirty_air_temp)
 
     def after(self, sim, actions: np.ndarray, active: np.ndarray) -> None:
         p = self.params
-        heat_engine(self.coolant, active, sim.v, sim.force, self._flow, self.opening, sim.condition._table, sim.dt,
-                    p.heat_share, p.capacity, p.radiator, p.still, p.opening_air)
+        heat_engine(self.coolant, active, sim.v, sim.force, self._flow, self._intake_rise, self.opening,
+                    sim.condition._table, sim.dt, p.heat_share, p.capacity, p.radiator, p.still, p.opening_air)
 
     def channels(self) -> tuple:
         from .telemetry import Channel

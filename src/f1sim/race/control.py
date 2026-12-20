@@ -295,6 +295,8 @@ class RaceControl:
         if not self.neutral and not self.flags.any():
             self.speed_limit[:] = self.most_accel[:] = self.neutral_share[:] = np.inf
             self.no_passing[:] = False
+            if self.race.pits is not None:
+                self.race.pits.neutral_share[:] = 1.0
             return
         sim, p = self.race.sim, self.params
         following = (self.sector + 1) % p.sectors
@@ -304,6 +306,9 @@ class RaceControl:
             self.neutral_share[:] = p.vsc_share
         elif self.state in (SAFETY_CAR, SC_ENDING):
             self.neutral_share = np.where(self.timed, p.vsc_share, p.catch_share)
+        if self.race.pits is not None:
+            sc_pit = np.where(self.timed, p.sc_share, p.catch_share) if self.state in (SAFETY_CAR, SC_ENDING) else self.neutral_share
+            self.race.pits.neutral_share = np.where(np.isfinite(sc_pit), sc_pit, 1.0)
         share = np.minimum(self.neutral_share, self.yellow_share[self.flags[self.sector]])
         self.speed_limit = share * self.ideal[sim.near]
         soon = (self.flags[following] > 0) & (to_next < 2 * CLOSE_S * np.abs(sim.v))

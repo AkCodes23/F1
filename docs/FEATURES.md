@@ -265,3 +265,22 @@ more in 22. `"f1-2025"` is not affected.
 Open: a spin on lap 1 at Imola near 1150 m (the edge rule in `RaceDrivers._keep_on_road` moves the target 1.3 m in 0.2 s
 after a change of path) and a weave at Spielberg 2600 to 2800 m from lap 2 on, also with one car alone (the expert's
 steering swings with the rear slip between 2 and 10 degrees).
+
+## Realism upgrades and RL tooling (2026-12-21)
+
+New physics features are off by default so `f1`, `f1-2025`, and existing `all_effects(corrected=True)` runs stay bit-identical
+unless opted in.
+
+| Part | Where | What it does | Basis |
+|---|---|---|---|
+| Split-mu yaw torque | `sim/wheels.py` (`WheelParams.split_yaw=False`), `sim/full.py` (`all_effects(..., split_yaw=True)`) | Adds `0.5 * track_width * Fx * (g_r - g_l) / (g_l + g_r)` into `COND["yaw_push"]` under braking or throttle across unequal left/right grip | [P] |
+| Dirty-air radiator intake heating | `sim/cooling.py` (`CoolingParams.dirty_air_temp=0.0`), `sim/full.py` (`all_effects(..., dirty_air_heating=True)`) | Adds a 35 C full-wake intake air temperature rise scaled by slipstream drag drop in `protect_engine`/`heat_engine` | [E] |
+| SC/VSC pit-loss bypass discount | `race/pitstops.py` (`PitStops.neutral_share`), `race/control.py` (`RaceControl._instruct`) | Discounts current `Situation.pit_loss` by `road_time * (1 / max(share, 0.2) - 1)` when `share < 1.0`; `pit_loss_later` stays unchanged | [P] |
+| Red-flag tyre-set guard | `race/red_flag.py` (`_service`) | Restricts free red-flag tyre swaps to compounds remaining in `race.pits.boxes.can_fit(c)` and prevents negative set counts | [R] |
+| Local air-density qualifying | `race/sessions.py` (`RealSimulator.qualify`, `_alone`) | Uses `Sky(replace(Weather(), altitude=FACTS[track].altitude_m))` for `f1-2025-calibrated` and scales planning aero by `density / AIR_DENSITY` | [R] altitude, [P] density |
+| RL evaluation and training tooling | `rl/evaluate.py`, `rl/train.py`, `rl/compare.py`, `rl/env.py`, `rl/racing.py`, `rl/tune.py` | Race-aware `evaluate.py` (`RaceExam`), `Budget.step_marks=(100_000, 250_000, 500_000)`, equal-steps comparison flagging step-0-only runs, opt-in `--randomise` (off by default; grip ±10%, drag ±5%), `racing_many` 12-circuit benchmark and `--seeds` sweep | [E] randomisation ranges |
+
+Measured throughput (64 cars at Spielberg, `race_car("f1-2025-calibrated", "Spielberg")`, `wearing=True`, 50 warmup steps,
+3 runs of 400 steps): trunk baseline `[130626.2, 139687.3, 128579.9]` median `130,626.2` car-steps/s; with
+`all_effects(corrected=True, split_yaw=True, dirty_air_heating=True)` `[120156.5, 127253.2, 130257.3]` median `127,253.2`
+car-steps/s (-2.6%, above the 25,000 floor and within the 25% limit).

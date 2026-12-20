@@ -35,13 +35,15 @@ STAGES = {"tuning": TUNING_MINUTES, "final": FINAL_MINUTES}
 class Budget:
     """Evaluates at a fixed time interval and stops when the time is used up."""
 
-    def __init__(self, folder: Path, tracks: list[str], car: str, minutes: float, evaluations: int, exam=None):
+    def __init__(self, folder: Path, tracks: list[str], car: str, minutes: float, evaluations: int, exam=None,
+                 step_marks: tuple[int, ...] = (100_000, 250_000, 500_000)):
         """`exam.measure_file(path)` gives laps and crash rate of a saved model; by default those of a car alone, see evaluate.py."""
         if not 0 < minutes <= FINAL_MINUTES:
             raise ValueError(f"every algorithm trains for at most {FINAL_MINUTES} minutes")
         self.folder, self.tracks, self.car, self.exam = folder, tracks, car, exam
         self.budget, self.interval = minutes * 60, minutes * 60 / evaluations
         self.trained, self.next_at, self.best = 0.0, 0.0, -np.inf  # seconds, evaluation time excluded
+        self._marks_left = sorted(step_marks)
         self.latest_row = self.best_row = None
         self._tick, self._told = None, 0.0
         self.on_progress = None  # called with the share of the time that is used up, after every hundredth
@@ -69,9 +71,14 @@ class Budget:
         """Call after every simulation step. False once the time is used up."""
         now = time.perf_counter()
         self.trained += now - (self._tick or now)
-        if self.trained >= self.next_at:
+        hit_time = self.trained >= self.next_at
+        hit_mark = bool(self._marks_left and steps >= self._marks_left[0])
+        if hit_time or hit_mark:
+            if hit_time:
+                self.next_at += self.interval
+            while self._marks_left and steps >= self._marks_left[0]:
+                self._marks_left.pop(0)
             self._evaluate(model, steps)
-            self.next_at += self.interval
         if self.on_progress and self.progress >= self._told + 0.01:
             self._told = self.progress
             self.on_progress(self.progress)
@@ -160,6 +167,7 @@ def parse(arguments=None) -> argparse.Namespace:
     parser.add_argument("--cars", type=int, help="for trying things out: cars simulated together")
     parser.add_argument("--processes", type=int, default=4, help="with --racing: so many share the circuits")
     parser.add_argument("--decay", action="store_true", help="shrink the learning rate over the budget")
+    parser.add_argument("--randomise", action="store_true", help="randomise grip, drag and fuel per episode for generalisation")
     parser.add_argument("--device", choices=["cpu", "cuda"], help="default: the GPU where it helps and is available")
     parser.add_argument("--upgraded", action="store_true", help="the learner upgrades of upgrades.py (after the 2026-12-20 round)")
     parser.add_argument("--name", help="run folder name")
@@ -195,9 +203,10 @@ def main() -> None:
     if args.racing:
         from .split import SplitRacingVecEnv
         extras = known(set(args.extras) - {"past"})
-        env = exam = SplitRacingVecEnv(args.tracks, cars, args.car, args.seed, args.processes, extras=extras)
+        env = exam = SplitRacingVecEnv(args.tracks, cars, args.car, args.seed, args.processes, extras=extras,
+                                       randomise=args.randomise)
     else:
-        env, exam = F1VecEnv(args.tracks, cars, args.car, args.seed), None
+        env, exam = F1VecEnv(args.tracks, cars, args.car, args.seed, randomise=args.randomise), None
     budget = Budget(folder, args.tracks, args.car, args.minutes, args.evaluations, exam)
     if args.racing:
         env.grow(0.0)

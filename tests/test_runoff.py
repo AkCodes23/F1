@@ -48,7 +48,8 @@ def test_every_current_circuit_has_believable_surroundings(name):
     beside = load_runoff(track)
     assert beside.surface.shape[:2] == (len(track.s), 2)
     assert (beside.barrier >= 1.5).all() and (beside.barrier <= 60).all()
-    assert (np.diff(beside.until, axis=2)[np.isfinite(beside.until[:, :, 1:])] > 0).all()
+    finite = np.isfinite(beside.until[:, :, 1:])
+    assert (beside.until[:, :, 1:][finite] > beside.until[:, :, :-1][finite]).all()
 
 
 def test_another_layout_of_the_same_circuit_gets_no_surroundings():

@@ -69,7 +69,12 @@ def at_equal_steps(folders: list[Path]) -> dict[str, dict]:
     """Best logged evaluation of each run within the number of steps that the slowest run reached."""
     logs = {f.name: [json.loads(line) for line in (f / "progress.jsonl").read_text().splitlines()] for f in folders}
     limit = min(rows[-1]["steps"] for rows in logs.values())
-    return {name: max((r for r in rows if r["steps"] <= limit), key=score_of) for name, rows in logs.items()}
+    picked = {}
+    for name, rows in logs.items():
+        eligible = [r for r in rows if r["steps"] <= limit]
+        trained = [r for r in eligible if r["steps"] > 0]
+        picked[name] = max(trained, key=score_of) if trained else {**eligible[0], "note": "no trained eval <= limit"}
+    return picked
 
 
 def _trained(path: Path):
@@ -109,7 +114,12 @@ def report(stage: str) -> tuple[str, dict]:
     picked = at_equal_steps(folders)
     raw["equal_steps"] = picked
     text += ["", "## Equal steps, from the training logs (48 starts)", "", "| run | steps | minutes | score (higher is better) | crash rate |", "|---|---|---|---|---|"]
-    text += [f"| {n} | {r['steps']:,} | {r['minutes']:.0f} | {score_of(r):.2f} | {r['crash_rate']:.0%} |" for n, r in picked.items()]
+    text += [
+        f"| {n} | {r['steps']:,} | {r['minutes']:.0f} | n/a ({r['note']}) | n/a |"
+        if "note" in r else
+        f"| {n} | {r['steps']:,} | {r['minutes']:.0f} | {score_of(r):.2f} | {r['crash_rate']:.0%} |"
+        for n, r in picked.items()
+    ]
     return "\n".join(text), raw
 
 

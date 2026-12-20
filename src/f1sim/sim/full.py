@@ -4,7 +4,7 @@ from __future__ import annotations
 from f1sim.track.bumps import bumps_at
 
 from .airflow import Airflow
-from .cooling import Cooling
+from .cooling import Cooling, CoolingParams
 from .damage import Damage
 from .drivetrain import Drivetrain
 from .effects import Effect
@@ -17,13 +17,22 @@ from .runoff import RunOff
 from .turbo import Turbo
 from .tyres import CircuitTyres
 from .weather import Sky, Weather
-from .wheels import Wheels
+from .wheels import WheelParams, Wheels
 
 
-def all_effects(weather: Weather = Weather(), seed: int = 0, corrected: bool = False) -> list[Effect]:
+def all_effects(
+    weather: Weather = Weather(),
+    seed: int = 0,
+    corrected: bool = False,
+    split_yaw: bool = False,
+    dirty_air_heating: bool = False,
+) -> list[Effect]:
     """New effects for one BatchSim or Race with wearing=True. `corrected` adds the ones made for the corrected car
-    (the circuit's 2025 tyres, engine braking, air in a slide, what lies beside the road, turbo, flat spots, bumps), which the trained drivers have never met."""
+    (the circuit's 2025 tyres, engine braking, air in a slide, what lies beside the road, turbo, flat spots, bumps), which the trained drivers have never met.
+    `split_yaw` and `dirty_air_heating` are opt-in and off by default."""
     newer = [Drivetrain(), Airflow(), RunOff(), Turbo(), FlatSpots()] if corrected else []
     tyres = [CircuitTyres()] if corrected else []
-    return [*tyres, Garage(), Sky(weather, seed=seed), PowerUnit(), Cooling(), Pressures(), Wheels(),
+    return [*tyres, Garage(), Sky(weather, seed=seed), PowerUnit(),
+            Cooling(CoolingParams(dirty_air_temp=35.0 if dirty_air_heating else 0.0)), Pressures(),
+            Wheels(WheelParams(split_yaw=split_yaw)),
             Damage(seed=seed), *newer, Ride(bumps=bumps_at if corrected else None)]

@@ -160,14 +160,25 @@ class RealSimulator:
 
     def qualify(self, track: str, cars: Sequence[int], seconds: float) -> list[TimedLap]:
         """Each car drives a lap from standing and a flying one. A car that leaves the road starts again while there is time."""
-        from f1sim.car.race_car import race_car
+        from dataclasses import replace
+
+        from f1sim.car.race_car import CORRECTED, race_car
         from f1sim.sim.batch import BatchSim
         from f1sim.sim.engine_age import EngineAge
+        from f1sim.sim.weather import Sky, Weather
+        from f1sim.track.facts import FACTS
 
         if not cars:
             return []
-        old = {} if self.engine_wear is None else {"effects": [EngineAge([self.engine_wear[c] for c in cars])]}
-        sim, laps = BatchSim([track], len(cars), race_car(self.car, track), **old), []
+        effects, density = [], None
+        if self.car == CORRECTED:
+            weather = replace(Weather(), altitude=FACTS[track].altitude_m)
+            density = weather.density
+            effects.append(Sky(weather))
+        if self.engine_wear is not None:
+            effects.append(EngineAge([self.engine_wear[c] for c in cars]))
+        car = race_car(self.car, track, density) if density is not None else race_car(self.car, track)
+        sim, laps = BatchSim([track], len(cars), car, effects=effects), []
         policies = self._policies(track)
         act = _alone(sim, [policies[c] for c in cars], self.pace[list(cars)])
         busy, clock = np.ones(len(cars), dtype=bool), 0.0
@@ -226,11 +237,21 @@ class RealSimulator:
 
 def _alone(sim, policies: Sequence, pace: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
     """Drivers for cars that do not meet: the models, and for the others the rules with their share of the grip."""
+    from dataclasses import replace
+
+    from f1sim.car.dynamic import AIR_DENSITY
     from f1sim.sim.expert import ExpertDriver, plan_for
+    from f1sim.sim.weather import Sky
 
     from .paths import GRIP_LEVELS
 
-    expert = ExpertDriver(sim, levels=[[plan_for(sim.names[0], sim.car, grip, True)] for grip in GRIP_LEVELS])
+    plan_car = sim.car
+    sky = next((e for e in getattr(sim, "effects", ()) if isinstance(e, Sky)), None)
+    if sky is not None and sim.car.dynamic:
+        ratio = sky.weather.density / AIR_DENSITY
+        if abs(ratio - 1.0) > 1e-4:
+            plan_car = replace(sim.car, drag_area=sim.car.drag_area * ratio, lift_area=sim.car.lift_area * ratio)  # [P]
+    expert = ExpertDriver(sim, levels=[[plan_for(sim.names[0], plan_car, grip, True)] for grip in GRIP_LEVELS])
     expert.level[:] = np.interp(-pace * GRIP_LEVELS[0], -np.array(GRIP_LEVELS), np.arange(len(GRIP_LEVELS)))
     models = np.array([policy is not None for policy in policies])
 

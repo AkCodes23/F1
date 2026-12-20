@@ -34,7 +34,7 @@ from .effects import Effect
 from .wearing import ROLLING_SLIP
 
 FL, FR, RL, RR = range(4)
-GRIP_FRONT, GRIP_REAR, EXTRA_MASS = COND["grip_front"], COND["grip_rear"], COND["extra_mass"]
+GRIP_FRONT, GRIP_REAR, EXTRA_MASS, YAW_PUSH = (COND[k] for k in ("grip_front", "grip_rear", "extra_mass", "yaw_push"))
 LOAD_FRONT, LOAD_REAR, AY = FORCE["load_front"], FORCE["load_rear"], FORCE["ay"]
 SLIDE_FRONT, SLIDE_REAR, ENGINE_W = FORCE["friction_front_w"], FORCE["friction_rear_w"], FORCE["engine_w"]
 BRAKE_FRONT_W, BRAKE_REAR_W = FORCE["brake_front_w"], FORCE["brake_rear_w"]
@@ -47,6 +47,7 @@ class WheelParams:
     kerb_height: float = 0.03        # m at the outer edge, as RideParams.kerb_height [E]
     kerb_stiff: float = 2.5e5        # N/m of one wheel: tyre and spring in series [E]
     settle_s: float = 0.10           # s until the body has mostly followed a wheel that was lifted [E]
+    split_yaw: bool = False          # asymmetric left/right longitudinal grip creates yaw torque [P]
 
     def __post_init__(self):
         _check_roll(self.roll_front)
@@ -156,6 +157,24 @@ def tyre_ratio(out, share_left, d_surface, d_core, d_wear, wear_then, driven, su
 
 
 @njit(cache=True)
+def add_split_yaw(cond, grip, force, v, track_width):
+    """Add yaw torque (N m) from left/right ground-grip asymmetry under braking or throttle [P]."""
+    half = 0.5 * track_width
+    for c in range(len(cond)):
+        speed = max(abs(v[c]), 1.0)
+        fx_front = -force[c, BRAKE_FRONT_W] / speed
+        fx_rear = (force[c, ENGINE_W] - force[c, BRAKE_REAR_W]) / speed
+        gl_f, gr_f = grip[c, FL], grip[c, FR]
+        gl_r, gr_r = grip[c, RL], grip[c, RR]
+        torque = 0.0
+        if gl_f + gr_f > 1e-6:
+            torque += half * fx_front * (gr_f - gl_f) / (gl_f + gr_f)
+        if gl_r + gr_r > 1e-6:
+            torque += half * fx_rear * (gr_r - gl_r) / (gl_r + gr_r)
+        cond[c, YAW_PUSH] += torque
+
+
+@njit(cache=True)
 def work_in(cond, factor, ratio):
     for c in range(len(cond)):
         cond[c, GRIP_FRONT] *= factor[c, 0] * ratio[c, 0]
@@ -233,6 +252,8 @@ class Wheels(Effect):
                     sim.track_id, sim.near, sim.heading, sim.lateral, sim.left, sim.right, sim._theta, sim._kerb, sim._n,
                     sim._length, sim.runoff is not None, sim.n_cars >= kernel.PARALLEL_FROM)
         work_in(cond, self._factor, self._ratio if sim.condition is None else self._tyres(sim))
+        if self.params.split_yaw:
+            add_split_yaw(cond, grip, sim.force, sim.v, self._build.track_width)
 
     def _tyres(self, sim) -> np.ndarray:
         s = sim.condition.state
