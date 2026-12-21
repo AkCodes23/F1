@@ -29,4 +29,5 @@ uv run pytest -m viewer -q
 - Put new physics features behind an option that defaults to off, and document each feature with its source mark in [docs/FEATURES.md](docs/FEATURES.md).
 - Keep `Silverstone` and `Suzuka` out of training rounds so they stay valid held-out test circuits.
 - Write a failing test first, then add the fix. Keep files under about 400 lines and functions under 50 lines.
+- Add a line under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for every notable feature, fix, or breaking change.
 - Do not commit raw OpenF1 telemetry (`data/reference/`), generated caches (`data/cache/`), training outputs (`runs/`), or local renders (`out/`).
