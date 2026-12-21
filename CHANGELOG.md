@@ -1,0 +1,41 @@
+# Changelog
+
+All notable changes to F1 RL Sim are recorded here in reverse chronological order. The project is currently under active development at version `0.1.0`. Every future feature, fix, or breaking change goes under `[Unreleased]` first.
+
+## [Unreleased]
+
+Work in progress after `0.1.0`. Nothing released yet.
+
+- Retrain all six active RL algorithms across 12 circuits on Modal so models drive without falling back to rules on unseen tracks.
+- Follow the opt-in car physics roadmap in `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md` and RL roadmap in `docs/CLOUD_RL_PLAN_2026-12-21.md`.
+
+## [0.1.0] - 2026-12-21
+
+Initial documented baseline release (work in progress).
+
+### Added
+- Live in-sim pit-wall telemetry screenshots (`telemetry-overview.jpg`, `telemetry-engine.jpg`, `telemetry-aero.jpg`) and a real 20 Hz Spielberg flying-lap trace chart (`telemetry-lap-trace.png`).
+- End-to-end documentation suite covering `docs/README.md`, `docs/GETTING_STARTED.md`, `docs/TELEMETRY.md` (all 158 modelled channels and 13 placeholders), `docs/TRAINING.md`, and `docs/ARCHITECTURE.md`.
+- `THIRD_PARTY_LICENSES.md`, `CONTRIBUTING.md`, and standard MIT `LICENSE`.
+- Visual assets: `hero-banner.jpg`, `race-spielberg.jpg`, `race-sakhir.jpg`, `circuits-atlas.png`, and `architecture.png`.
+- Multi-algorithm 16-car grid mode (`--mixed`) mixing all six trained algorithms (2 seats each) with 4 rule-based baseline cars.
+- Opt-in aggressive racing style (`--aggressive`) and RL reward profile (`--race-focus`) with tighter pack starts, battle bonuses, and pedal-jerk penalties.
+- Modal remote cloud training launcher (`tools/cloud_train.py`) covering 30 tuning runs and 18 multi-seed final runs across 12 circuits.
+- Track visual details: 16-car starting grid U-brackets, rubbered-in racing groove, DRS activation lines, and 150, 100, and 50 m brake boards.
+- Opt-in `split_yaw` torque and `dirty_air_heating` radiator intake rise flags in `viewer/grand_prix.py`, plus `MGU-H direct` telemetry on the Engine page.
+
+### Changed
+- Rewrote `README.md` with natural engineering prose, version `0.1.0` work-in-progress status, and a dedicated realism and physics breakdown (slipstream, dirty air, tyre degradation, weather, aero, ERS, brakes, and race control).
+- Smoothed battery income budgeting (`INCOME_SMOOTH = 0.5` in `sim/energy_plan.py`), reducing Spielberg 9-lap charge oscillation from `0.0853` to `0.0263`.
+- Fixed `tools/make_tyre_plans.py` to fit wear after tyre warm-up peak grip, removing soft-outlives-hard inversions on Monza, MexicoCity, Montreal, and Monaco.
+- Updated `pyproject.toml` metadata with README, licence, keywords, classifiers, and repository URLs.
+
+### Fixed
+- Converted `lap.time`, `lap.sectors`, and `lap.standing` to native Python types in `src/f1sim/sim/telemetry.py` so `--log` lap events serialize cleanly to `events.jsonl`.
+- Prevented false blue-flag penalties on uncalm rule drivers and excluded the lapping car's physical side in `race/giving_way.py`.
+- Stopped red-flag damage pit-call spam in `race/pitstops.py` and `race/red_flag.py`.
+- Removed divide-by-zero and overflow warnings from `wet_grip` in `sim/weather.py`.
+- Added inference-only `custom_objects` in `rl/evaluate.py` so Linux-trained SB3 checkpoints load cleanly on Windows without `PosixPath` warnings.
+
+### Removed
+- Removed legacy secondary 3D viewer, exporters, and internal notes from the repository. All 3D viewing now runs on Ursina.

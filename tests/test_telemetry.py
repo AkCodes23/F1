@@ -151,3 +151,21 @@ def test_a_lap_finished_by_crashing_over_the_line_does_not_count():
     sim.heading[0] += 0.3
     sim.step(np.zeros((1, 2)))
     assert sim.off[0] and sim.laps[0] == 0
+
+
+def test_lap_events_serialize_cleanly_to_jsonl(tmp_path):
+    import json
+
+    from f1sim.viewer.grand_prix import RaceSession
+
+    session = RaceSession("Spielberg", cars=1, laps=2, seed=0, log=tmp_path)
+    for _ in range(int(180.0 / session.sim.dt)):
+        session.step()
+        if session.telemetry.laps(0):
+            break
+    session.telemetry.close()
+    assert session.telemetry.laps(0)
+    lines = (tmp_path / "events.jsonl").read_text().strip().splitlines()
+    parsed = [json.loads(line) for line in lines]
+    lap_events = [e for e in parsed if e["event"] == "lap"]
+    assert lap_events and isinstance(lap_events[0]["standing"], bool)

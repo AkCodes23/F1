@@ -333,7 +333,8 @@ class Telemetry:
         trace, timing.trace, self._last[c] = timing.trace, [], None
         if None in times:  # the car joined part-way round this lap
             return
-        lap = Lap(times[-1] - times[0], tuple(b - a for a, b in zip(times, times[1:])), standing=times[0] == 0.0)
+        lap = Lap(float(times[-1] - times[0]), tuple(float(b - a) for a, b in zip(times, times[1:])),
+                  standing=bool(times[0] == 0.0))
         best = self.best_lap(c)
         self._laps[c].append(lap)
         self._event(c, "lap", lap_time=round(lap.time, 3), sectors=[round(x, 3) for x in lap.sectors], standing=lap.standing)
