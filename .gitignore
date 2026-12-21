@@ -24,11 +24,6 @@ data/pit_lanes/
 # Generated caches and textures
 data/cache/
 
-# Godot
-godot/.godot/
-godot/circuits/*.f1circuit
-godot/circuits/*.png
-
 # Tools and editors
 .code-review-graph/
 .vscode/
@@ -36,7 +31,7 @@ godot/circuits/*.png
 .DS_Store
 Thumbs.db
 
-# Team logos are kept while the repo is private (RULES.md)
+# Optional local team logos
 !data/local/
 data/local/*
 !data/local/logos/

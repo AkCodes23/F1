@@ -28,7 +28,7 @@ DRS, OFF_TRACK, OUT, FINISHED = 1, 2, 4, 8   # bits of `flags`
 FLUSH_EVERY = 100             # records: after a crash at most 5 s are missing
 SUFFIX = ".f1replay"
 
-# Both are read by godot/scripts/packet.gd at fixed offsets; a test compares the two.
+# Fixed-offset binary layout for replay files and packet framing.
 HEADER = np.dtype([("magic", "S4"), ("version", "<u2"), ("kind", "u1"), ("spare", "u1"), ("frame", "<u4"),
                    ("cars", "<u2"), ("spare2", "<u2"), ("time", "<f8"), ("rate", "<f4")])
 CAR = np.dtype([(name, "<f4") for name in (
@@ -152,3 +152,41 @@ class Replay:
     def channel(self, name: str) -> np.ndarray:
         """(steps, cars) values of one field of CAR."""
         return np.asarray(self.records["cars"][name])
+
+
+class ReplayWriter:
+    """Records a Session or Race to `.f1replay` files. Rotates to a new file if `source.sim` changes."""
+
+    def __init__(self, source, record: Path):
+        self.source, self._record = source, Path(record)
+        self.recorder: Recorder | None = None
+        self._open()
+
+    def _open(self) -> None:
+        from .capture import Capture
+
+        self._close_recorder()
+        self._capture = Capture(self.source)
+        self.recorder = Recorder(self._record, self._capture.meta(), self._capture.sim.dt)
+
+    def after_step(self, rate: float = 1.0) -> None:
+        if self.source.sim is not self._capture.sim:
+            self._open()
+        frame = self._capture.frame(rate)._replace(rate=1.0)
+        if self.recorder:
+            try:
+                self.recorder.append(frame)
+            except OSError as problem:  # a full disk must not end the simulation
+                print(f"recording stopped, {self.recorder.path} is incomplete: {problem}", flush=True)
+                self._close_recorder()
+
+    def _close_recorder(self) -> None:
+        recorder, self.recorder = self.recorder, None
+        if recorder:
+            try:
+                recorder.close()
+            except OSError as problem:
+                print(f"could not finish {recorder.path}: {problem}", flush=True)
+
+    def close(self) -> None:
+        self._close_recorder()

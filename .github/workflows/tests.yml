@@ -20,5 +20,5 @@ jobs:
         run: |
           uv pip install torch --index-url https://download.pytorch.org/whl/cpu
           uv pip install "stable-baselines3>=2.9" "sb3-contrib>=2.9"
-      - name: Run tests (the 3D viewer needs a display, so its test is skipped)
-        run: uv run --no-sync pytest -q --ignore=tests/test_viewer.py
+      - name: Run headless tests
+        run: uv run --no-sync pytest -q -m "not slow and not viewer"

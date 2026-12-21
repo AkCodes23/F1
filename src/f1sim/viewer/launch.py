@@ -12,7 +12,7 @@ from f1sim.track.road import circuits
 
 from . import cameras
 from .curves import LearningCurves
-from .godot_stream import Broadcast, UdpSender
+from .replay import ReplayWriter
 from .scenery import open_window, save_png
 from .session import LiveSession
 
@@ -28,7 +28,6 @@ def parser(description: str) -> argparse.ArgumentParser:
     parser.add_argument("--after", type=float, default=10.0)
     parser.add_argument("--view", choices=cameras.VIEWS, default=cameras.CHASE, help="where the camera is at the start")
     parser.add_argument("--log", type=Path, metavar="FOLDER", help="write every telemetry sample to CSV files here")
-    parser.add_argument("--godot", action="store_true", help="also show the cars in the Godot viewer (see godot/README.md)")
     parser.add_argument("--record", type=Path, metavar="FILE", help="also write a replay, such as out/race.f1replay")
     return parser
 
@@ -51,10 +50,9 @@ def run(args, session, prefix, help_text) -> None:
     app = open_window(title, offscreen=bool(args.screenshot))
     view = RaceView(session, prefix, help_text)
     view.set_view(args.view)
-    if args.godot or args.record:
-        view.broadcast = Broadcast(session, UdpSender() if args.godot else None, args.record,
-                                   Path("godot/circuits") if args.godot else None)
-        atexit.register(view.broadcast.close)
+    if args.record:
+        view.recorder = ReplayWriter(session, args.record)
+        atexit.register(view.recorder.close)
     if isinstance(session, LiveSession):
         if not args.screenshot:
             ClockObject.getGlobalClock().setMode(ClockObject.MLimited)

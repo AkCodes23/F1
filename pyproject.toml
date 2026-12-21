@@ -1,9 +1,33 @@
 [project]
 name = "f1sim"
 version = "0.1.0"
-description = "F1 reinforcement-learning simulator: headless core plus a separate 3D viewer"
+description = "Headless Formula 1 physics and reinforcement-learning simulator with a 3D Ursina viewer"
+readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.12,<3.13"
+keywords = [
+    "formula-1",
+    "reinforcement-learning",
+    "physics-simulation",
+    "gymnasium",
+    "numba",
+    "ursina",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Games/Entertainment :: Simulation",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = ["numpy>=2.0", "scipy>=1.14", "numba>=0.68", "gymnasium>=1.0"]
+
+[project.urls]
+Repository = "https://github.com/AkCodes23/F1"
+Issues = "https://github.com/AkCodes23/F1/issues"
 
 [project.optional-dependencies]
 viewer = ["ursina==8.3.0"]
@@ -18,8 +42,6 @@ f1sim-season = "f1sim.season:main"
 f1sim-train = "f1sim.rl.train:main"
 f1sim-tune = "f1sim.rl.tune:main"
 f1sim-evaluate = "f1sim.rl.evaluate:main"
-f1sim-stream = "f1sim.viewer.godot_stream:main"
-f1sim-godot-export = "f1sim.viewer.godot_export:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-cov>=5"]
@@ -33,3 +55,18 @@ packages = ["src/f1sim"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "slow: long-running convergence or all-circuit tests",
+    "viewer: tests requiring Ursina or window rendering",
+    "rl: tests training or converging RL policies",
+]
+
+[tool.ruff.lint]
+ignore = ["E731", "E702"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/test_apprentice.py" = ["E402"]
+"tests/test_crossq.py" = ["E402"]
+"tests/test_learning.py" = ["E402"]
+"tests/test_racing_env.py" = ["E402"]
+"tests/test_stages.py" = ["E402"]
