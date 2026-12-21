@@ -12,6 +12,10 @@ The simulation core depends only on NumPy, SciPy, Numba, and Gymnasium. The 3D v
 
 In a race window, trained algorithms share a 16-car grid alongside rule-based baseline cars. Toggle the pit-wall panel with `T` to inspect ten live telemetry pages, or log every channel to disk with `--log`.
 
+[![30 fps 3D viewer POV of Red Bull and Mercedes racing side by side at Spielberg, cutting from chase cam to onboard T-cam](docs/images/race-pov-preview.gif)](docs/images/race-pov-battle.mp4)
+
+Real 30 fps capture from the Ursina 3D viewer at Spielberg with 16 cars running `--aggressive`. Red Bull (#6) and Mercedes (#12) run side by side through five position swaps up to 297.8 km/h before cutting to onboard T-cam. [Watch full 1280x720 30 fps MP4 (20 s, 7.65 MB)](docs/images/race-pov-battle.mp4).
+
 ![Sixteen-car mixed-algorithm race at Red Bull Ring, Spielberg with alpine background, rubber racing groove, grid boxes, and live timing tower](docs/images/race-spielberg.jpg)
 
 ![Sixteen-car mixed-algorithm race at Sakhir, Bahrain with desert palms, pit garages, and live timing tower](docs/images/race-sakhir.jpg)
