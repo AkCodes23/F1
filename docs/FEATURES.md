@@ -24,7 +24,7 @@ Shared files (`sim/batch.py`, `sim/dynamics.py`, `sim/kernel.py`, `sim/telemetry
 | Power unit and brakes | engine modes, ERS modes, brake-by-wire, brake bias | `sim/power_unit.py`, `tests/test_power_unit.py` |
 | Rules | qualifying format, parc ferme, points | `race/weekend.py`, `race/points.py`, `tests/test_weekend.py`, `tests/test_points.py` |
 | Validation | corner-by-corner speed traces, pedals and steering against real laps | `validate_corners.py`, `validate_traces.py`, `tests/test_validate_corners.py`, `tools/fetch_fastf1.py` |
-| Presentation | Godot viewer, TV cameras, timing tower, replays, original liveries | `godot/`, `viewer/godot_export.py`, `viewer/godot_stream.py`, `viewer/liveries.py`, `viewer/replay.py`, `viewer/capture.py`, `tests/test_replay.py`, `tests/test_godot_*.py`, `tests/test_liveries.py` |
+| Presentation | Ursina 3D viewer, cameras, timing tower, replays, liveries | `viewer/grand_prix.py`, `viewer/race.py`, `viewer/liveries.py`, `viewer/replay.py`, `viewer/capture.py`, `tests/test_replay.py`, `tests/test_liveries.py` |
 
 ## Accepted when
 Filled in per group with its checks. Validation runs one group at a time, once no training is running.
@@ -35,7 +35,7 @@ every effect must reach 25,000 car-steps per second; each effect is timed on its
 
 Joined so far (2026-12-19): all effects together (`tests/test_effects_together.py`), wet grip fitted to the published
 crossovers and shared with the strategy (`tests/test_wet_crossovers.py`), pit stops (`race/pitstops.py`), grid order,
-laps at the flag and fastest lap in `Race`, drivers that judge a wet road, `--godot` and `--record` in the viewers.
+laps at the flag and fastest lap in `Race`, drivers that judge a wet road, and `--record` in the viewers.
 Open: speed of each effect, gusts of 4 m/s throw the simple test driver off, 3 of 8 expert cars retired in a rain race,
 pit-lane starts, pit stops in the replay picture, set-up names of parc ferme.
 
@@ -285,44 +285,29 @@ Measured throughput (64 cars at Spielberg, `race_car("f1-2025-calibrated", "Spie
 `all_effects(corrected=True, split_yaw=True, dirty_air_heating=True)` `[120156.5, 127253.2, 130257.3]` median `127,253.2`
 car-steps/s (-2.6%, above the 25,000 floor and within the 25% limit).
 
-## Takeover fixes and 3D viewer update (2026-12-21)
+## Integration fixes and 3D viewer update (2026-12-21)
 
-Unified `F1-RL-Sim` combines `origin/main` (`5d0e249`), PR #8 (`85dfe8f`), PR #10 (`d78bef0`), 16-car
-defaults and `PIT_SIDE_M` pit-entry fix, and the Godot-free 3D viewer.
+The unified codebase combines PR #8 (`FRONT_SHIFT = 0.29`, `0.31 kg/km` fuel, `mguh_direct_power`), PR #10 (opt-in `split_yaw`, `dirty_air_heating`, SC/VSC pit-loss discount, red-flag tyre guard, altitude air-density qualifying, RL evaluation and tuning tools), 16-car defaults, the `PIT_SIDE_M` pit-entry fix, and the Ursina-only 3D viewer.
 
 | Fix | Where | What changed | Basis |
-|---|---|---|---|
-| Blue-flag false penalties | `race/giving_way.py` (`path`) | Uncalm rule drivers return `usual` without setting `_could` or `side`; only cars with a real yielding opportunity are eligible for penalties | [R] |
-| Lapped-car cut-across | `race/giving_way.py` (`_clear_side`) | Excludes the lapping car's physical lateral side (`SIDE_M = 0.5` m) in addition to `expert.path[whom]` | [E] |
-| Red-flag damage pit-call spam | `race/pitstops.py` (`closed`), `race/red_flag.py` | Closes `PitStops.before_step()` during `RED` and reopens on green/restart so damaged cars are not re-logged every step | [R] |
-| `wet_grip` warnings | `sim/weather.py` (`grip_in_water`) | Removed nested division by speed (`over = max(depth * s * s / (CLEARS_MM[tread] * FLOAT_SPEED * FLOAT_SPEED) - 1, 0.0)`); zero Numba RuntimeWarnings | [P] |
-| Linux checkpoint loading on Windows | `rl/evaluate.py` (`load_policy`) | Passes inference-only `custom_objects` (`_zero_schedule`) to non-`ParallelAgent` SB3 `.load()` calls; zero `PosixPath` warnings across 6 live checkpoints | [M] |
-| 3D viewer opt-in flags and telemetry | `viewer/grand_prix.py`, `viewer/pages.py` | Adds `--split-yaw` and `--dirty-air-heating` (default off; `full_race` defaults untouched), keeps `cars=16`, and displays `MGU-H direct` (`mguh_direct_power`) on the Engine page | [P] / [E] |
+| --- | --- | --- | --- |
+| Blue-flag false penalties | `race/giving_way.py` (`path`) | Uncalm rule drivers return `usual` without setting `_could` or `side`. Only cars with a real yielding opportunity can receive penalties. | [R] |
+| Lapped-car cut-across | `race/giving_way.py` (`_clear_side`) | Excludes the lapping car's physical lateral side (`SIDE_M = 0.5` m) alongside `expert.path[whom]`. | [E] |
+| Red-flag damage pit-call spam | `race/pitstops.py` (`closed`), `race/red_flag.py` | Closes `PitStops.before_step()` during `RED` and reopens on green or restart so damaged cars are not re-logged every step. | [R] |
+| `wet_grip` warnings | `sim/weather.py` (`grip_in_water`) | Removed nested division by speed (`over = max(depth * s * s / (CLEARS_MM[tread] * FLOAT_SPEED * FLOAT_SPEED) - 1, 0.0)`). Produces zero Numba RuntimeWarnings. | [P] |
+| Linux checkpoint loading on Windows | `rl/evaluate.py` (`load_policy`) | Passes inference-only `custom_objects` (`_zero_schedule`) to non-`ParallelAgent` SB3 `.load()` calls. Eliminates `PosixPath` warnings across 6 live checkpoints. | [M] |
+| 3D viewer opt-in flags and telemetry | `viewer/grand_prix.py`, `viewer/pages.py` | Adds `--split-yaw` and `--dirty-air-heating` (default off; `full_race` defaults unchanged), keeps `cars=16`, and displays `MGU-H direct` (`mguh_direct_power`) on the Engine page. | [P] / [E] |
 
-Measured throughput in `F1-RL-Sim` (64 cars, Spielberg, 50 warmup, 3x400 steps): default
-`all_effects(corrected=True)` median `138,050.6` car-steps/s (`[128564.8, 138050.6, 142115.2]`); opt-in
-`split_yaw=True, dirty_air_heating=True` median `139,595.2` car-steps/s (`[123527.0, 144216.5, 139595.2]`).
-Additional fixes on 2026-12-21:
-- **Tyre-plan warm-up fit (`tools/make_tyre_plans.py`, `race/tyre_plans.py`)**: Changed the linear fit from fixed `ages[3:20]`
-  to `ages[w:w + 15]` starting at each compound's peak-grip lap (`w = argmin(seconds[:15])`), and skipped paused `LasVegas`.
-  Cured the soft-outlives-hard inversions on Monza, MexicoCity, Montreal, and Monaco; all 23 active circuits now have
-  monotonic wear rates [M].
-- **Battery-budget smoothing (`sim/energy_plan.py`, `Budget.update`)**: Added `INCOME_SMOOTH = 0.5` [E] exponential smoothing on
-  per-lap measured income (reset on `renew()`) to damp full-store clipping swings. Spielberg 9-lap charge oscillation dropped
-  from `0.0853` (`0.6343..0.8112`) to `0.0263` (`diff -1 vs -3`), with per-lap peak deploy between `1.725` and `2.293 MJ` [M].
-- **Diagnostic tools and reconciliation plan**: Synced `tools/race_event_log.py` and `tools/race_trace.py` from `origin/main`
-  and documented the exact local-vs-GitHub diff in `docs/LOCAL_VS_GITHUB_PLAN.md`.
-- **Multi-algorithm 3D grid (`race/field.py`, `viewer/grand_prix.py`)**: `trained_field` scans `runs` and `out/cloud_runs`
-  (preferring `runs`, falling back to `latest.zip`) to load all 6 trained algorithms (`FastTD3`, `PPO`, `FlashSAC`,
-  `Apprentice`, `SAC`, `TQC`). `--mixed` fills a 16-car grid with distinct algorithms (2 seats each + 4 `Rules` cars) and
-  enables full race-control neutralisation when `len(field) >= 8`.
-- **3D track realism (`track/mesh.py`, `viewer/scenery.py`)**: Added 16-car starting grid U-brackets (`build_grid_boxes`),
-  dark rubbered-in racing groove (`build_rubber_groove`, alpha `0.55`), DRS activation/end lines (`build_drs_lines`), and
-  150/100/50 m braking marker boards (`build_brake_boards`).
-- **Aggressive racing & RL focus (`race/overtaking.py`, `drivers.py`, `conduct.py`, `rl/racing.py`, `train.py`, `tune.py`)**:
-  Opt-in `DrivingStyle.AGGRESSIVE` (`--aggressive`, default `STANDARD` bit-identical) and opt-in `--race-focus` (`1.5` pass
-  reward, clean slipstream/battle bonuses, pedal-jerk penalty, tighter pack starts; `tune.EXPERIMENTS["racing_aggressive"]`).
-- **Remote cloud training launcher (`tools/cloud_train.py`)**: Lazy-loaded Modal runner generating 30 tuning jobs (5 variants
-  x 6 active algorithms, excluding `crossq`, holding out `Silverstone` and `Suzuka`) and 18 multi-seed final jobs with
-  `--upgraded --randomise --race-focus --decay`.
-See `docs/MASTER_PLAN_2026-12-21.md`, `docs/CLOUD_RL_PLAN_2026-12-21.md`, and `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
+Measured throughput (64 cars, Spielberg, 50 warmup, 3x400 steps): default `all_effects(corrected=True)` median is 138,050.6 car-steps/s (`[128564.8, 138050.6, 142115.2]`). Opt-in `split_yaw=True, dirty_air_heating=True` median is 139,595.2 car-steps/s (`[123527.0, 144216.5, 139595.2]`).
+
+Additional updates on 2026-12-21:
+
+- **Tyre-plan warm-up fit (`tools/make_tyre_plans.py`, `race/tyre_plans.py`).** Switched the linear fit from fixed `ages[3:20]` to `ages[w:w + 15]` starting at each compound's peak-grip lap (`w = argmin(seconds[:15])`), and skipped paused `LasVegas`. Fixed soft-outlives-hard inversions on Monza, MexicoCity, Montreal, and Monaco; all 23 active circuits now have monotonic wear rates [M].
+- **Battery-budget smoothing (`sim/energy_plan.py`, `Budget.update`).** Added `INCOME_SMOOTH = 0.5` [E] exponential smoothing on per-lap measured income (reset on `renew()`) to damp full-store clipping swings. Spielberg 9-lap charge oscillation dropped from `0.0853` (`0.6343` to `0.8112`) to `0.0263` (`diff -1 vs -3`), with per-lap peak deploy between `1.725` and `2.293 MJ` [M].
+- **Diagnostic tools.** Added `tools/race_event_log.py` and `tools/race_trace.py` for deterministic full-race logging and single-moment replay.
+- **Multi-algorithm 3D grid (`race/field.py`, `viewer/grand_prix.py`).** `trained_field` scans `runs` and `out/cloud_runs` (preferring `runs`, falling back to `latest.zip`) to load all 6 trained algorithms (`FastTD3`, `PPO`, `FlashSAC`, `Apprentice`, `SAC`, `TQC`). `--mixed` fills a 16-car grid with distinct algorithms (2 seats each plus 4 `Rules` cars) and enables full race-control neutralisation when `len(field) >= 8`.
+- **3D track details (`track/mesh.py`, `viewer/scenery.py`).** Added 16-car starting grid U-brackets (`build_grid_boxes`), a dark rubbered-in racing groove (`build_rubber_groove`, alpha `0.55`), DRS activation and end lines (`build_drs_lines`), and 150, 100, and 50 m braking marker boards (`build_brake_boards`).
+- **Aggressive racing and RL focus (`race/overtaking.py`, `drivers.py`, `conduct.py`, `rl/racing.py`, `train.py`, `tune.py`).** Opt-in `DrivingStyle.AGGRESSIVE` (`--aggressive`, default `STANDARD` bit-identical) and opt-in `--race-focus` (`1.5` pass reward, clean slipstream and battle bonuses, pedal-jerk penalty, tighter pack starts; `tune.EXPERIMENTS["racing_aggressive"]`).
+- **Remote cloud training launcher (`tools/cloud_train.py`).** Lazy-loaded Modal runner generating 30 tuning jobs (5 variants times 6 active algorithms, excluding `crossq`, holding out `Silverstone` and `Suzuka`) and 18 multi-seed final jobs with `--upgraded --randomise --race-focus --decay`.
+
+See `docs/CLOUD_RL_PLAN_2026-12-21.md` and `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.

@@ -19,11 +19,11 @@ from .cars import car_models, car_tints
 from .crew_view import CrewView
 from .curves import ROOM
 from .driving import gamepad_axes, keys_held
-from .godot_stream import Broadcast
 from .guides import Guides
 from .hud import Hud
 from .launch import check_track, parser as _options, run
 from .rain import RainView
+from .replay import ReplayWriter
 from .scenery import draw_track, open_window  # noqa: F401  (the second one for tests)
 from .session import HumanSession, LiveSession, Playback, WatchSession, active_runs, pick_checkpoints, same_car
 from .terrain import drawn_height
@@ -49,7 +49,7 @@ class RaceView(Entity):
         self.view = cameras.CHASE
         self.parts: list[Entity] = []
         self.page = ""  # of the telemetry, kept when the circuit changes
-        self.broadcast: Broadcast | None = None  # set to send every step to Godot or a replay file
+        self.recorder: ReplayWriter | None = None  # set to record every step to a replay file
         self._pointer = None
         self._build()
         self.guides.enabled = False
@@ -158,8 +158,8 @@ class RaceView(Entity):
             self.now = self._snapshot()
             if self.crews:
                 self.crews.after_step(self.now)
-            if self.broadcast:
-                self.broadcast.after_step(self.play.rate)
+            if self.recorder:
+                self.recorder.after_step(self.play.rate)
             done += 1
         if done:
             self.hud.refresh()

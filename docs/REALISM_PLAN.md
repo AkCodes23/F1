@@ -118,13 +118,10 @@ are built once, not twice.
 ### F. What you see
 - Racing line on the track, ideal and driven, coloured by speed or braking.
 - Braking points: distance boards, the ideal point and where each driver really braked.
-- Kerb, elevation and tyre-smoke visuals as the physics behind them arrives.
-- Godot viewer reading the same simulator, if its first version proves better than the current window.
-- Replays: the simulator records every car's state each step to a file, and any viewer plays it back.
-  This comes first because it also helps debugging and does not depend on Godot.
-- In Godot: TV-style cameras (trackside, onboard, helicopter) and a live timing tower with gaps and tyres.
-- Car colours per team, as generic designs. Real team liveries and sponsor logos are trademarks: fine on a
-  private machine, not in anything shared or published.
+- Kerb, elevation, and tyre-smoke visuals as the physics behind them arrives.
+- Replays: the simulator records every car's state each step to a file, and the viewer plays it back.
+- TV-style cameras (trackside, onboard, helicopter) and a live timing tower with gaps and tyres.
+- Car colours per team, as generic designs. Real team liveries and sponsor logos are trademarks.
 
 ## Order of work
 
@@ -132,8 +129,7 @@ are built once, not twice.
 A car ──► check against real laps ──► join C ──► C2 items 1-3 ──► retrain and compare
 B track data ──► kerbs, run-off, limits ──┘                         │
 D parts (grid, contact, slipstream) ────────────────────────────────┴──► racing
-F racing line and braking points (needs only A's ideal lap) ──► Godot
-                                                                      replays first, then cameras, timing
+F racing line and braking points (needs only A's ideal lap) ──► viewer replays, cameras, timing
 C tyres + B pit lane + D racing ──► D2 strategy, qualifying, points
 ```
 
