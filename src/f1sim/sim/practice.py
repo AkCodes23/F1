@@ -25,17 +25,17 @@ from .limits import metres_beyond
 from .runoff import RunOff
 
 FOLDER = CACHE.parent / "practice"
-VERSION = 1              # raise it when the physics, the plan or the hands change
-TRIES = ((0.90, 1.03), (-0.025, 0.025), (-0.0125, 0.0125), (-0.0125, 0.0125))   # shares at first, then about the best so far
+VERSION = 2              # raise it when the physics, the plan or the hands change
+FIRST, TRIES = 0.95, (0.07, 0.03, 0.015, 0.01)   # share of the grip at first, and how far around the best it is tried
 CARS_OUT = 24
 LEAST, MOST = 0.80, 1.08 # share of the grip
 MOST_SLIP = np.radians(9.0)      # of the rear; the tyre holds most at 8.2 [E]
 LOST = np.radians(25.0)
 MOST_BEYOND_M = 0.55     # from the white line to the middle of the car; at 1.0 the lap does not count [R]
 LEAST_PART_M = 60.0      # a shorter part of the lap belongs to the next one
-BLEND_M = 25.0           # over which the share goes from one part to the next
+BLEND_M = 15.0           # over which the share goes from one part to the next
 WRONG_M, WRONG_MPS, WRONG_RAD = 0.3, 0.5, 0.005   # spread of the starts of the last test [E]
-LESS, CHECKS = 0.01, 12  # taken off a part where it goes wrong, and how often the last test may be repeated
+LESS, CHECKS = 0.005, 20  # taken off a part where it goes wrong, and how often the last test may be repeated
 
 
 class Practice:
@@ -108,18 +108,21 @@ class Practice:
 
     def run(self) -> np.ndarray:
         """The best share of every part."""
-        best = np.zeros(len(self.starts))
-        for low, high in TRIES:
-            tried = np.linspace(low, high, CARS_OUT)
-            values = np.clip(best + np.column_stack([self._rng.permutation(tried) for _ in best]), LEAST, MOST)
-            seconds, well = self.drive(values)
-            best = np.array([_fastest(values[:, j], seconds[:, j], well[:, j]) for j in range(len(best))])
+        best = np.full(len(self.starts), FIRST)
+        for spread in TRIES:
+            for turn in range(2):   # every other part at a time: what one does shows in the next, which stays as it was
+                mine = np.arange(len(best)) % 2 == turn
+                tried = np.linspace(-spread, spread, CARS_OUT)
+                values = best + np.column_stack([self._rng.permutation(tried) for _ in best]) * mine
+                seconds, well = self.drive(np.clip(values, LEAST, MOST))
+                seconds, well = seconds + np.roll(seconds, -1, axis=1), well & np.roll(well, -1, axis=1)
+                for j in np.flatnonzero(mine):
+                    best[j] = _fastest(np.clip(values[:, j], LEAST, MOST), seconds[:, j], well[:, j])
         for _ in range(CHECKS):
-            well = self.drive(np.tile(best, (CARS_OUT, 1)), wrong=1.0)[1]
-            failed = ~well.all(axis=0)
+            failed = ~self.drive(np.tile(best, (CARS_OUT, 1)), wrong=1.0)[1].all(axis=0)
             if not failed.any():
                 break
-            best = np.maximum(best - LESS * failed, LEAST)
+            best = np.maximum(best - LESS * (failed | np.roll(failed, -1)), LEAST)
         return best
 
 
@@ -136,13 +139,14 @@ def _fastest(shares, seconds, well) -> float:
 
 
 def parts(line, speed: np.ndarray) -> np.ndarray:
-    """Points of the line where a part begins: the tops of speed, from which it is braked for the next corner."""
+    """Points of the line where a part begins: the tops of speed, from which it is braked for the next corner, and the
+    slowest points between them, from which it is driven out."""
     reach = max(int(LEAST_PART_M / 2 * len(speed) / line.length), 1)
-    around = np.max([np.roll(speed, j) for j in range(-reach, reach + 1)], axis=0)
-    tops = np.flatnonzero(speed >= around)
-    keep = [int(tops[0])]
-    for i in tops[1:]:
-        if (i - keep[-1]) * line.length / len(speed) > LEAST_PART_M:
+    around = [np.roll(speed, j) for j in range(-reach, reach + 1)]
+    turns = np.flatnonzero((speed >= np.max(around, axis=0)) | (speed <= np.min(around, axis=0)))
+    keep = [int(turns[0])]
+    for i in turns[1:]:
+        if (i - keep[-1]) * line.length / len(speed) > LEAST_PART_M / 2:
             keep.append(int(i))
     return np.array(keep)
 

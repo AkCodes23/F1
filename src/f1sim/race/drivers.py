@@ -12,11 +12,12 @@ from f1sim.car.params import CARS
 from f1sim.sim.dynamics import FORCE
 from f1sim.sim.airflow import Airflow
 from f1sim.sim.expert import ExpertDriver
+from f1sim.sim.limit_plan import edges
 from f1sim.sim.weather import Sky
 
 from .braking import BrakingRoom
 from .closing import Closing
-from .easing import EDGE_ROOM_M, Easing, keep_on_road
+from .easing import EDGE_ROOM_M, Easing, Held, keep_on_road
 from .lessons import Lessons
 from .overtaking import (AGGRESSIVE, BEFORE_BRAKING_S, FIRST_LAP_S, HELPED_MPS, LEAVE_ROOM_S, STANDARD,
                          TOW_LASTS_S, Boost, Corners, DrivingStyle, Trail, attack, follow, threatened)
@@ -78,6 +79,7 @@ class RaceDrivers:
         self.pace = drawn if pace is None else np.asarray(pace, dtype=float)
         self._easing = Easing(n)
         self._in_lane = np.zeros(n, dtype=bool)  # in the pit lane a step ago
+        self._kept, self._held = edges(race.sim.roads[0], race.sim.car) if self.expert.hands else None, Held(n)
         self._shift = self._shifts() if self.expert.releases_brakes else None
         self._trail = Trail(n, self.paths.length)
         self._corners = Corners(self.expert.plans[LINE], self.expert._bend[LINE, :self.expert._n[LINE]], self.paths.length)
@@ -192,6 +194,11 @@ class RaceDrivers:
         shift, slope, bend = self._shift[:, expert.path, (sim.s / STEP_M).astype(int) % self._shift.shape[2]]
         expert.aside = expert.aside + np.array([shift, slope * v, bend * v**2])
         path = self.paths.lateral(expert.path, sim.s)
+        if self._kept is not None:
+            left, right = (k[sim.near] for k in self._kept)
+            expert.aside[:2] += self._held.step(expert.aside[0], np.minimum(right - sim.right - path, shift),
+                                                np.maximum(sim.left - left - path, shift), sim.dt)
+            return
         expert.aside[0] = np.clip(expert.aside[0], np.minimum(EDGE_ROOM_M - sim.right - path, shift),
                                   np.maximum(sim.left - EDGE_ROOM_M - path, shift))
 
@@ -203,7 +210,8 @@ class RaceDrivers:
         left, right = (np.interp(at, track.s, w, period=track.length) for w in (track.w_left, track.w_right))
         near = np.round(at / track.length * len(track.s)).astype(int) % len(track.s)
         places = [self.paths.lateral(path, at) for path in (LINE, LEFT, RIGHT)]
-        return np.stack([keep_on_road(place, left, right, kerb[near], STEP_M) for place in places], axis=1)
+        kept = None if self._kept is None else [k[near] for k in self._kept]
+        return np.stack([keep_on_road(place, left, right, kerb[near], STEP_M, kept) for place in places], axis=1)
 
     def _windy(self) -> np.ndarray | float:
         """Share of the grip each car may count on over the next corner, with the wind there."""

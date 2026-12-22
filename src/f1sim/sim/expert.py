@@ -288,7 +288,9 @@ class ExpertDriver:
             self.hands.look(v, bend, self.trust)
         steer = self._steer(v, bend)
         ahead = place + PEDAL_PREVIEW_S * v / self._gap[k]
-        planned, accel = self._planned(self._speeds, ahead), self._planned(self._accels, ahead)
+        if self.hands:   # the pedal acts at once: half a step ahead, but the speed is judged where the car is
+            ahead = place + 0.5 * sim.dt * v / self._gap[k]
+        planned, accel = self._planned(self._speeds, place if self.hands else ahead), self._planned(self._accels, ahead)
         gain = self.hands.params.speed_gain if self.hands else SPEED_GAIN
         want = np.minimum(accel + gain * (planned - v), self.most_accel)
         pedal = self._pedal(v, want, self._at(self._slope, place), 

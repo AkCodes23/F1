@@ -28,7 +28,7 @@ class HandParams:
     slide_gain: float = 3.0       # 1/s: the same for the slip of the rear [F]
     ease_from: float = np.radians(6.5)    # rear slip from which the throttle is eased [F]
     ease_to: float = np.radians(11.0)     # ...and at which it is shut [F]
-    most_used: float = 0.985      # share of an axle's grip that is asked for at most
+    most_used: float = 0.997      # share of an axle's grip that is asked for at most
     speed_gain: float = 3.0       # m/s^2 per m/s of speed error
     brake_kept: float = 0.25      # share of the brakes still used at the cornering limit
 
