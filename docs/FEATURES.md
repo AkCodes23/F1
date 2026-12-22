@@ -379,3 +379,31 @@ queue behind a car on a flat tyre may still be run into (Monza seed 6).
   car's centre at least 1.0 m (half a car [R]) from the white line. Elsewhere the centre may still run on the line.
 
 Why this was needed, with numbers: `docs/CALIBRATION.md`, "Why the ideal lap was too fast in slow corners".
+
+## Power unit, weight and the car of 2026 (2026-12-22)
+
+On for `f1-2025-calibrated` (`all_effects(corrected=True)`), because real laps can judge them:
+- **Engine power over rpm** (`sim/engine_map.py`): 100 kg/h of fuel at most, 0.009 x rpm + 5.5 below 10,500 rpm [R], friction with rpm
+  squared [E]. `tools/check_power.py --pull`, acceleration at full throttle on qualifying laps, mean size of the miss over speed bins in m/s2:
+  fit circuits 0.139 -> 0.130, check circuits 0.157 -> 0.143, 16 others 0.086 -> 0.069. By rpm: 0.104 -> 0.049, 0.088 -> 0.124 (worse: 133
+  samples above 12,000 rpm), 0.081 -> 0.058. A small gain; most of what is left is not a matter of rpm.
+- **The motor on long straights** (`energy_plan.fading_share`): the battery fades out over 0.8 MJ of the plan [E] and the MGU-H feeds the motor to
+  the end, within 120 kW and 4 MJ a lap [R]. After 9 s at full throttle: 524 -> 567 kW on the fit circuits (real 564), 529 -> 566 on the check
+  circuits (real 539, from 3 samples). Mean error over all spans 40.8 -> 22.4 kW and 32.9 -> 25.5 kW (`tools/check_power.py`). In the
+  first 2 s the car still has 15 to 40 kW too much. The motor works as much a lap as before (Spielberg 3.4 MJ), less of it from the store.
+
+Off by default, because no public data can check them: `all_effects(fuel_tank=True, sided_damage=True, body_roll=True)`.
+- **Fuel tank** (`sim/fuel_tank.py`): 110 kg move the centre of mass 24 mm back and add 1% to the moment of inertia [P] from an estimated place [E].
+- **Uneven damage** (`sim/damage.py`): the side that was hit breaks first; the car leans off it and pulls towards it [E].
+- **Roll over kerbs** (`sim/body_roll.py`): a kerb under one side lifts that side; heights come from `track/kerbs.py` through RunOff. Leans up to
+  0.9 degrees on a lap of Spielberg.
+None of the three changes the lap of the careful rule driver by more than 0.01 s (Spielberg, Silverstone; 10 and 100 kg): they show at the limit.
+
+**`f1-2026`** (`car/rules_2026.py`, sources there): use `BatchSim([circuit], n, race_car("f1-2026", circuit), wearing=True,
+effects=[EngineMap(), Motor2026(), Ride()])`. The rules are [R]; it takes tyres, brakes and aero shape from `f1-2025-calibrated`. Downforce is 30% down, the
+one of two published figures (15, 30) that the poles of the fit circuits ask for. `python tools/check_2026.py`, ideal lap against pole:
+2025 -2.0% on average, 2026 -3.6%. What the new rules cost, ours less real: -1.8% on the fit circuits, -1.4% on Spa, Silverstone, Suzuka and
+Melbourne: our car of 2026 is still too fast, most of all at Monza (0.5% slower than in 2025; really 3.8%). Likely causes, not separated: energy that
+real cars must save and a plan that is too good, drag, and tyres. The rule driver finishes three laps on each of seven circuits, at a grip margin of
+0.85 (Budapest: 0.88); at 0.92 it goes off at Silverstone and Spa. Not there: races with it (PowerUnit's modes and Garage assume 2025), override given by the race,
+start rules, zones as the FIA draws them.

@@ -5,11 +5,13 @@ from f1sim.track.bumps import bump_places, bumps_at
 
 from .airflow import Airflow
 from .cooling import Cooling, CoolingParams
-from .damage import Damage
+from .damage import Damage, DamageParams
 from .discs import DiscParams, Discs
 from .drivetrain import Drivetrain
 from .effects import Effect
+from .engine_map import EngineMap
 from .flat_spots import FlatSpotParams, FlatSpots
+from .fuel_tank import FuelTank
 from .garage import Garage
 from .power_unit import PowerUnit
 from .pressure import Pressures
@@ -32,17 +34,23 @@ def all_effects(
     corrected: bool = False,
     split_yaw: bool = False,
     dirty_air_heating: bool = False,
+    body_roll: bool = False,
+    fuel_tank: bool = False,
+    sided_damage: bool = False,
     lock_ups: bool = False,
     dirty_air_brakes: bool = False,
 ) -> list[Effect]:
     """New effects for one BatchSim or Race with wearing=True. `corrected` adds the ones made for the corrected car
-    (the circuit's 2025 tyres, engine braking, air in a slide, what lies beside the road, turbo, flat spots, bumps), which the trained drivers have never met.
-    `split_yaw`, `dirty_air_heating`, `lock_ups` (a pedal pressed too hard locks a wheel, for drivers with race/pedal_feel.py)
-    and `dirty_air_brakes` (the wake brings the brake ducts less air) are opt-in and off by default."""
+    (the circuit's 2025 tyres, engine power over rpm, engine braking, air in a slide, what lies beside the road, turbo, flat spots,
+    single brake discs, bumps), which the trained drivers have never met.
+    The others are opt-in and off by default: `split_yaw`, `dirty_air_heating`, `body_roll` (a kerb lifts one side, body_roll.py),
+    `fuel_tank` (fuel moves the weight, fuel_tank.py), `sided_damage` (a broken side pulls, damage.py), `lock_ups` (a pedal pressed
+    too hard locks a wheel, for drivers with race/pedal_feel.py) and `dirty_air_brakes` (the wake brings the brake ducts less air)."""
     newer = [Drivetrain(), Airflow(), RunOff(), Turbo(), FlatSpots(FlatSpotParams(brake_locks=lock_ups)),
              Discs(DiscParams(dirty_air=BRAKE_WAKE if dirty_air_brakes else 0.0))] if corrected else []
-    tyres = [CircuitTyres()] if corrected else []
+    tyres = [CircuitTyres(), EngineMap()] if corrected else []
     return [*tyres, Garage(), Sky(weather, seed=seed), PowerUnit(),
             Cooling(CoolingParams(dirty_air_temp=35.0 if dirty_air_heating else 0.0)), Pressures(),
-            Wheels(WheelParams(split_yaw=split_yaw)),
-            Damage(seed=seed), *newer, Ride(**(dict(bumps=bumps_at, places=bump_places) if corrected else {}))]
+            Wheels(WheelParams(split_yaw=split_yaw, body_roll=body_roll)),
+            Damage(DamageParams(sided=sided_damage), seed=seed), *newer, *([FuelTank()] if fuel_tank else []),
+            Ride(**(dict(bumps=bumps_at, places=bump_places) if corrected else {}))]
