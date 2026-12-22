@@ -1,87 +1,84 @@
-"""Emblems, numbers and names on a car: a few textured rectangles that lie on the panels of car_mesh.py."""
+"""Emblems, numbers and names on a car. They are not stuck on: the shader of the car paints them where these zones say, so
+they follow its curves, take its light, and cost nothing to draw.
+"""
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import NamedTuple
 
-import numpy as np
-from panda3d.core import (Geom, GeomNode, GeomTriangles, GeomVertexData, GeomVertexFormat, NodePath, SamplerState,
-                          TransparencyAttrib)
+from panda3d.core import SamplerState
 from ursina import Texture
 
-from f1sim.track.mesh import MeshData
-
 from . import decal_sheet
-from .car_mesh import brightness, panel
 from .liveries import badges
 
-LIFT_M = 0.006           # off the panel, so that the two do not flicker
-_VERTEX = np.dtype([("at", "<f4", 3), ("colour", "u1", 4), ("uv", "<f4", 2)])
-# On the sides: (decal, panel, from and to along it, from and to up it); -1 is its rear and lower edge, 1 the front and upper
-SIDES = (("emblem", "sidepod", (0.00, 0.34), (-0.80, 0.80)),
-         ("emblem", "cover", (0.36, 0.63), (0.02, 0.90)),
-         ("fin number", "fin", (-0.92, -0.12), (-0.26, 0.90)))
-# On top: (decal, panel, from and to along it, share of its width, reads from the front)
-TOPS = (("number", "nose", (0.38, 0.92), 0.86, True), ("name", "wing", (-0.95, 0.95), 0.98, False))
+SIDE, TOP, BACK = "side", "top", "back"      # from where a zone is looked at
 
 
-def car_decals(row: int, teams: int, second: bool, length: float, width: float) -> tuple[MeshData, np.ndarray]:
-    """(mesh, uvs), four corners for each decal: lower left, lower right, upper right, upper left as it is read."""
-    corners, uvs = [], []
-    for name, on, along, up in SIDES:
-        for side in (-1, 1):
-            corners.append(_on_side(panel(on, length, width), side, along, up))
-            uvs.append(_uv(name, row, teams, second))
-    for name, on, along, share, to_front in TOPS:
-        corners.append(_on_top(panel(on, length, width), along, share, to_front))
-        uvs.append(_uv(name, row, teams, second))
-    light = np.repeat([min(1.0, brightness(_outwards(quad))) for quad in corners], 4)
-    base = np.arange(len(corners))[:, None] * 4
-    mesh = MeshData(np.vstack(corners), np.vstack([base + [0, 1, 2], base + [0, 2, 3]]),
-                    np.column_stack([light, light, light, np.ones_like(light)]))
-    return mesh, np.vstack(uvs)
+class Zone(NamedTuple):
+    decal: str                     # emblem, name or number
+    face: str
+    across: tuple[float, float]    # m on the car: z on a side, x elsewhere
+    up: tuple[float, float]        # y on a side and at the back, z on top
+    from_front: bool = False       # on top: whoever reads it stands in front of the car
 
 
-def _outwards(quad: np.ndarray) -> np.ndarray:
-    """Unit vector away from the car. The corners run anticlockwise as they are read, in a left-handed world."""
-    normal = np.cross(quad[3] - quad[0], quad[1] - quad[0])
-    return normal / np.linalg.norm(normal)
+ZONES = (Zone("name", SIDE, (-0.90, 0.02), (0.385, 0.590)), Zone("emblem", SIDE, (-1.03, -0.69), (0.500, 0.840)),
+         Zone("number", SIDE, (-1.66, -1.42), (0.670, 0.830)), Zone("name", SIDE, (-2.76, -2.41), (0.640, 0.718)),
+         Zone("number", TOP, (-0.115, 0.115), (2.10, 2.25), True), Zone("emblem", TOP, (-0.095, 0.095), (1.60, 1.79), True),
+         Zone("name", TOP, (-0.44, 0.44), (-2.60, -2.40), True), Zone("name", BACK, (-0.36, 0.36), (0.895, 1.000)))
 
 
-def _uv(name: str, row: int, teams: int, second: bool) -> np.ndarray:
-    if "number" in name:
-        name = f"{name} {1 + second}"
-    u0, v0, u1, v1 = decal_sheet.place(name, row, teams)
-    return np.array([(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
+def cell(decal: str, second: bool, on_accent: bool) -> str:
+    """The picture on the sheet for this decal on this ground."""
+    if decal == "number":
+        return f"{'fin number' if on_accent else 'number'} {1 + second}"
+    return f"{decal}{' on body' if decal == 'name' and not on_accent else ''}"
 
 
-def _size_at(block, along: float) -> tuple[float, float, float]:
-    """(half width, half height, z) of a panel at -1 (rear) to 1 (front)."""
-    centre, rear, front, depth = block
-    half = [(r + (f - r) * (along + 1) / 2) / 2 for r, f in zip(rear, front)]
-    return half[0], half[1], centre[2] + along * depth / 2
+def corners(zone: Zone, side: int = 1) -> list[tuple[float, float]]:
+    """(across, up) of its lower left and upper right corner as it is read. `side`: +1 the right side of the car."""
+    a, b = sorted(zone.across)
+    low, high = sorted(zone.up)
+    if zone.face == SIDE:                  # the nose points right when seen from the right, left from the left
+        return [(a, low), (b, high)] if side > 0 else [(b, low), (a, high)]
+    if zone.face == TOP and zone.from_front:   # reading it, the back of the car is up
+        return [(b, high), (a, low)]
+    return [(a, low), (b, high)]
 
 
-def _on_side(block, side: int, along, up) -> np.ndarray:
-    """Seen from the right the nose points to the right, from the left to the left."""
-    x, y, _ = block[0]
-
-    def point(a, b):
-        wide, high, z = _size_at(block, a)
-        return side * (x + wide + LIFT_M), y + b * high, z
-    left, right = along[::side]
-    return np.array([point(left, up[0]), point(right, up[0]), point(right, up[1]), point(left, up[1])])
+def _in_row(name: str) -> tuple[float, float, float, float]:
+    """(u0, down to the lower edge, u1, down to the upper edge): u of the sheet, the rest in rows."""
+    left, top, wide, high = decal_sheet.CELLS[name]
+    return left / decal_sheet.WIDE, (top + high) / decal_sheet.ROW, (left + wide) / decal_sheet.WIDE, top / decal_sheet.ROW
 
 
-def _on_top(block, along, share: float, to_front: bool) -> np.ndarray:
-    x, y, _ = block[0]
-    narrow = share * min(_size_at(block, a)[0] for a in along)  # a rectangle, also on a panel that tapers
+def shader_source() -> str:
+    """GLSL: vec4 decal(place on the car, normal of the car, share of the accent there), linear colour and opacity."""
+    lines = ["vec4 seen_at(vec4 on, vec2 share, vec2 dx, vec2 dy) {",
+             "    vec2 at = mix(on.xy, on.zw, share); vec2 size = on.zw - on.xy;",
+             "    vec2 flip = vec2(1.0, -1.0 / team.y);",
+             "    vec4 seen = textureGrad(sheet, vec2(at.x, 1.0 - (team.x + at.y) / team.y), dx * size * flip, dy * size * flip);",
+             "    return vec4(pow(seen.rgb, vec3(2.2)), seen.a);", "}",
+             "vec4 decal(vec3 p, vec3 n, float second) {", "    vec3 dx = dFdx(p), dy = dFdy(p); vec2 share;",
+             "    bool other = accent_rgb.w > 0.5, accent = second > 0.5; float way = n.x > 0.0 ? 1.0 : -1.0;"]
+    for zone in ZONES:
+        axes = {SIDE: "zy", TOP: "xz", BACK: "xy"}[zone.face]
+        facing = {SIDE: "abs(n.x) > 0.35", TOP: "n.y > 0.30", BACK: "n.z < -0.25 && p.z < -2.5"}[zone.face]
+        (x0, y0), (x1, y1) = corners(zone)
+        size = f"vec2({x1 - x0:.4f}, {y1 - y0:.4f})"
+        lines.append(f"    share = (p.{axes} - vec2({x0:.4f}, {y0:.4f})) / {size};")
+        flip = "if (way < 0.0) share.x = 1.0 - share.x; " if zone.face == SIDE else ""
+        turn = " * vec2(way, 1.0)" if zone.face == SIDE else ""
+        chosen = _choice(zone.decal)
+        lines.append(f"    if ({facing} && all(greaterThan(share, vec2(0.0))) && all(lessThan(share, vec2(1.0)))) {{ {flip}"
+                     f"return seen_at({chosen}, share, dx.{axes} / {size}{turn}, dy.{axes} / {size}{turn}); }}")
+    return "\n".join([*lines, "    return vec4(0.0);", "}"])
 
-    def point(a, across):
-        _, high, z = _size_at(block, a)
-        return x + across * narrow, y + high + LIFT_M, z
-    way = -1 if to_front else 1
-    near, far = along[::way]
-    return np.array([point(near, -way), point(near, way), point(far, way), point(far, -way)])
+
+def _choice(decal: str) -> str:
+    place = lambda second, on_accent: "vec4(" + ", ".join(f"{v:.6f}" for v in _in_row(cell(decal, second, on_accent))) + ")"
+    return f"(accent ? (other ? {place(True, True)} : {place(False, True)}) : (other ? {place(True, False)} : {place(False, False)}))"
 
 
 @lru_cache(maxsize=2)
@@ -96,29 +93,5 @@ def sheet_texture(n_cars: int) -> Texture:
     return made
 
 
-def attach_decals(car: NodePath, c: int, n_cars: int, length: float, width: float) -> NodePath:
-    """The decals of car `c` in a field of teams, as one more thing to draw."""
-    teams = len(badges(n_cars))
-    node = GeomNode("decals")
-    node.addGeom(_geom(*car_decals(c % teams, teams, c >= teams, length, width)))
-    path = car.attachNewNode(node)
-    path.setTexture(sheet_texture(n_cars)._texture)
-    path.setTransparency(TransparencyAttrib.MAlpha)
-    path.setDepthWrite(False)
-    path.setDepthOffset(1)
-    return path
-
-
-def _geom(mesh: MeshData, uvs: np.ndarray) -> Geom:
-    rows = np.zeros(len(mesh.vertices), dtype=_VERTEX)
-    rows["at"], rows["uv"] = mesh.vertices, uvs
-    rows["colour"] = np.clip(mesh.colors * 255 + 0.5, 0, 255)
-    data = GeomVertexData("decals", GeomVertexFormat.getV3c4t2(), Geom.UHStatic)
-    data.uncleanSetNumRows(len(rows))
-    memoryview(data.modifyArray(0)).cast("B")[:] = rows.tobytes()
-    triangles = GeomTriangles(Geom.UHStatic)
-    for corners in mesh.triangles.tolist():
-        triangles.addVertices(*corners)
-    geom = Geom(data)
-    geom.addPrimitive(triangles)
-    return geom
+def rows_in_sheet(n_cars: int) -> float:
+    return decal_sheet.height(len(badges(n_cars))) / decal_sheet.ROW

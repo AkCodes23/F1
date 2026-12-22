@@ -20,6 +20,7 @@ from .pit_teams import box_teams, garage_signs
 from .runoff_ground import settled
 from .terrain import Terrain, drawn_height
 from .themes import PAVEMENT, THEMES
+from .world_shader import world_shader
 
 FOG_END_M, SKY_RADIUS_M, CLIP_FAR_M = 9000.0, 15000.0, 40000
 ASPHALT_TILE_M = 14.0
@@ -37,6 +38,7 @@ def open_window(title: str, offscreen: bool = False) -> Ursina:
                  window_type="offscreen" if offscreen else "onscreen")
     camera.clip_plane_near, camera.clip_plane_far = 0.5, CLIP_FAR_M
     scene.setAntialias(AntialiasAttrib.MMultisample)
+    Entity.default_shader = world_shader
     if offscreen:  # off-screen buffers never fire the resize event that sizes the text layer
         window.update_aspect_ratio()
     return app

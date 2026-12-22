@@ -12,26 +12,26 @@ from PIL import Image
 from .emblems import LOGOS, emblem, lettering
 from .liveries import INK, WHITE, Livery
 
-WIDE, ROW = 1024, 128
+WIDE, ROW = 2048, 256
 CELLS = {  # (left, top, width, height) in a row, in pixels
-    "emblem": (0, 0, 128, 128),
-    "number 1": (128, 0, 96, 64), "number 2": (128, 64, 96, 64),              # on the body colour
-    "fin number 1": (224, 0, 96, 64), "fin number 2": (224, 64, 96, 64),      # on the accent
-    "name": (320, 0, 384, 128),                                               # on the accent
-    "sign": (704, 0, 320, 128),                                               # for the garage, with its own ground
+    "emblem": (0, 0, 256, 256),
+    "number 1": (256, 0, 192, 128), "number 2": (256, 128, 192, 128),         # on the body colour
+    "fin number 1": (448, 0, 192, 128), "fin number 2": (448, 128, 192, 128),  # on the accent
+    "name": (640, 0, 576, 128), "name on body": (640, 128, 576, 128),
+    "sign": (1216, 0, 640, 256),                                              # for the garage, with its own ground
 }
-LINE, GAP = 10, 8        # of a sign, in pixels: the line in the accent, and the space round the emblem
+LINE, GAP = 20, 16       # of a sign, in pixels: the line in the accent, and the space round the emblem
 
 
 def place(name: str, row: int, teams: int) -> tuple[float, float, float, float]:
     """(u0, v0, u1, v1) in the texture, v upwards."""
     left, top, wide, high = CELLS[name]
-    tall = _height(teams)
+    tall = height(teams)
     return left / WIDE, 1 - (row * ROW + top + high) / tall, (left + wide) / WIDE, 1 - (row * ROW + top) / tall
 
 
 def draw(teams: tuple[Livery, ...], folder: Path = LOGOS) -> Image.Image:
-    sheet = Image.new("RGBA", (WIDE, _height(len(teams))), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (WIDE, height(len(teams))), (0, 0, 0, 0))
     for row, team in enumerate(teams):
         for name, picture in _row(team, folder).items():
             left, top, _, _ = CELLS[name]
@@ -48,7 +48,8 @@ def _row(team: Livery, folder: Path) -> dict[str, Image.Image]:
     size = {name: cell[2:] for name, cell in CELLS.items()}
     on_accent = readable_on(team.accent)
     made = {"emblem": emblem(team.code, team.shape, team.text, size["emblem"][0], folder),
-            "name": lettering(team.team.upper(), size["name"], on_accent), "sign": _sign(team, size["sign"], folder)}
+            "name": lettering(team.team.upper(), size["name"], on_accent),
+            "name on body": lettering(team.team.upper(), size["name on body"], team.text), "sign": _sign(team, size["sign"], folder)}
     for k, number in enumerate(team.numbers, 1):
         made[f"number {k}"] = lettering(str(number), size[f"number {k}"], team.text)
         made[f"fin number {k}"] = lettering(str(number), size[f"fin number {k}"], on_accent)
@@ -66,6 +67,6 @@ def _sign(team: Livery, size: tuple[int, int], folder: Path) -> Image.Image:
     return made
 
 
-def _height(teams: int) -> int:
+def height(teams: int) -> int:
     """The next power of two, which graphics cards want."""
     return 1 << (teams * ROW - 1).bit_length()
