@@ -108,7 +108,7 @@ class PitStops:
         for c in np.flatnonzero(near & ~self._asked & driving):
             call = self._strategist(self.situation(c), self.model)
             if call.pit and self.wall.been_in(c) and call.reason != SUITS_BETTER and np.isfinite(call.gain):
-                call = Decision(None, call.gain, "it has stopped in this slow-down already", call.to_come)
+                call = Decision(None, call.gain, "it has stopped in this slow-down already", getattr(call, "to_come", 0))
             self.wall.noted(c, call)
             if call.pit:
                 self.calls[c] = call.compound

@@ -90,7 +90,7 @@ class PitWall:
         self.spared += np.where(pits.neutral_share < 1.0, (1 - SLOW_WEAR) * gained / pits._lap, 0.0)
 
     def noted(self, c: int, call) -> None:
-        self.due[c] = call.to_come > 0
+        self.due[c] = getattr(call, "to_come", 0) > 0       # a strategist of one's own need not say
 
     def served(self, c: int) -> None:
         self._stopped_in[c] = self.period if self.slow else -1
