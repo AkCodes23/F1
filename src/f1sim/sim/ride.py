@@ -285,9 +285,10 @@ def settled(push, down, static, stiff, best, gain, share, sharpness, plank):
 class Ride(Effect):
     """All arrays are (n_cars, 2): front, rear, unless said otherwise."""
 
-    def __init__(self, params: RideParams = STANDARD, bumps=None):
-        """`bumps`: gives the roughness of a circuit by its name, in place of the one in `params`."""
-        self.params, self._bumps = (p := params), bumps
+    def __init__(self, params: RideParams = STANDARD, bumps=None, places=None):
+        """`bumps`: gives the roughness of a circuit by its name, in place of the one in `params`.
+        `places`: the same for the places where it is rougher, see bump_table."""
+        self.params, self._bumps, self._places = (p := params), bumps, places
         self._static = np.array([p.static_front, p.static_rear])
         self._stiff = np.array([p.stiff_front, p.stiff_rear])
         self._damp = np.array([p.damp_front, p.damp_rear])
@@ -366,7 +367,7 @@ class Ride(Effect):
             half_track=0.5 * car.track_width, shift=car.cg_height / car.wheelbase,
             lean=car.cg_height / p.roll_stiffness if p.roll else 0.0, leak=p.floor_half_width / p.roll_seal,
             kerb_height=p.kerb_height if p.kerbs and not sim.plain else 0.0, lag=self._lag,
-            bumps=bump_table(sim._length, sizes), bumpy=sizes > 0))
+            bumps=bump_table(sim._length, sizes, [self._places(k) for k in sim.names] if self._places else None), bumpy=sizes > 0))
 
     def _solve_motion(self, car, h: float) -> np.ndarray:
         """Exact change of (rise, speed) over h for a body on its springs, heave and pitch together [P]."""
