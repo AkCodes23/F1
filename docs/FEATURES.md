@@ -179,22 +179,32 @@ belongs to the circuits (or the wings and grip there).
 bands) and the distance to the barrier. `sim/runoff.py` lets every wheel of the corrected car feel it; `"f1"` and `"f1-2025"`
 keep their grass everywhere. Data and what it is worth: `data/runoff/SOURCE.md`. OpenStreetMap, ODbL, credit needed.
 
-| Ground | Friction of a tyre | Rolling resistance |
-|---|---|---|
-| asphalt | 0.95 of the road's [E] | none more |
-| gravel | 0.56 [R, road cars] | 0.24 of the weight [R, road cars] |
-| grass | 0.37, dry [R, road cars] | 0.05 [E] |
+| Ground | Friction of a tyre, dry | wet | Rolling resistance |
+|---|---|---|---|
+| asphalt | 0.95 of the road's [E] | the road's film (`sim/weather.py`) | none more |
+| gravel | 0.56 [R, road cars] | 0.61 [R] | 0.21 of the weight at speed, 0.41 once sunk in [F to 11 coasting tests]; change at 2.5 m/s [E] |
+| grass | 0.37 [R, road cars] | 0.225 [R] | 0.05 [E] |
 
 Friction on loose ground is the ground's, not a share of the car's grip, so grass leaves this car about 0.17 of its grip where
 it had 0.50. Barriers are mapped for 46 to 87% of the places at Austin, Spielberg, Spa, Sakhir, Montreal, Suzuka and
-Silverstone, 4 to 22% at Monza, Budapest, Yas Marina, Catalunya and Monaco, and nowhere at Melbourne, Singapore, Jeddah and
-Baku. Gravel is mapped at Monza, Silverstone and Suzuka. The rest is an estimate.
+Silverstone, 4 to 22% at Monza, Budapest, Yas Marina, Catalunya and Monaco, and nowhere at Melbourne, Singapore, Jeddah, Baku,
+Miami and Shanghai. Published barriers (`data/runoff/walls.json`) go over the map: some at Singapore, Montreal, Jeddah, Melbourne and
+Shanghai (1 to 17% of the places); none were found for Miami. Unmapped barriers stand in front of mapped grandstands. Gravel is mapped at Monza, Silverstone and Suzuka. The rest is an estimate.
 
 `into_barriers(sim, far_off)` stops cars at the barrier and says which are out: those that meet it at more than 14 m/s [E].
 Without surroundings it is the old rule, out beyond 12 m. A race uses it only once `race/race.py` calls it.
 
-Left out: wet grass, cars stuck in gravel or rolling over, stones on the road, tyre barriers that give way. The viewer does
-not draw any of it.
+**Gravel traps.** A car that all but stops sinks in, and its wheels spin: from below about 3 m/s it stays, from 3 m/s on full throttle
+gets it out. The race then retires it and shows yellow by its usual rules. Check, not used for the numbers [R]: 190 to 107 km/h with
+locked wheels gives 1.12 g, FIA's report on Silverstone 1999 says 1.1 g. 128 cars sent into gravel at 5 to 60 m/s (four circuits): 41 stuck,
+8 before.
+
+**Kerbs** (`data/runoff/kerbs.json`, `track/kerbs.py`, `track/kerb_mesh.py`): inside at the apex, outside at the exit, in FIA's profiles
+(negative 25 and 50 mm, Vallelunga, bevelled 50 mm, combination 120 mm [R]). Physics and picture read this one file. Which circuit
+has which kerb where is published for few corners; every entry has its mark. Wet paint loses another 17.5% [R: 15 to 20%]. Rule
+drivers still look at the old kerbs (`road.kerb`) when they plan.
+
+Left out: cars rolling over, stones on the road, tyre barriers that give way.
 
 A barrier pushes back where the car touches it, so a car that slides in at an angle is turned along it and can drive on. A car
 standing with its nose against a barrier stays there until the race retires it: the drivers have no reverse gear.
@@ -236,8 +246,9 @@ made none. Cars out in 8 pairs of races (Austin, Monza, 96 cars): 2 without the 
 few cannot tell the effect from luck. Three effects together cost 0 to 3% of the step time, within the noise of the clock.
 
 Open: the plain `ExpertDriver` alone left the road at Austin in the circuit's weather (46 C road); race drivers, who feel their tyres,
-did not in 4 races. The modelled road cools by 1.3 to 3.6 C in a race where Imola and Baku lost 6 to 8. Bumps are waves everywhere, not
-at their real places. No gearbox penalties: the rule was taken out for 2025.
+did not in 4 races. The modelled road cools by 1.3 to 3.6 C in a race where Imola and Baku lost 6 to 8. Bumps are higher
+at the places published for Austin, Singapore, Baku, Interlagos and Monaco (`data/runoff/bumps.json`, heights [E]) and the rest of the
+lap is smoother, so the lap's rms stays; elsewhere they are even. No gearbox penalties: the rule was taken out for 2025.
 
 ## Team looks and surroundings in the race window (2026-12-20)
 Pictures only: no physics, no reward and no driver depends on them. `viewer/decals.py` puts emblem, number and team name

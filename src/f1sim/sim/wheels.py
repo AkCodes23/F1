@@ -78,7 +78,9 @@ class Build(NamedTuple):
 @njit(cache=True)
 def _under_wheels(c, grip, rise, track_id, near, heading, lateral, left, right, theta, kerb, n, length, known, b):
     """Fills `grip` (share of the asphalt's, as BatchSim._surface) and `rise` (m of kerb) for every wheel.
-    `known`: sim/runoff.py has filled `grip` already."""
+    `known`: sim/runoff.py has filled both already."""
+    if known:
+        return
     t, half = track_id[c], 0.5 * b.track_width
     angle = heading[c] - theta[t, near[c]]
     along, across = np.cos(angle), np.sin(angle)
@@ -89,8 +91,7 @@ def _under_wheels(c, grip, rise, track_id, near, heading, lateral, left, right, 
             side = half if k == 0 else -half
             place = lateral[c] + side
             beyond = max(place - left[c], -place - right[c])
-            if not known:
-                grip[c, 2 * i + k] = 1.0 if beyond <= 0 else KERB_GRIP if beyond <= width else GRASS_GRIP
+            grip[c, 2 * i + k] = 1.0 if beyond <= 0 else KERB_GRIP if beyond <= width else GRASS_GRIP
             place = lateral[c] + b.arms[i] * across + side * along
             beyond = max(place - left[c], -place - right[c]) / KERB_WIDTH_M
             rise[c, 2 * i + k] = b.kerb_height * beyond if kerb[t, station] and 0 < beyond <= 1 else 0.0
@@ -246,8 +247,8 @@ class Wheels(Effect):
         self._d_surface[c] = self._d_core[c] = self._d_wear[c] = self._wear_then[c] = self._driven[c] = 0.0
 
     def before(self, sim, cond: np.ndarray, actions: np.ndarray) -> None:
-        grip = self._grip if sim.runoff is None else sim.runoff.grip
-        load_wheels(self._factor, self.load, self._left, self.strike, self.worst, self._followed, grip, self._rise,
+        grip, rise = (self._grip, self._rise) if sim.runoff is None else (sim.runoff.grip, sim.runoff.rise)
+        load_wheels(self._factor, self.load, self._left, self.strike, self.worst, self._followed, grip, rise,
                     self.roll_front, sim.force, cond, 1 - math.exp(-sim.dt / self.params.settle_s), self._build, sim.plain,
                     sim.track_id, sim.near, sim.heading, sim.lateral, sim.left, sim.right, sim._theta, sim._kerb, sim._n,
                     sim._length, sim.runoff is not None, sim.n_cars >= kernel.PARALLEL_FROM)
