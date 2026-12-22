@@ -1,6 +1,7 @@
 """Compare a simulated lap with the fastest real qualifying lap corner by corner, and the two drivers' inputs.
 
     python -m f1sim.validate_corners [circuit ...]                  the car's ideal lap (no driver)
+    python -m f1sim.validate_corners --car f1-2025-calibrated       the same as in f1sim.realism: circuit wings, fastest line
     python -m f1sim.validate_corners Monza --driver expert          the hand-built driver
     python -m f1sim.validate_corners Monza --model runs/x/best.zip  a trained driver
     python -m f1sim.validate_corners Monza --table folder/car1.csv  a recorded telemetry file
@@ -11,6 +12,10 @@ The real data (OpenF1) has about 4 samples a second, brakes only as on or off, a
   * steering is an ESTIMATE from the driven path, made the same way for both. It ignores tyre slip.
 Places are metres along the centreline, so laps of different length line up. Corners are numbered in driving
 order; these are not the official turn numbers. Numbers marked [E] are estimates, [M] measured, [P] physics.
+
+`--line`: "f1-2025" was fitted on the line of least curvature, 0.7 m from the white lines, with one set of wings, and is judged there.
+The corrected car was fitted on the fastest line, up to the white lines, and races with the wings of the circuit, so that is its
+default. `--line curvature` gives it the old way: 82.74 s at Monza instead of 78.15, see docs/CALIBRATION.md, "Which ideal lap".
 """
 from __future__ import annotations
 
@@ -22,8 +27,10 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
 from f1sim.car.params import CARS
+from f1sim.car.race_car import CORRECTED, race_car
 from f1sim.track.road import circuits, load_road
 from f1sim.validate import CORNER_WINDOW_M, FITTED_ON, corners
+from f1sim.validate_car import limit_lap
 from f1sim.validate_traces import NoLap, Trace, drive, flying_lap, ideal_trace, looped, real_trace, seen_like
 
 GRID_M = 2.0
@@ -244,9 +251,14 @@ def print_group(title: str, laps: list[dict], means: dict) -> None:
                                           for c, name in ranked[:WORST_SHOWN]))
 
 
+def usual_line(car: str) -> str:
+    """The line that this car was fitted on."""
+    return "fastest" if car == CORRECTED else "curvature"
+
+
 def _lap_maker(args):
     """(name for the report, car, function that returns the simulated lap of a circuit)."""
-    car, driver = CARS[args.car], None
+    car, driver, fast = CARS[args.car], None, args.line == "fastest"
     if args.table:
         table = np.genfromtxt(args.table, delimiter=",", names=True)
         columns = {name: table[name] for name in table.dtype.names}
@@ -258,22 +270,27 @@ def _lap_maker(args):
             raise SystemExit("this driver was trained on the simple car, which belongs to the 2019-20 laps")
         driver = lambda sim: lambda: policy(sim.observe())
     elif args.driver == "ideal":
-        return "ideal", car, lambda name: ideal_trace(name, car)
+        return "ideal", car, lambda name: limit_lap(args.car, name) if fast else ideal_trace(name, car)
+    elif fast:
+        from f1sim.sim.expert import ExpertDriver
+        return "expert", car, lambda name: flying_lap(
+            drive(name, race_car(args.car, name), lambda sim: ExpertDriver(sim, fast=True).act), load_road(name, car).track.length)
     return (args.model.parent.name if args.model else "expert"), car, lambda name: flying_lap(
         drive(name, car, driver), load_road(name, car).track.length)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("circuits", nargs="*", metavar="circuit", help="default: all 16")
+    parser.add_argument("circuits", nargs="*", metavar="circuit", help="default: all")
     parser.add_argument("--car", default="f1-2025", choices=[n for n, c in CARS.items() if c.dynamic])
     who = parser.add_mutually_exclusive_group()
     who.add_argument("--driver", default="ideal", choices=("ideal", "expert"))
     who.add_argument("--model", type=Path, help="a trained driver, e.g. runs/x/best.zip")
     who.add_argument("--table", type=Path, help="a recorded car<N>.csv; name its one circuit too")
+    parser.add_argument("--line", choices=("fastest", "curvature"), help="default: the one the car was fitted on, see above")
     parser.add_argument("--json", type=Path, help="default: out/corners_<driver>.json")
     args = parser.parse_args()
-    known = list(circuits(CARS[args.car]))
+    args.line, known = args.line or usual_line(args.car), list(circuits(CARS[args.car]))
     if unknown := set(args.circuits) - set(known):
         parser.error(f"unknown circuit {', '.join(sorted(unknown))}; choose from {', '.join(known)}")
     if args.table and len(args.circuits) != 1:
@@ -289,7 +306,7 @@ def main() -> None:
             print(f"\n{name}: {error}")
     groups = {"test circuits": [r for r in laps if not r["used_for_fitting"]],
               "circuits the car was fitted on": [r for r in laps if r["used_for_fitting"]]}
-    report = {"driver": label, "car": args.car if not args.model else "see the run's config.json", "failed": failed,
+    report = {"driver": label, "line": args.line, "car": args.car if not args.model else "see the run's config.json", "failed": failed,
               **{title: {"summary": summary(group), "laps": group} for title, group in groups.items() if group}}
     for title in (t for t in groups if groups[t]):
         print_group(title, groups[title], report[title]["summary"])

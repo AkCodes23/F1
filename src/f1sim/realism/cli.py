@@ -108,9 +108,9 @@ def main(words=None) -> None:
     report = build(args.circuits, args.quick, args.jobs, args.lines, say=lambda text: print(text, flush=True))
     if args.before:
         report["against"] = compare(args.before, report)
+    files = write(report, args.out)
     print()
     print(markdown(report))
-    files = write(report, args.out)
     count = lambda verdict: sum(f["verdict"] == verdict for f in report["figures"] if f["where"] in args.circuits)
     print(f"Figures of single circuits: {count(PASS)} pass, {count(FAIL)} fail. Written to {files[0]} and {files[1]}")
     if args.before:
