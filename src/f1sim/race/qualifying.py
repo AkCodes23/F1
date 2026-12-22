@@ -7,7 +7,8 @@ or spoils the air, a slow one is in the way, tyres have to be warmed up, and no 
 
 [M] over the 23 dry sessions of 2025 (formula1.com, docs/TEAMS.md) drivers who went on improved by 0.37% of a lap from the first segment
     to the second and by 0.18% from there to the third.
-[F] GREEN: how rubbered-in the road is at the start, so that the simulated steps come out like those.
+[F] COMMIT: rubber alone gives less than a fifth of those steps here, so drivers keep something back until it counts.
+[E] GREEN: how rubbered-in the road is at the start, after practice and the support races.
 [R] the segments and who is eliminated: points.py. A lap begun before the flag counts: weekend.py.
 [E] when cars go out, how long they need between two runs, and when a driver who is safe saves a set.
 Left out: a second lap on the same set, and cars that wait for the tow of a team mate.
@@ -34,6 +35,7 @@ LAST_LINE = (8.0, 25.0)                            # s before the flag at which 
 ROOM_S = (4.0, 9.0)                                # s between two cars that leave one after the other [E]
 SAFE = 0.006                                       # share of the time by which a driver is safe and stays in [E]
 STOP_S = 420.0                                     # a red flag lasts this long after the last car is in [E]
+COMMIT = (-0.018, -0.006, 0.0)                     # share of the grip that a driver keeps back in each segment [F]
 INTER_MM, WET_MM = 0.15, 1.2                       # water from which these tyres are used [E]
 
 
@@ -61,6 +63,7 @@ class QualifyingContest:
         self.runs: list[Run] = []
         self._rng = np.random.default_rng([seed, 12])
         self._clock, self._end = session.time, 0.0
+        self._pace = self.drivers.pace.copy()
         self._on: list[TyreSet | None] = [None] * n
         self._began, self._gap, self._strikes = np.zeros(n), np.full(n, np.inf), np.zeros(n, dtype=np.int64)
         self._plans: dict[int, list[float]] = {}
@@ -153,6 +156,7 @@ class QualifyingContest:
         fuel = KG_PER_KM * RUN_LAPS * self.drivers.paths.length / 1000 + SPARE_KG
         self._on[c] = tyres
         self.garages.send(c, kind, fuel, (tyres.front, tyres.rear))
+        self.drivers.pace[c] = self._pace[c] + COMMIT[max(i - len(self.session.format.minutes), -len(COMMIT))]
         self._mode(c, OUT)
         self.session.left_pits(self._now(), c)
         return True
