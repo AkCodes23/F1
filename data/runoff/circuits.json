@@ -3,6 +3,8 @@
   "map_shift_p95_m": 1.5,
   "barrier_mapped": 0.893,
   "barrier_bridged": 0.019,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.0,
   "surface_mapped": 0.166,
   "gravel_somewhere": 0.0,
   "barrier_m": [
@@ -44,6 +46,8 @@
   "map_shift_p95_m": 0.0,
   "barrier_mapped": 0.0,
   "barrier_bridged": 0.0,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.0,
   "surface_mapped": 0.0,
   "gravel_somewhere": 0.0,
   "barrier_m": [
@@ -77,6 +81,8 @@
   "map_shift_p95_m": 5.2,
   "barrier_mapped": 0.155,
   "barrier_bridged": 0.004,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.031,
   "surface_mapped": 0.0,
   "gravel_somewhere": 0.027,
   "barrier_m": [
@@ -110,6 +116,8 @@
   "map_shift_p95_m": 1.8,
   "barrier_mapped": 0.053,
   "barrier_bridged": 0.0,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.049,
   "surface_mapped": 0.0,
   "gravel_somewhere": 0.381,
   "barrier_m": [
@@ -143,6 +151,8 @@
   "map_shift_p95_m": 4.2,
   "barrier_mapped": 0.273,
   "barrier_bridged": 0.006,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.007,
   "surface_mapped": 0.199,
   "gravel_somewhere": 0.374,
   "barrier_m": [
@@ -176,6 +186,8 @@
   "map_shift_p95_m": 3.3,
   "barrier_mapped": 0.0,
   "barrier_bridged": 0.0,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.032,
   "surface_mapped": 0.0,
   "gravel_somewhere": 0.0,
   "barrier_m": [
@@ -209,6 +221,8 @@
   "map_shift_p95_m": 0.0,
   "barrier_mapped": 0.0,
   "barrier_bridged": 0.0,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.0,
   "surface_mapped": 0.0,
   "gravel_somewhere": 0.0,
   "barrier_m": [
@@ -242,6 +256,8 @@
   "map_shift_p95_m": 6.9,
   "barrier_mapped": 0.065,
   "barrier_bridged": 0.008,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.0,
   "surface_mapped": 0.01,
   "gravel_somewhere": 1.0,
   "barrier_m": [
@@ -275,6 +291,8 @@
   "map_shift_p95_m": 0.0,
   "barrier_mapped": 0.0,
   "barrier_bridged": 0.0,
+  "barrier_published": 0.011,
+  "barrier_derived": 0.0,
   "surface_mapped": 0.0,
   "gravel_somewhere": 0.412,
   "barrier_m": [
@@ -308,6 +326,8 @@
   "map_shift_p95_m": 4.9,
   "barrier_mapped": 0.651,
   "barrier_bridged": 0.015,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.008,
   "surface_mapped": 0.053,
   "gravel_somewhere": 0.0,
   "barrier_m": [
@@ -341,6 +361,8 @@
   "map_shift_p95_m": 2.8,
   "barrier_mapped": 0.0,
   "barrier_bridged": 0.0,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.0,
   "surface_mapped": 0.0,
   "gravel_somewhere": 0.0,
   "barrier_m": [
@@ -374,6 +396,8 @@
   "map_shift_p95_m": 0.0,
   "barrier_mapped": 0.044,
   "barrier_bridged": 0.001,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.0,
   "surface_mapped": 0.0,
   "gravel_somewhere": 0.0,
   "barrier_m": [
@@ -405,8 +429,10 @@
  },
  "Montreal": {
   "map_shift_p95_m": 0.8,
-  "barrier_mapped": 0.638,
+  "barrier_mapped": 0.573,
   "barrier_bridged": 0.015,
+  "barrier_published": 0.094,
+  "barrier_derived": 0.0,
   "surface_mapped": 0.0,
   "gravel_somewhere": 0.0,
   "barrier_m": [
@@ -440,11 +466,13 @@
   "map_shift_p95_m": 1.5,
   "barrier_mapped": 0.222,
   "barrier_bridged": 0.002,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.056,
   "surface_mapped": 0.181,
   "gravel_somewhere": 0.191,
   "barrier_m": [
-   6.5,
-   13.6,
+   6.4,
+   10.9,
    42.0
   ],
   "road": {
@@ -473,6 +501,8 @@
   "map_shift_p95_m": 4.0,
   "barrier_mapped": 0.659,
   "barrier_bridged": 0.024,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.038,
   "surface_mapped": 0.0,
   "gravel_somewhere": 0.0,
   "barrier_m": [
@@ -506,6 +536,8 @@
   "map_shift_p95_m": 6.0,
   "barrier_mapped": 0.093,
   "barrier_bridged": 0.0,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.028,
   "surface_mapped": 0.0,
   "gravel_somewhere": 0.0,
   "barrier_m": [
@@ -539,12 +571,14 @@
   "map_shift_p95_m": 4.7,
   "barrier_mapped": 0.0,
   "barrier_bridged": 0.0,
-  "surface_mapped": 0.034,
-  "gravel_somewhere": 0.314,
+  "barrier_published": 0.168,
+  "barrier_derived": 0.061,
+  "surface_mapped": 0.039,
+  "gravel_somewhere": 0.085,
   "barrier_m": [
+   7.5,
    10.0,
-   10.0,
-   35.0
+   40.0
   ],
   "road": {
    "length_m": 5446.193,
@@ -572,6 +606,8 @@
   "map_shift_p95_m": 3.4,
   "barrier_mapped": 0.474,
   "barrier_bridged": 0.005,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.021,
   "surface_mapped": 0.239,
   "gravel_somewhere": 0.239,
   "barrier_m": [
@@ -605,6 +641,8 @@
   "map_shift_p95_m": 0.0,
   "barrier_mapped": 0.0,
   "barrier_bridged": 0.0,
+  "barrier_published": 0.018,
+  "barrier_derived": 0.0,
   "surface_mapped": 0.0,
   "gravel_somewhere": 0.0,
   "barrier_m": [
@@ -638,6 +676,8 @@
   "map_shift_p95_m": 1.9,
   "barrier_mapped": 0.747,
   "barrier_bridged": 0.006,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.0,
   "surface_mapped": 0.0,
   "gravel_somewhere": 0.292,
   "barrier_m": [
@@ -671,6 +711,8 @@
   "map_shift_p95_m": 3.4,
   "barrier_mapped": 0.764,
   "barrier_bridged": 0.007,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.0,
   "surface_mapped": 0.0,
   "gravel_somewhere": 0.069,
   "barrier_m": [
@@ -704,6 +746,8 @@
   "map_shift_p95_m": 1.8,
   "barrier_mapped": 0.582,
   "barrier_bridged": 0.031,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.0,
   "surface_mapped": 0.238,
   "gravel_somewhere": 0.238,
   "barrier_m": [
@@ -737,6 +781,8 @@
   "map_shift_p95_m": 2.2,
   "barrier_mapped": 0.098,
   "barrier_bridged": 0.002,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.047,
   "surface_mapped": 0.0,
   "gravel_somewhere": 0.0,
   "barrier_m": [
@@ -770,6 +816,8 @@
   "map_shift_p95_m": 1.7,
   "barrier_mapped": 0.211,
   "barrier_bridged": 0.001,
+  "barrier_published": 0.0,
+  "barrier_derived": 0.0,
   "surface_mapped": 0.0,
   "gravel_somewhere": 0.477,
   "barrier_m": [

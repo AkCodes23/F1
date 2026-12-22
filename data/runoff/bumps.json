@@ -1,0 +1,31 @@
+{
+ "about": [
+  "Places where a published text says the road is bumpy, read by src/f1sim/track/bumps.py. Made to be corrected by hand.",
+  "from, to: m along the road of data/tracks_v2. height_mm: the highest point of the bumps there; nobody publishes one [E].",
+  "The rest of the lap becomes smoother by as much, so the roughness of the whole lap stays that of its class in bumps.py."
+ ],
+ "places": {
+  "Austin": [
+   {"where": "braking for turn 1", "from": 520, "to": 590, "height_mm": 8, "mark": "place R, metres and height E", "source": "https://www.autonext.co/news/why-cota-is-so-bumpy-f1"},
+   {"where": "turn 2", "from": 860, "to": 900, "height_mm": 8, "mark": "place R, metres and height E", "source": "https://www.the-race.com, article on the bumps of Austin", "note": "before the new surface of 2022"},
+   {"where": "turns 4 and 5", "from": 1230, "to": 1390, "height_mm": 5, "mark": "place R, metres and height E", "source": "https://www.autonext.co/news/why-cota-is-so-bumpy-f1"},
+   {"where": "turn 10", "from": 2170, "to": 2215, "height_mm": 8, "mark": "place R, metres and height E", "source": "https://www.the-race.com, article on the bumps of Austin", "note": "before the new surface of 2022"},
+   {"where": "braking for turn 19", "from": 4960, "to": 5030, "height_mm": 8, "mark": "place R, metres and height E", "source": "https://www.autonext.co/news/why-cota-is-so-bumpy-f1"}
+  ],
+  "Singapore": [
+   {"where": "Raffles Boulevard, turns 5 to 7", "from": 1020, "to": 1756, "height_mm": 5, "mark": "place R, metres and height E", "source": "https://en.wikipedia.org/wiki/Marina_Bay_Street_Circuit"}
+  ],
+  "Baku": [
+   {"where": "main straight, before the line", "from": 4760, "to": 5990, "height_mm": 3, "mark": "place R, metres and height E", "source": "https://www.racefans.net/2022/06/13/way-too-bumpy-baku-needs-to-be-resurfaced-for-next-year-verstappen/"},
+   {"where": "main straight, after the line", "from": 5, "to": 290, "height_mm": 3, "mark": "place R, metres and height E", "source": "https://www.racefans.net/2022/06/13/way-too-bumpy-baku-needs-to-be-resurfaced-for-next-year-verstappen/"}
+  ],
+  "SaoPaulo": [
+   {"where": "turns 6 to 8", "from": 1990, "to": 2390, "height_mm": 6, "mark": "place R, metres and height E", "source": "https://www.f1technical.net/news/13559"}
+  ],
+  "Monaco": [
+   {"where": "Casino, exit", "from": 935, "to": 980, "height_mm": 10, "mark": "place R, metres and height E", "source": "http://atlasf1.autosport.com/99/mon/preview/lap.html"},
+   {"where": "braking for Mirabeau", "from": 1050, "to": 1105, "height_mm": 10, "mark": "place R, metres and height E", "source": "https://www.skysports.com, lap of Monaco described by a driver"},
+   {"where": "Nouvelle Chicane, braking", "from": 2020, "to": 2076, "height_mm": 10, "mark": "place R, metres and height E", "source": "https://www.skysports.com, lap of Monaco described by a driver"}
+  ]
+ }
+}

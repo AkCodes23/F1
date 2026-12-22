@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from .closing import CROSS_S
 from .control import GREEN
 from .overtaking import FOLLOW_M
 from .paths import LEFT, LINE, RIGHT
@@ -26,7 +27,7 @@ MOVE_S = 0.7           # s to be out of the way
 SAFE_S = 1.2           # the car behind must not arrive sooner than this while the one ahead moves over [E]
 EASE, LIFT = -1.5, -10.0 # m/s^2 while the other goes by: up to ~1g off-throttle aero+engine lift [P]/[E]
 FORGET_S = 2.0         # s: with the other car further back than this, the matter is closed [E]
-BACK_M = 15.0          # with the other car further back than this at a corner, the line is used again [E]
+BACK_M = 15.0          # with the other car further back than this at a corner, and not there within CROSS_S, the line is used again [E]
 
 
 class GivingWay:
@@ -82,7 +83,8 @@ class GivingWay:
         sim, to_braking = drivers.race.sim, drivers._corners.ahead_of(drivers.race.sim.s[c])[0]
         v, back = max(sim.v[c], 1.0), -ahead[self.whom[c]]
         if self.side[c] != LINE:
-            if to_braking > 0 or back < BACK_M:
+            soon = drivers._closing is not None and drivers._closing.arrives_in(c, self.whom[c], back) < CROSS_S
+            if to_braking > 0 or back < BACK_M or soon:
                 return self.side[c]
             self.side[c] = LINE
             self._could[c] = False

@@ -35,7 +35,8 @@ def test_run_off_lies_beside_the_road_and_never_on_it_or_in_the_pits(ground):
     assert len(mesh.triangles) and mesh.triangles.max() < len(mesh.vertices) == len(mesh.colors)
     middle = mesh.vertices[mesh.triangles].mean(axis=1)[:, [0, 2]]
     away = beyond(road.track, middle)
-    assert away.min() > -0.3 and away.max() < REACH_M + 1.5  # the width of the nearest station is not quite that of the place
+    assert away.min() > -0.3 and away.max() < REACH_M + 4.5  # the width of the nearest station is not quite that of the place,
+    # 16 m out least of all where the road gets wider (Yas Marina, turn 5: from 12 to 20 m)
     assert area is None or not area.covers(middle, inner=0.3).any()
 
 

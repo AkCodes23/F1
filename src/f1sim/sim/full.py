@@ -1,7 +1,7 @@
 """Every optional effect of the car, in the order they need (see each module): one list for the viewer, tests and checks."""
 from __future__ import annotations
 
-from f1sim.track.bumps import bumps_at
+from f1sim.track.bumps import bump_places, bumps_at
 
 from .airflow import Airflow
 from .cooling import Cooling, CoolingParams
@@ -41,4 +41,5 @@ def all_effects(
     return [*tyres, Garage(), Sky(weather, seed=seed), PowerUnit(),
             Cooling(CoolingParams(dirty_air_temp=35.0 if dirty_air_heating else 0.0)), Pressures(),
             Wheels(WheelParams(split_yaw=split_yaw, body_roll=body_roll)),
-            Damage(DamageParams(sided=sided_damage), seed=seed), *newer, *([FuelTank()] if fuel_tank else []), Ride(bumps=bumps_at if corrected else None)]
+            Damage(DamageParams(sided=sided_damage), seed=seed), *newer, *([FuelTank()] if fuel_tank else []),
+            Ride(**(dict(bumps=bumps_at, places=bump_places) if corrected else {}))]
