@@ -73,10 +73,10 @@ def peak_slip(car: DynamicCar) -> float:
     return float(slip_at(car, 1.0))
 
 
-def race_lap(circuit: str, car: DynamicCar, effort: float = EFFORT) -> RaceLap:
+def race_lap(circuit: str, car: DynamicCar, effort: float = EFFORT, fuel: float = RACE_FUEL) -> RaceLap:
     if not 0.5 < effort <= 1:
         raise ValueError(f"effort must be above 0.5 and at most 1, got {effort}")
-    road, loaded = load_road(circuit, car), replace(car, mass=car.mass + RACE_FUEL)
+    road, loaded = load_road(circuit, car), replace(car, mass=car.mass + fuel)
     line = cached_fast_line(road, car)
     hills = HillsAlong(road, line)
     shut = np.zeros(len(line.station_s), dtype=bool)  # the flap, for most of a race

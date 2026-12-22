@@ -19,10 +19,12 @@ import argparse
 
 import numpy as np
 
-from f1sim.car.compounds import CIRCUITS, compounds_at
-from f1sim.realism.tyres import (C1_PACE, CLIFFS, FIRST_AGE, GAPS, LAPS, LOSSES, RACES, STINTS, WAYS, Row, race_losses, race_seconds, rows_of,
+from f1sim.car.compounds import CIRCUITS
+from f1sim.car.race_car import race_car
+from f1sim.realism.tyres import (C1_PACE, CAR, CLIFFS, FIRST_AGE, GAPS, LAPS, LOSSES, RACES, STINTS, WAYS, Row, brought, race_losses, race_seconds, rows_of,
                                  within)
 from f1sim.sim.tyre_laps import EFFORT
+from f1sim.track.road import circuits
 
 
 def print_races(circuits: list[str], effort: float, off: bool) -> None:
@@ -44,7 +46,7 @@ def print_races(circuits: list[str], effort: float, off: bool) -> None:
               f"mean {np.mean(errors):+.3f} s/lap")
     for circuit, (softer, real, low, high) in C1_PACE.items():
         if circuit in seconds:
-            names, new = compounds_at(circuit), seconds[circuit][FIRST_AGE]
+            names, new = brought(circuit), seconds[circuit][FIRST_AGE]
             sim = new[names.index("C1")] - new[names.index(softer)]
             print(f"C1 slower than {softer} in {circuit}: real {real:.2f} ({low:.2f}..{high:.2f}), simulated {sim:.2f} {within(sim, low, high)}")
 
@@ -84,8 +86,9 @@ def _span(low: float, high: float) -> str:
 
 
 def main() -> None:
+    names = [name for name in CIRCUITS if name in circuits(race_car(CAR, "Spielberg"))]  # Las Vegas has tyres but no road
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--circuit", nargs="+", choices=list(CIRCUITS), default=list(CIRCUITS))
+    parser.add_argument("--circuit", nargs="+", choices=names, default=names)
     parser.add_argument("--effort", type=float, default=EFFORT, help="share of the grip that the driver uses")
     parser.add_argument("--off", action="store_true", help="the tyres without car/compounds.py")
     args = parser.parse_args()
