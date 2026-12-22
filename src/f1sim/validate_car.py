@@ -30,7 +30,7 @@ from f1sim.car.dynamic import AIR_DENSITY, DynamicCar
 from f1sim.car.params import CARS, GRAVITY, HillsAlong, speed_profile
 from f1sim.track.fast_line import cached_fast_line
 from f1sim.track.line import Line, line_through
-from f1sim.track.road import circuits, load_road
+from f1sim.track.road import circuits, least_margin, load_road
 from f1sim.validate import CORNER_WINDOW_M, DRS_OPEN, FITTED_ON, REFERENCE, corners
 from f1sim.validate_traces import BRAKE_ON, Trace, drive, flying_lap, real_trace, seen_like
 
@@ -79,8 +79,10 @@ def real_of(circuit: str) -> tuple[Trace, np.ndarray]:
 
 
 def ideal_on(circuit: str, car: DynamicCar, margin: float) -> Trace:
-    """On the fastest line of this very car. A new car takes half a minute, after that the line is kept."""
-    return ideal_along(circuit, car, cached_fast_line(load_road(circuit, car), car, margin))
+    """On the fastest line of this very car. A new car takes half a minute, after that the line is kept.
+
+    Between walls the car stays inside the lines, whatever the margin asked for."""
+    return ideal_along(circuit, car, cached_fast_line(load_road(circuit, car), car, least_margin(circuit, margin)))
 
 
 def line_of(circuit: str, lap: Trace) -> Line:
