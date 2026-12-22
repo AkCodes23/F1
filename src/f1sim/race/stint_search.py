@@ -21,7 +21,7 @@ FORMS = 16                                  # sets of 4 facts: soft, medium, har
 TREADED = 8
 ENOUGH_SETS = 3                             # nobody plans to fit more sets of one compound than this
 MAX_SET_LAPS = {"Lusail": 25}               # [R 2] in 2025, no other circuit
-SLOW_WEAR = 0.35                            # wear of a lap behind the safety car as a share of a racing lap
+SLOW_WEAR = 0.30                            # wear of a lap behind the safety car as a share of a racing lap
 
 
 def compound_id(compound) -> int:
