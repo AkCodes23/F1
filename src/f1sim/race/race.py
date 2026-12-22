@@ -12,6 +12,7 @@ from __future__ import annotations
 import numpy as np
 
 from f1sim.sim.batch import BatchSim
+from f1sim.sim.damage import struck_side
 from f1sim.sim.dynamics import COND
 from f1sim.sim.runoff import into_barriers
 
@@ -169,7 +170,10 @@ class Race:
         hit = new.severity > 0
         if self.damage is not None and hit.any():  # who was slowed down ran into the other with its nose
             cars = np.flatnonzero(hit)
-            self.damage.hit(cars, new.severity[cars], new.vx[cars] < sim.v[cars])
+            front = new.vx[cars] < sim.v[cars]
+            side = struck_side(*([a[cars] for a in state] for state in ((sim.v, sim.vy, sim.yaw_rate), new[2:5])), front,
+                               sim.mass[cars], car.yaw_inertia, car.length / 2, car.width / 2)
+            self.damage.hit(cars, new.severity[cars], front, side)
         for c in np.flatnonzero(hit):
             sim.x[c], sim.y[c], sim.v[c], sim.vy[c], sim.yaw_rate[c] = (a[c] for a in new[:5])
             sim.relocate(c)

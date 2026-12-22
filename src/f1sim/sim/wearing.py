@@ -45,6 +45,7 @@ class Wearing:
         self._possible = np.ones(n_cars)  # W at the wheels with the throttle fully open, this step
         self.wetness = np.zeros(n_cars)  # 0 dry .. 1 soaked road, set by the weather; cools the tyres
         self._deploy = np.zeros(n_cars)  # share of the motor asked for, this step
+        self._flow = 1.0  # share of the full fuel flow that the engine may burn at its speed, see engine_map.py
 
     def fit(self, c: int, **setup) -> None:
         """Fuel, compound and temperatures (see Condition.reset) the car starts every run with."""
@@ -68,6 +69,13 @@ class Wearing:
         cond[:, COND["extra_mass"]] += self.extra_mass
         cond[:, COND["power"]] *= self._possible / self.car.power
 
+    def limit_engine(self, cond: np.ndarray, power: np.ndarray, flow: np.ndarray) -> None:
+        """After `apply`: the engine alone gives `power` (1 = as `apply` assumed) and burns `flow` of the full fuel flow."""
+        lost = DRIVELINE * self._engine_power * self.condition.outputs.engine_available * (1 - power)
+        left = self._possible - lost
+        cond[:, COND["power"]] *= left / np.maximum(self._possible, 1e-9)
+        self._possible, self._flow = left, flow
+
     def limit_deployment(self, cond: np.ndarray, share: np.ndarray) -> None:
         """After `apply`: let each car use only `share` (0..1) of the motor it asked for."""
         cut = self._deploy * (1 - share)
@@ -82,7 +90,7 @@ class Wearing:
         self.condition.step(
             dt, speed, get("friction_front_w") + ROLLING_SLIP * get("brake_front_w"),
             get("friction_rear_w") + ROLLING_SLIP * (get("brake_rear_w") + get("engine_w")),
-            get("brake_front_w"), get("brake_rear_w"), used, ers, crossed, active, self.wetness)
+            get("brake_front_w"), get("brake_rear_w"), used * self._flow, ers, crossed, active, self.wetness)
 
     @property
     def _engine_power(self) -> np.ndarray:
