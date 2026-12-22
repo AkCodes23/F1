@@ -5,6 +5,9 @@ on 2026-12-20 and have their own section below. The sections before it describe 
 `data/tracks` holds the older data and is unchanged.
 
 Columns: x_m, y_m, w_tr_right_m, w_tr_left_m, z_m, banking_deg.
+The widths are measured from the drawn line x, y, which is only an axis: where one side is wider, the road lies further to that side.
+Built in this order: `tools/build_tracks.py`, `tools/build_widths.py`, `tools/build_heights.py NAME --write` (Austin, Miami). `widths.json` says for every
+stretch where its centre and width come from and whether they are measured, derived or estimated.
 Driving direction, first row at the start line. z is the height above the start line.
 Banking is positive where the left edge is higher, so a banked left-hand bend is negative.
 
@@ -16,11 +19,57 @@ Banking is positive where the left edge is higher, so a banked left-hand bend is
 | Road of Yas Marina, Melbourne, Catalunya, Monaco, Singapore, Jeddah, Baku | github.com/bacinger/f1-circuits, commit fda4a2f74728fa033c81ba8d3b628966a4a095d2, corrected as described below | MIT, notice below |
 | Start line of Yas Marina, Melbourne, Catalunya | transferred from the older TUMFTM layout | LGPL-3.0 |
 | Height, DRS zones, corrections of road and widths, start line of the four new circuits | fastest qualifying lap of 2023-2025, OpenF1 (openf1.org), `tools/fetch_real_laps.py` | Derived values only, credited to OpenF1. The raw laps are not in this repository. |
+| Edges of ten circuits (2026-12-22, see "Widths and edges") | OpenStreetMap, (c) OpenStreetMap contributors, `tools/build_widths.py` | ODbL 1.0: the width columns of these files are a derived database under it |
+| Edges of Yas Marina, Melbourne, Catalunya where the road did not change | older TUMFTM layouts in `data/tracks` | LGPL-3.0 |
+| Height of Austin and Miami | U.S. Geological Survey, 3D Elevation Program, 1 m lidar, `tools/build_heights.py` | public domain |
 | Widths of the seven rebuilt circuits | "Reference width" in the FIA list of licensed circuits, 2025-10-02 (fia.com/sites/default/files/circuits_fia20251002.pdf) | single facts |
 
 The f1-circuits author names a Google My Maps drawing as the initial source. The MIT licence is the author's own statement.
 OpenStreetMap was used only to check: the f1-circuits lines of Jeddah and Yas Marina lie within a median of 1.0 m and
-0.9 m of it (95 %: 2.5 m and 1.8 m). No OpenStreetMap data is in these files.
+0.9 m of it (95 %: 2.5 m and 1.8 m). Since 2026-12-22 the edges of ten circuits rest on it, the lines x, y still do not.
+
+## Widths and edges (2026-12-22)
+
+No lap time and no driven line was used. Share of the lap by mark:
+
+| Circuit | Measured | Derived | Estimated | From |
+|---|---|---|---|---|
+| Catalunya | 92 % | | 8 % | TUMFTM's older layout; the new last corners 11 m [1] |
+| YasMarina | 78 % | 2 % | 20 % | TUMFTM's older layout; turn 5 20 m [2]; the new corners 12 m [1] |
+| Melbourne | 84 % | 7 % | 8 % | TUMFTM's older layout, widened to the right at turns 1, 3, 6, 11 and 13 by 2.5, 4, 7.5, 3 and 3.5 m [3] |
+| Baku | | 35 % | 65 % | map centre; lanes x 3.25 m - 1 m for walls [E], at most 15 m; turns 8 and 9 7.6 m [4]; otherwise 9 m [1] |
+| Singapore | | 42 % | 58 % | the same, otherwise 9 m [1] |
+| Zandvoort | | 100 % | | map centre and its width tag, 10 m |
+| Jeddah, Miami | | 12, 13 % | 88, 87 % | map centre, 12 m [1]; 15 m from the grid to the exit of turn 1, the least the rules allow [5] |
+| Imola, Lusail | | | 100 % | map centre, 10 and 12 m [1] |
+
+- Width changes are smoothed over 10 m (one standard deviation), the axis stays at least 3 m inside the road.
+- The mark is that of the width. The centre is mapped (about 1 to 2 m) except where `widths.json` says "f1-circuits".
+- Check at Austin: the mapped road surface agrees with the TUMFTM edges to 1 to 2 m, 5 m at one outer edge.
+- Singapore: OpenF1's snapped line leaves the new road by over 2 m on 7 % of the samples, mostly at apexes where only the 9 m are
+  known. The real road may be wider there. That line may not define a width, so nothing was changed.
+- Monaco is unchanged: the map gives a centre but no more than two lanes for the width, and that centre is no better known than the drawn
+  one (up to 2 m apart). Tried, it changed the ideal lap by 0.1 s and sent the rule-based driver off at the pool on cold tyres.
+- Las Vegas still waits: the two carriageways of Sands Avenue lie 13 m apart and the map does not say which part of them is raced on.
+- Not found: corner widths of Monaco, Jeddah, Miami, Imola and Lusail.
+
+[1] FIA list of licensed circuits. [2] speedcafe.com/yas-marina-shows-off-circuit-modifications. [3] grandprix.com.au, facts about the
+circuit changes. [4] formula1.com circuit guide to Baku. [5] FIA International Sporting Code, Appendix O 2025, article 7.3.
+
+## Height and crossfall from the air (2026-12-22)
+
+Austin (flown January to March 2017) and Miami (December 2023 to May 2024), 1 m grid, a plane laid through the road at every station.
+
+| Circuit | Height range, from the car's log | From the survey | Published | Difference along the lap | Crossfall, median size |
+|---|---|---|---|---|---|
+| Austin | 30.0 m | 30.8 m | 30.9 m | 0.16 m rms | 1.4 degrees, at most 4.3 |
+| Miami | 3.3 m | 3.5 m | none | 0.07 m rms | about 1 degree |
+
+Appendix O 7.5 asks for 1.5 to 3 %, 2.25 % is 1.3 degrees. Every road falls like that, the other files have 0 for it, and the tyre grip was
+fitted on them: with the whole fall Austin came out 1.2 % quicker by counting it twice. Beyond 1.3 degrees Austin has up to 3.1, in turn 1
+about 2 to 3 from 600 to 710 m, and Miami up to 0.9. **The files hold the surveyed heights but not this banking** (`--banking` writes
+it): with it the rule-based driver in "f1-2025" leaves the road in turn 1. It would make the ideal lap 0.3 % quicker. Silverstone (Environment Agency) could not be fetched: the host was refused. The tool
+reads any GeoTIFF or .asc raster with `--raster`.
 
 ## Measured
 
@@ -45,7 +94,7 @@ circuit, so it can show a wrong shape, but the widenings have no measurement beh
 
 ## Estimated
 
-- Widths of the seven rebuilt circuits: one FIA figure for the whole lap (Yas Marina 12, Melbourne 11, Catalunya 11,
+- (Until 2026-12-22, replaced by "Widths and edges" above.) Widths of the seven rebuilt circuits: one FIA figure for the whole lap (Yas Marina 12, Melbourne 11, Catalunya 11,
   Monaco 10, Singapore 9, Jeddah 12, Baku 9 m), split equally, plus the widening above. Real widths vary: Baku is
   7.6 m at its narrowest, the first Yas Marina hairpin was announced as 20 m wide. Neither is in the data.
 - Start line of Monaco, Singapore, Jeddah and Baku: placed like the TUMFTM start lines, which the car passes
@@ -96,7 +145,7 @@ those of the table above.
   radius is 5.6 m. Road left as it is.
 - Banking of Zandvoort: turn 14 is a right-hander, 18 degrees [7]. Turn 3 is a left-hander that gets steeper towards the
   outside, 4.5 to 19 degrees [8]; one angle per station cannot show that, so the file has 12, about the mean [E].
-  Wikipedia gives 18 degrees for "turns 13 and 14" [5]; turn 13 was left flat because the other source names only the last one.
+  motorsport.com (article 6659050) gives 15 to 18 for the last corner. Wikipedia gives 18 degrees for "turns 13 and 14" [5]; turn 13 was left flat because the other source names only the last one.
   [7] and [8] were seen as search summaries only. No angle was found for the other seven circuits, so they have 0.
 
 [1] FIA circuit maps 2025, see [6]. [2] formula1.com, "Highs and lows". [3] FIA list of licensed circuits, 2025-12-01

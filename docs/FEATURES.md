@@ -179,22 +179,32 @@ belongs to the circuits (or the wings and grip there).
 bands) and the distance to the barrier. `sim/runoff.py` lets every wheel of the corrected car feel it; `"f1"` and `"f1-2025"`
 keep their grass everywhere. Data and what it is worth: `data/runoff/SOURCE.md`. OpenStreetMap, ODbL, credit needed.
 
-| Ground | Friction of a tyre | Rolling resistance |
-|---|---|---|
-| asphalt | 0.95 of the road's [E] | none more |
-| gravel | 0.56 [R, road cars] | 0.24 of the weight [R, road cars] |
-| grass | 0.37, dry [R, road cars] | 0.05 [E] |
+| Ground | Friction of a tyre, dry | wet | Rolling resistance |
+|---|---|---|---|
+| asphalt | 0.95 of the road's [E] | the road's film (`sim/weather.py`) | none more |
+| gravel | 0.56 [R, road cars] | 0.61 [R] | 0.21 of the weight at speed, 0.41 once sunk in [F to 11 coasting tests]; change at 2.5 m/s [E] |
+| grass | 0.37 [R, road cars] | 0.225 [R] | 0.05 [E] |
 
 Friction on loose ground is the ground's, not a share of the car's grip, so grass leaves this car about 0.17 of its grip where
 it had 0.50. Barriers are mapped for 46 to 87% of the places at Austin, Spielberg, Spa, Sakhir, Montreal, Suzuka and
-Silverstone, 4 to 22% at Monza, Budapest, Yas Marina, Catalunya and Monaco, and nowhere at Melbourne, Singapore, Jeddah and
-Baku. Gravel is mapped at Monza, Silverstone and Suzuka. The rest is an estimate.
+Silverstone, 4 to 22% at Monza, Budapest, Yas Marina, Catalunya and Monaco, and nowhere at Melbourne, Singapore, Jeddah, Baku,
+Miami and Shanghai. Published barriers (`data/runoff/walls.json`) go over the map: some at Singapore, Montreal, Jeddah, Melbourne and
+Shanghai (1 to 17% of the places); none were found for Miami. Unmapped barriers stand in front of mapped grandstands. Gravel is mapped at Monza, Silverstone and Suzuka. The rest is an estimate.
 
 `into_barriers(sim, far_off)` stops cars at the barrier and says which are out: those that meet it at more than 14 m/s [E].
 Without surroundings it is the old rule, out beyond 12 m. A race uses it only once `race/race.py` calls it.
 
-Left out: wet grass, cars stuck in gravel or rolling over, stones on the road, tyre barriers that give way. The viewer does
-not draw any of it.
+**Gravel traps.** A car that all but stops sinks in, and its wheels spin: from below about 3 m/s it stays, from 3 m/s on full throttle
+gets it out. The race then retires it and shows yellow by its usual rules. Check, not used for the numbers [R]: 190 to 107 km/h with
+locked wheels gives 1.12 g, FIA's report on Silverstone 1999 says 1.1 g. 128 cars sent into gravel at 5 to 60 m/s (four circuits): 41 stuck,
+8 before.
+
+**Kerbs** (`data/runoff/kerbs.json`, `track/kerbs.py`, `track/kerb_mesh.py`): inside at the apex, outside at the exit, in FIA's profiles
+(negative 25 and 50 mm, Vallelunga, bevelled 50 mm, combination 120 mm [R]). Physics and picture read this one file. Which circuit
+has which kerb where is published for few corners; every entry has its mark. Wet paint loses another 17.5% [R: 15 to 20%]. Rule
+drivers still look at the old kerbs (`road.kerb`) when they plan.
+
+Left out: cars rolling over, stones on the road, tyre barriers that give way.
 
 A barrier pushes back where the car touches it, so a car that slides in at an angle is turned along it and can drive on. A car
 standing with its nose against a barrier stays there until the race retires it: the drivers have no reverse gear.
@@ -236,8 +246,9 @@ made none. Cars out in 8 pairs of races (Austin, Monza, 96 cars): 2 without the 
 few cannot tell the effect from luck. Three effects together cost 0 to 3% of the step time, within the noise of the clock.
 
 Open: the plain `ExpertDriver` alone left the road at Austin in the circuit's weather (46 C road); race drivers, who feel their tyres,
-did not in 4 races. The modelled road cools by 1.3 to 3.6 C in a race where Imola and Baku lost 6 to 8. Bumps are waves everywhere, not
-at their real places. No gearbox penalties: the rule was taken out for 2025.
+did not in 4 races. The modelled road cools by 1.3 to 3.6 C in a race where Imola and Baku lost 6 to 8. Bumps are higher
+at the places published for Austin, Singapore, Baku, Interlagos and Monaco (`data/runoff/bumps.json`, heights [E]) and the rest of the
+lap is smoother, so the lap's rms stays; elsewhere they are even. No gearbox penalties: the rule was taken out for 2025.
 
 ## Team looks and surroundings in the race window (2026-12-20)
 Pictures only: no physics, no reward and no driver depends on them. `viewer/decals.py` puts emblem, number and team name
@@ -311,3 +322,88 @@ Additional updates on 2026-12-21:
 - **Remote cloud training launcher (`tools/cloud_train.py`).** Lazy-loaded Modal runner generating 30 tuning jobs (5 variants times 6 active algorithms, excluding `crossq`, holding out `Silverstone` and `Suzuka`) and 18 multi-seed final jobs with `--upgraded --randomise --race-focus --decay`.
 
 See `docs/CLOUD_RL_PLAN_2026-12-21.md` and `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
+
+## Pit wall and lapping (2026-12-22)
+
+**Pit wall** (`race/rejoin.py`, `race/stint_search.py`, on for every race with pit stops)
+- Why cars stopped two or three times behind one safety car: the slow road was subtracted twice, so a stop was free; laps behind the
+  safety car counted as full wear and rewarded new tyres in full; the places lost cost nothing; any gain above 0 was enough. Now each
+  is counted: slow road once, `SLOW_WEAR` 0.30 of a lap's wear [M] (0.27, 0.36, 0.28 at Silverstone, 0.28 at Monza, 0.44 at Spielberg with its catching-up laps),
+  no advantage for new tyres on slow laps, traffic, and 3 s for a stop that staying out would save [E].
+- Behind a safety car the seconds of a stop come back in the queue and only places are lost; under the VSC the seconds count [P].
+- Traffic: one car ahead costs `faster / p` s, p from the published 11% of laps at 1 s a lap [R], scaled by the overtakes per race of each
+  circuit (f1-race-review.com, a private site) [R]; never more than the new tyres would gain. Sources in the file.
+- A plan never fits more sets of a compound than the car has left. Not simulated: sets used up in practice, answers of other teams.
+- Lusail: at most 25 laps a set of slicks, laps behind the safety car count [R] (racefans.net, 2025-11-17). In the plan search too.
+
+**Lapping** (`race/closing.py`, corrected car only). Traced: a slow car (flat tyre, just passed by one car) steered back to the line with the
+next one 120 m behind and 70 m/s faster; that one saw it as clear of its way until 1 s before. Now a car waits when another arrives
+within 3 s [E], a flat car keeps to the pit side, and a driver counts a much slower car on its way to the same path as in the way.
+`python tools/lapping_study.py Spielberg 0 20`: made-up field [E], 8 quick cars among 8 slow ones, two on a flat tyre.
+Crashes while lapping, 20 seeds each unless said, before -> after: Spielberg 9 -> 0, Silverstone 10 -> 0, Monza 3 -> 1 (50 seeds). Races of 14 laps, 6 seeds
+each at Silverstone and Spielberg and 3 at Monza: cars out 33 -> 12, new touches 62 -> 45, passes 922 -> 964. A safety car of 500 s at
+Silverstone (seed 3, from lap 10 or 20): 58 and 46 stops -> 16 and 15, no car twice. Left: cars that stop in a
+queue behind a car on a flat tyre may still be run into (Monza seed 6).
+
+## The realism report (2026-12-22)
+
+`python -m f1sim.realism [--quick] [--circuits Monza Spa] [--against old.json] [--races folder] [--jobs 2] [--out out]` (package `realism/`) prints and writes
+`out/realism.json` and `out/realism.md`: how far `f1-2025-calibrated` is from real data on all 23 circuits. Two runs give the same figures.
+
+| Part | Ours | Real | Limit |
+|---|---|---|---|
+| Lap time | ideal lap with the wings of the circuit on the fastest line (CALIBRATION.md, "Which ideal lap") | best qualifying lap 2023-2025 [M] | 3%, set by the owner |
+| Corners: slowest speed and time, slow, medium, fast | same lap | same lap | 5% [E] |
+| Straights: speed at their end, top speed | same lap | same lap; the wings were set from it | 5 km/h [E] |
+| Braking and driving out | same lap | same lap | 10%, brake point 10 m [E] |
+| Power at the wheels by time at full throttle | flying lap of the race driver, alone, every effect on | 11 cars [M], CALIBRATION.md | 15 kW; over 9 s: 5 kW outside 536 to 574 [E] |
+| Pit lane and standing time | one stop; table of `race/slow_stops.py` | race medians [M] | 1.6 s, 0.2 s [E] |
+| Tyres: loss per lap, longest stint, pace gaps | `sim/tyre_laps.py` | `realism/tyres.py`, shared with `tools/check_tyres.py` [M] [R] | range over all ways to measure [M] |
+| Overtakes, safety cars | only with `--races`: files of `tools/race_event_log.py` | lap times of 20 dry races [M] | 2 per 100 car-laps, 10% [E] |
+
+- `--quick` leaves out everything below the braking row. A circuit takes under a second with a known racing line; a changed car or road needs a new line, about a minute.
+- The verdict goes by the mean *size* of the misses, so errors of both signs do not cancel. `?` marks a verdict that the resolution of the data could turn.
+- Circuits are grouped: fitted on, check (Silverstone, Suzuka), other measured widths, estimated widths. Each row of the JSON names its source.
+- Without `data/reference` or `data/local/openf1` the figures concerned say `no data` and why; the rest is still made.
+- Tyre loss, standing time and straights were fitted to the same data they are compared with: a pass there shows that nothing broke, not that it is right.
+
+## Road edges, heights and walls (2026-12-22)
+
+- **Edges that vary along the lap (`tools/build_widths.py`).** Ten circuits had one width all round. Catalunya, Yas Marina and Melbourne now have
+  the edges measured on their older layout where the road is the same [M]; Baku and Singapore follow the mapped centre and its lanes [P];
+  Jeddah, Miami, Imola, Lusail and Zandvoort the mapped centre with the published figure [R]/[E]. x, y and all stations
+  are unchanged. `data/tracks_v2/widths.json` marks every stretch as measured, derived or estimated.
+- **Height from the air (`tools/build_heights.py`, `tools/raster.py`).** Austin and Miami, public 1 m lidar [M]. Their banking is measured too but
+  not in the files, see `data/tracks_v2/SOURCE.md`.
+- **The whole car stays inside the walls (`track/road.py`, `least_margin`).** The ideal lap of Monaco, Singapore, Jeddah, Baku and Las Vegas keeps the
+  car's centre at least 1.0 m (half a car [R]) from the white line. Elsewhere the centre may still run on the line.
+
+Why this was needed, with numbers: `docs/CALIBRATION.md`, "Why the ideal lap was too fast in slow corners".
+
+## Power unit, weight and the car of 2026 (2026-12-22)
+
+On for `f1-2025-calibrated` (`all_effects(corrected=True)`), because real laps can judge them:
+- **Engine power over rpm** (`sim/engine_map.py`): 100 kg/h of fuel at most, 0.009 x rpm + 5.5 below 10,500 rpm [R], friction with rpm
+  squared [E]. `tools/check_power.py --pull`, acceleration at full throttle on qualifying laps, mean size of the miss over speed bins in m/s2:
+  fit circuits 0.139 -> 0.130, check circuits 0.157 -> 0.143, 16 others 0.086 -> 0.069. By rpm: 0.104 -> 0.049, 0.088 -> 0.124 (worse: 133
+  samples above 12,000 rpm), 0.081 -> 0.058. A small gain; most of what is left is not a matter of rpm.
+- **The motor on long straights** (`energy_plan.fading_share`): the battery fades out over 0.8 MJ of the plan [E] and the MGU-H feeds the motor to
+  the end, within 120 kW and 4 MJ a lap [R]. After 9 s at full throttle: 524 -> 567 kW on the fit circuits (real 564), 529 -> 566 on the check
+  circuits (real 539, from 3 samples). Mean error over all spans 40.8 -> 22.4 kW and 32.9 -> 25.5 kW (`tools/check_power.py`). In the
+  first 2 s the car still has 15 to 40 kW too much. The motor works as much a lap as before (Spielberg 3.4 MJ), less of it from the store.
+
+Off by default, because no public data can check them: `all_effects(fuel_tank=True, sided_damage=True, body_roll=True)`.
+- **Fuel tank** (`sim/fuel_tank.py`): 110 kg move the centre of mass 24 mm back and add 1% to the moment of inertia [P] from an estimated place [E].
+- **Uneven damage** (`sim/damage.py`): the side that was hit breaks first; the car leans off it and pulls towards it [E].
+- **Roll over kerbs** (`sim/body_roll.py`): a kerb under one side lifts that side; heights come from `track/kerbs.py` through RunOff. Leans up to
+  0.9 degrees on a lap of Spielberg.
+None of the three changes the lap of the careful rule driver by more than 0.01 s (Spielberg, Silverstone; 10 and 100 kg): they show at the limit.
+
+**`f1-2026`** (`car/rules_2026.py`, sources there): use `BatchSim([circuit], n, race_car("f1-2026", circuit), wearing=True,
+effects=[EngineMap(), Motor2026(), Ride()])`. The rules are [R]; it takes tyres, brakes and aero shape from `f1-2025-calibrated`. Downforce is 30% down, the
+one of two published figures (15, 30) that the poles of the fit circuits ask for. `python tools/check_2026.py`, ideal lap against pole:
+2025 -2.0% on average, 2026 -3.6%. What the new rules cost, ours less real: -1.8% on the fit circuits, -1.4% on Spa, Silverstone, Suzuka and
+Melbourne: our car of 2026 is still too fast, most of all at Monza (0.5% slower than in 2025; really 3.8%). Likely causes, not separated: energy that
+real cars must save and a plan that is too good, drag, and tyres. The rule driver finishes three laps on each of seven circuits, at a grip margin of
+0.85 (Budapest: 0.88); at 0.92 it goes off at Silverstone and Spa. Not there: races with it (PowerUnit's modes and Garage assume 2025), override given by the race,
+start rules, zones as the FIA draws them.
