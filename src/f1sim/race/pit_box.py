@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .control import SAFETY_CAR, VSC, VSC_ENDING
+from .control import SAFETY_CAR
 from .penalties import DRIVE_THROUGH, FIVE
 from .pit_crew import CREWS, Work, crew_luck, plan_work
 from .teams import team_mates, team_of
@@ -63,7 +63,6 @@ class PitBoxes:
         self.records: list[StopRecord] = []
         self.breaches: list[tuple[int, str, str]] = []    # (car, penalty, reason), until race control has read them
         self.work: list[Work | None] = [None] * n
-        self.road_share = 1.0                             # of the ideal speed that race control allows on the road
         self.over = np.zeros(n)                           # m/s too fast at the limit line
         self.sets = np.tile(SETS, (n, 1))
         self.sets[np.arange(n), race.sim.condition.state.compound] -= 1
@@ -76,9 +75,8 @@ class PitBoxes:
         return np.random.default_rng([self.race.seed, kind, int(c), int(self.pits.stops[c])])
 
     def report(self, control) -> None:
-        """Race control hears of what happened in the lane, and the pit wall how slow the road is."""
-        share = {SAFETY_CAR: control.params.sc_share, VSC: control.params.vsc_share, VSC_ENDING: control.params.vsc_share}
-        self.road_share = share.get(control.state, 1.0)
+        """Race control hears of what happened in the lane, and the pit wall whether the safety car collects the field."""
+        self.pits.wall.queues = control.state == SAFETY_CAR
         for c, penalty, reason in self.breaches:
             control.give(c, penalty, reason)
         self.breaches.clear()
@@ -90,11 +88,11 @@ class PitBoxes:
         return float(self.expected[c] - STAND_S)
 
     def extra_loss(self, c: int) -> float:
-        """Seconds that a stop costs car `c` now, beyond the usual one: its crew, the slow road, the team mate in the box, a full lane."""
-        saved = self.pits.road_time * (1 / self.road_share - 1)
+        """Seconds that a stop costs car `c` now, beyond the usual one: its crew, the team mate in the box, a full lane.
+        That the road beside the lane is slow behind a safety car is counted once, in PitWall.costs."""
         coming = (self.pits.calls >= 0) & ~self.pits._served & self.race.running
         coming[c] = False
-        return float(self.crew_loss(c) + self._wait(c) + CROWD_S * np.count_nonzero(coming) - saved)
+        return float(self.crew_loss(c) + self._wait(c) + CROWD_S * np.count_nonzero(coming))
 
     def _wait(self, c: int) -> float:
         race, pits = self.race, self.pits
@@ -105,6 +103,9 @@ class PitBoxes:
         if apart <= 0:
             return 0.0
         return max(0.0, self.expected[mate] + NEXT_SET_S - apart / max(race.sim.v[c], ROAD_MPS))
+
+    def sets_left(self, c: int) -> tuple[int, ...]:
+        return tuple(int(n) for n in np.maximum(self.sets[c], 0))
 
     def can_fit(self, c: int) -> tuple[int, ...]:
         return tuple(int(k) for k in np.flatnonzero(self.sets[c] > 0))
