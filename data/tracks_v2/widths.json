@@ -2,8 +2,8 @@
  "Baku": {
   "share": {
    "measured": 0.0,
-   "derived": 0.75,
-   "estimated": 0.25
+   "derived": 0.35,
+   "estimated": 0.65
   },
   "stretches": [
    {
@@ -13,7 +13,7 @@
     "width": "osm lanes",
     "mark": "derived",
     "width_m": [
-     10.7,
+     10.6,
      12.0
     ]
    },
@@ -24,8 +24,8 @@
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
-     9.5,
-     10.3
+     9.9,
+     10.4
     ]
    },
    {
@@ -36,7 +36,7 @@
     "mark": "estimated",
     "width_m": [
      9.0,
-     11.5
+     11.8
     ]
    },
    {
@@ -46,7 +46,7 @@
     "width": "osm lanes",
     "mark": "derived",
     "width_m": [
-     12.5,
+     12.2,
      15.0
     ]
    },
@@ -57,8 +57,8 @@
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
-     9.0,
-     11.5
+     9.3,
+     11.8
     ]
    },
    {
@@ -69,7 +69,7 @@
     "mark": "estimated",
     "width_m": [
      9.0,
-     9.0
+     9.2
     ]
    },
    {
@@ -120,8 +120,8 @@
     "from_m": 686,
     "to_m": 1516,
     "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
+    "width": "one FIA figure",
+    "mark": "estimated",
     "width_m": [
      9.0,
      9.0
@@ -162,17 +162,6 @@
    },
    {
     "from_m": 1558,
-    "to_m": 1740,
-    "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
-    "width_m": [
-     9.0,
-     9.0
-    ]
-   },
-   {
-    "from_m": 1740,
     "to_m": 1754,
     "centre": "osm",
     "width": "one FIA figure",
@@ -195,24 +184,24 @@
    },
    {
     "from_m": 1756,
-    "to_m": 1788,
+    "to_m": 2052,
     "centre": "osm",
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
      9.0,
-     9.0
+     10.3
     ]
    },
    {
-    "from_m": 1788,
+    "from_m": 2052,
     "to_m": 2074,
     "centre": "osm",
     "width": "osm lanes",
     "mark": "derived",
     "width_m": [
-     9.0,
-     11.9
+     10.6,
+     11.2
     ]
    },
    {
@@ -233,8 +222,8 @@
     "width": "osm lanes",
     "mark": "derived",
     "width_m": [
-     10.7,
-     11.3
+     10.2,
+     10.4
     ]
    },
    {
@@ -245,22 +234,11 @@
     "mark": "estimated",
     "width_m": [
      9.0,
-     10.2
+     10.1
     ]
    },
    {
     "from_m": 2176,
-    "to_m": 2526,
-    "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
-    "width_m": [
-     9.0,
-     9.0
-    ]
-   },
-   {
-    "from_m": 2526,
     "to_m": 2552,
     "centre": "osm",
     "width": "one FIA figure",
@@ -377,7 +355,7 @@
     "mark": "estimated",
     "width_m": [
      9.0,
-     10.3
+     10.4
     ]
    },
    {
@@ -387,7 +365,7 @@
     "width": "osm lanes",
     "mark": "derived",
     "width_m": [
-     10.7,
+     10.6,
      12.0
     ]
    },
@@ -398,19 +376,30 @@
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
-     9.0,
-     10.3
+     9.5,
+     10.4
     ]
    },
    {
     "from_m": 3332,
-    "to_m": 3528,
+    "to_m": 3406,
     "centre": "osm",
     "width": "osm lanes",
     "mark": "derived",
     "width_m": [
-     9.0,
+     10.6,
      12.0
+    ]
+   },
+   {
+    "from_m": 3406,
+    "to_m": 3528,
+    "centre": "osm",
+    "width": "one FIA figure",
+    "mark": "estimated",
+    "width_m": [
+     9.0,
+     10.4
     ]
    },
    {
@@ -420,8 +409,8 @@
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
-     9.1,
-     10.3
+     9.6,
+     10.4
     ]
    },
    {
@@ -431,7 +420,7 @@
     "width": "osm lanes",
     "mark": "derived",
     "width_m": [
-     10.7,
+     10.6,
      12.0
     ]
    },
@@ -443,48 +432,15 @@
     "mark": "estimated",
     "width_m": [
      9.0,
-     10.3
+     10.4
     ]
    },
    {
     "from_m": 3786,
-    "to_m": 3855,
-    "centre": "osm",
-    "width": "one FIA figure",
-    "mark": "estimated",
-    "width_m": [
-     9.0,
-     9.0
-    ]
-   },
-   {
-    "from_m": 3855,
-    "to_m": 3971,
-    "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
-    "width_m": [
-     9.0,
-     9.0
-    ]
-   },
-   {
-    "from_m": 3971,
-    "to_m": 4229,
-    "centre": "osm",
-    "width": "one FIA figure",
-    "mark": "estimated",
-    "width_m": [
-     9.0,
-     9.0
-    ]
-   },
-   {
-    "from_m": 4229,
     "to_m": 4325,
     "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
+    "width": "one FIA figure",
+    "mark": "estimated",
     "width_m": [
      9.0,
      9.0
@@ -503,17 +459,6 @@
    },
    {
     "from_m": 4335,
-    "to_m": 4489,
-    "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
-    "width_m": [
-     9.0,
-     9.0
-    ]
-   },
-   {
-    "from_m": 4489,
     "to_m": 4727,
     "centre": "osm",
     "width": "one FIA figure",
@@ -536,12 +481,23 @@
    },
    {
     "from_m": 4739,
+    "to_m": 5031,
+    "centre": "osm",
+    "width": "one FIA figure",
+    "mark": "estimated",
+    "width_m": [
+     9.0,
+     10.4
+    ]
+   },
+   {
+    "from_m": 5031,
     "to_m": 5993,
     "centre": "osm",
     "width": "osm lanes",
     "mark": "derived",
     "width_m": [
-     9.0,
+     10.6,
      12.0
     ]
    }
@@ -562,7 +518,7 @@
     "mark": "measured",
     "width_m": [
      8.7,
-     14.7
+     14.0
     ]
    },
    {
@@ -573,7 +529,7 @@
     "mark": "estimated",
     "width_m": [
      11.0,
-     12.6
+     12.7
     ]
    },
    {
@@ -583,8 +539,8 @@
     "width": "tumftm",
     "mark": "measured",
     "width_m": [
-     10.8,
-     13.9
+     10.9,
+     13.7
     ]
    },
    {
@@ -595,7 +551,7 @@
     "mark": "estimated",
     "width_m": [
      10.9,
-     11.0
+     10.9
     ]
    },
    {
@@ -606,7 +562,7 @@
     "mark": "measured",
     "width_m": [
      10.6,
-     11.0
+     10.9
     ]
    },
    {
@@ -617,7 +573,7 @@
     "mark": "estimated",
     "width_m": [
      11.0,
-     11.0
+     11.1
     ]
    },
    {
@@ -627,8 +583,8 @@
     "width": "tumftm",
     "mark": "measured",
     "width_m": [
-     10.6,
-     13.4
+     10.8,
+     13.1
     ]
    }
   ]
@@ -667,7 +623,7 @@
     "width": "FIA Appendix O 7.3: at least 15 m from the grid to the exit of the first corner of a new circuit",
     "mark": "derived",
     "width_m": [
-     13.7,
+     13.6,
      15.0
     ]
    },
@@ -678,8 +634,8 @@
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
-     10.8,
-     13.3
+     11.4,
+     13.4
     ]
    },
    {
@@ -689,8 +645,8 @@
     "width": "osm width",
     "mark": "derived",
     "width_m": [
-     10.7,
-     10.7
+     11.4,
+     11.4
     ]
    },
    {
@@ -700,8 +656,8 @@
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
-     10.8,
-     13.3
+     11.4,
+     13.4
     ]
    },
    {
@@ -711,7 +667,7 @@
     "width": "FIA Appendix O 7.3: at least 15 m from the grid to the exit of the first corner of a new circuit",
     "mark": "derived",
     "width_m": [
-     13.7,
+     13.6,
      15.0
     ]
    }
@@ -774,7 +730,7 @@
     "mark": "measured",
     "width_m": [
      12.6,
-     14.7
+     14.8
     ]
    },
    {
@@ -784,7 +740,7 @@
     "width": "grandprix.com.au, facts about Albert Park circuit changes: widened to the drivers' right for 2022",
     "mark": "derived",
     "width_m": [
-     15.1,
+     15.0,
      16.2
     ]
    },
@@ -796,7 +752,7 @@
     "mark": "measured",
     "width_m": [
      13.7,
-     15.4
+     15.5
     ]
    },
    {
@@ -806,7 +762,7 @@
     "width": "grandprix.com.au, facts about Albert Park circuit changes: widened to the drivers' right for 2022",
     "mark": "derived",
     "width_m": [
-     15.0,
+     14.5,
      17.7
     ]
    },
@@ -817,8 +773,8 @@
     "width": "tumftm",
     "mark": "measured",
     "width_m": [
-     8.1,
-     14.5
+     8.0,
+     14.8
     ]
    },
    {
@@ -828,7 +784,7 @@
     "width": "grandprix.com.au, facts about Albert Park circuit changes: widened to the drivers' right for 2022",
     "mark": "derived",
     "width_m": [
-     15.7,
+     15.4,
      18.9
     ]
    },
@@ -839,8 +795,8 @@
     "width": "grandprix.com.au, facts about Albert Park circuit changes: widened to the drivers' right for 2022",
     "mark": "derived",
     "width_m": [
-     18.6,
-     19.9
+     19.0,
+     20.1
     ]
    },
    {
@@ -850,8 +806,8 @@
     "width": "grandprix.com.au, facts about Albert Park circuit changes: widened to the drivers' right for 2022",
     "mark": "derived",
     "width_m": [
-     19.0,
-     22.1
+     18.6,
+     21.1
     ]
    },
    {
@@ -861,8 +817,8 @@
     "width": "tumftm",
     "mark": "measured",
     "width_m": [
-     11.9,
-     17.8
+     11.8,
+     18.0
     ]
    },
    {
@@ -873,7 +829,7 @@
     "mark": "estimated",
     "width_m": [
      11.0,
-     11.6
+     11.7
     ]
    },
    {
@@ -895,7 +851,7 @@
     "mark": "estimated",
     "width_m": [
      11.0,
-     11.5
+     11.6
     ]
    },
    {
@@ -916,8 +872,8 @@
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
-     11.0,
-     11.9
+     11.1,
+     12.0
     ]
    },
    {
@@ -927,7 +883,7 @@
     "width": "tumftm",
     "mark": "measured",
     "width_m": [
-     11.8,
+     11.7,
      15.6
     ]
    },
@@ -939,7 +895,7 @@
     "mark": "estimated",
     "width_m": [
      11.0,
-     12.3
+     12.4
     ]
    },
    {
@@ -949,8 +905,8 @@
     "width": "grandprix.com.au, facts about Albert Park circuit changes: widened to the drivers' right for 2022",
     "mark": "derived",
     "width_m": [
-     12.7,
-     14.5
+     12.6,
+     14.4
     ]
    },
    {
@@ -960,8 +916,8 @@
     "width": "grandprix.com.au, facts about Albert Park circuit changes: widened to the drivers' right for 2022",
     "mark": "derived",
     "width_m": [
-     14.6,
-     14.8
+     14.2,
+     14.4
     ]
    },
    {
@@ -972,7 +928,7 @@
     "mark": "derived",
     "width_m": [
      12.7,
-     14.4
+     14.1
     ]
    },
    {
@@ -983,7 +939,7 @@
     "mark": "estimated",
     "width_m": [
      11.0,
-     12.3
+     12.4
     ]
    },
    {
@@ -994,7 +950,7 @@
     "mark": "measured",
     "width_m": [
      11.3,
-     13.0
+     13.1
     ]
    },
    {
@@ -1004,7 +960,7 @@
     "width": "grandprix.com.au, facts about Albert Park circuit changes: widened to the drivers' right for 2022",
     "mark": "derived",
     "width_m": [
-     13.5,
+     13.4,
      15.0
     ]
    },
@@ -1016,7 +972,7 @@
     "mark": "measured",
     "width_m": [
      11.5,
-     13.0
+     13.1
     ]
    }
   ]
@@ -1035,7 +991,7 @@
     "width": "FIA Appendix O 7.3: at least 15 m from the grid to the exit of the first corner of a new circuit",
     "mark": "derived",
     "width_m": [
-     13.7,
+     13.6,
      15.0
     ]
    },
@@ -1047,7 +1003,7 @@
     "mark": "estimated",
     "width_m": [
      12.0,
-     13.3
+     13.4
     ]
    },
    {
@@ -1069,7 +1025,7 @@
     "mark": "estimated",
     "width_m": [
      12.0,
-     13.3
+     13.4
     ]
    },
    {
@@ -1079,7 +1035,7 @@
     "width": "FIA Appendix O 7.3: at least 15 m from the grid to the exit of the first corner of a new circuit",
     "mark": "derived",
     "width_m": [
-     13.7,
+     13.6,
      15.0
     ]
    }
@@ -1088,60 +1044,16 @@
  "Monaco": {
   "share": {
    "measured": 0.0,
-   "derived": 0.51,
-   "estimated": 0.49
+   "derived": 0.0,
+   "estimated": 1.0
   },
   "stretches": [
    {
     "from_m": 0,
-    "to_m": 18,
-    "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
-    "width_m": [
-     10.0,
-     10.0
-    ]
-   },
-   {
-    "from_m": 18,
-    "to_m": 20,
-    "centre": "osm",
-    "width": "one FIA figure",
-    "mark": "estimated",
-    "width_m": [
-     10.0,
-     10.0
-    ]
-   },
-   {
-    "from_m": 20,
-    "to_m": 164,
-    "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
-    "width_m": [
-     10.0,
-     10.0
-    ]
-   },
-   {
-    "from_m": 164,
-    "to_m": 262,
-    "centre": "osm",
-    "width": "one FIA figure",
-    "mark": "estimated",
-    "width_m": [
-     10.0,
-     10.0
-    ]
-   },
-   {
-    "from_m": 262,
     "to_m": 484,
     "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
+    "width": "one FIA figure",
+    "mark": "estimated",
     "width_m": [
      10.0,
      10.0
@@ -1160,17 +1072,6 @@
    },
    {
     "from_m": 498,
-    "to_m": 640,
-    "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
-    "width_m": [
-     10.0,
-     10.0
-    ]
-   },
-   {
-    "from_m": 640,
     "to_m": 642,
     "centre": "osm",
     "width": "one FIA figure",
@@ -1281,21 +1182,10 @@
    },
    {
     "from_m": 918,
-    "to_m": 990,
+    "to_m": 1106,
     "centre": "osm",
     "width": "one FIA figure",
     "mark": "estimated",
-    "width_m": [
-     10.0,
-     10.0
-    ]
-   },
-   {
-    "from_m": 990,
-    "to_m": 1106,
-    "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
     "width_m": [
      10.0,
      10.0
@@ -1316,8 +1206,8 @@
     "from_m": 1170,
     "to_m": 1178,
     "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
+    "width": "one FIA figure",
+    "mark": "estimated",
     "width_m": [
      10.0,
      10.0
@@ -1338,8 +1228,8 @@
     "from_m": 1200,
     "to_m": 1224,
     "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
+    "width": "one FIA figure",
+    "mark": "estimated",
     "width_m": [
      10.0,
      10.0
@@ -1360,8 +1250,8 @@
     "from_m": 1228,
     "to_m": 1238,
     "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
+    "width": "one FIA figure",
+    "mark": "estimated",
     "width_m": [
      10.0,
      10.0
@@ -1382,8 +1272,8 @@
     "from_m": 1288,
     "to_m": 1296,
     "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
+    "width": "one FIA figure",
+    "mark": "estimated",
     "width_m": [
      10.0,
      10.0
@@ -1404,8 +1294,8 @@
     "from_m": 1300,
     "to_m": 1320,
     "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
+    "width": "one FIA figure",
+    "mark": "estimated",
     "width_m": [
      10.0,
      10.0
@@ -1424,32 +1314,10 @@
    },
    {
     "from_m": 1368,
-    "to_m": 1386,
-    "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
-    "width_m": [
-     10.0,
-     10.0
-    ]
-   },
-   {
-    "from_m": 1386,
-    "to_m": 1456,
+    "to_m": 1760,
     "centre": "osm",
     "width": "one FIA figure",
     "mark": "estimated",
-    "width_m": [
-     10.0,
-     10.0
-    ]
-   },
-   {
-    "from_m": 1456,
-    "to_m": 1760,
-    "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
     "width_m": [
      10.0,
      10.0
@@ -1492,8 +1360,8 @@
     "from_m": 1806,
     "to_m": 2076,
     "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
+    "width": "one FIA figure",
+    "mark": "estimated",
     "width_m": [
      10.0,
      10.0
@@ -1534,28 +1402,6 @@
    },
    {
     "from_m": 2388,
-    "to_m": 2590,
-    "centre": "osm",
-    "width": "one FIA figure",
-    "mark": "estimated",
-    "width_m": [
-     10.0,
-     10.0
-    ]
-   },
-   {
-    "from_m": 2590,
-    "to_m": 2666,
-    "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
-    "width_m": [
-     10.0,
-     10.0
-    ]
-   },
-   {
-    "from_m": 2666,
     "to_m": 2902,
     "centre": "osm",
     "width": "one FIA figure",
@@ -1578,17 +1424,6 @@
    },
    {
     "from_m": 2938,
-    "to_m": 2964,
-    "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
-    "width_m": [
-     10.0,
-     10.0
-    ]
-   },
-   {
-    "from_m": 2964,
     "to_m": 3016,
     "centre": "osm",
     "width": "one FIA figure",
@@ -1613,8 +1448,8 @@
     "from_m": 3020,
     "to_m": 3026,
     "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
+    "width": "one FIA figure",
+    "mark": "estimated",
     "width_m": [
      10.0,
      10.0
@@ -1635,8 +1470,8 @@
     "from_m": 3048,
     "to_m": 3326,
     "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
+    "width": "one FIA figure",
+    "mark": "estimated",
     "width_m": [
      10.0,
      10.0
@@ -1647,8 +1482,8 @@
  "Singapore": {
   "share": {
    "measured": 0.0,
-   "derived": 0.57,
-   "estimated": 0.43
+   "derived": 0.42,
+   "estimated": 0.58
   },
   "stretches": [
    {
@@ -1741,21 +1576,10 @@
    },
    {
     "from_m": 506,
-    "to_m": 606,
+    "to_m": 924,
     "centre": "osm",
     "width": "one FIA figure",
     "mark": "estimated",
-    "width_m": [
-     9.0,
-     9.0
-    ]
-   },
-   {
-    "from_m": 606,
-    "to_m": 924,
-    "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
     "width_m": [
      9.0,
      9.0
@@ -1776,11 +1600,11 @@
     "from_m": 974,
     "to_m": 996,
     "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
+    "width": "one FIA figure",
+    "mark": "estimated",
     "width_m": [
      9.0,
-     9.0
+     9.1
     ]
    },
    {
@@ -1790,18 +1614,51 @@
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
-     9.0,
-     9.8
+     9.1,
+     10.1
     ]
    },
    {
     "from_m": 1014,
+    "to_m": 1016,
+    "centre": "osm",
+    "width": "one FIA figure",
+    "mark": "estimated",
+    "width_m": [
+     10.4,
+     10.4
+    ]
+   },
+   {
+    "from_m": 1016,
+    "to_m": 1058,
+    "centre": "osm",
+    "width": "osm lanes",
+    "mark": "derived",
+    "width_m": [
+     10.6,
+     11.9
+    ]
+   },
+   {
+    "from_m": 1058,
+    "to_m": 1172,
+    "centre": "osm",
+    "width": "one FIA figure",
+    "mark": "estimated",
+    "width_m": [
+     9.0,
+     11.8
+    ]
+   },
+   {
+    "from_m": 1172,
     "to_m": 1758,
     "centre": "osm",
     "width": "osm lanes",
     "mark": "derived",
     "width_m": [
-     9.0,
+     12.2,
      15.0
     ]
    },
@@ -1813,7 +1670,7 @@
     "mark": "estimated",
     "width_m": [
      9.0,
-     11.5
+     11.8
     ]
    },
    {
@@ -1823,8 +1680,8 @@
     "width": "osm lanes",
     "mark": "derived",
     "width_m": [
-     11.5,
-     11.7
+     10.4,
+     10.4
     ]
    },
    {
@@ -1834,8 +1691,8 @@
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
-     9.0,
-     11.0
+     9.1,
+     10.4
     ]
    },
    {
@@ -1845,7 +1702,7 @@
     "width": "osm lanes",
     "mark": "derived",
     "width_m": [
-     10.7,
+     10.6,
      12.0
     ]
    },
@@ -1857,7 +1714,7 @@
     "mark": "estimated",
     "width_m": [
      9.0,
-     10.3
+     10.4
     ]
    },
    {
@@ -1867,8 +1724,8 @@
     "width": "osm lanes",
     "mark": "derived",
     "width_m": [
-     10.7,
-     15.0
+     10.6,
+     14.4
     ]
    },
    {
@@ -1879,7 +1736,7 @@
     "mark": "estimated",
     "width_m": [
      9.0,
-     10.3
+     10.4
     ]
    },
    {
@@ -1889,8 +1746,8 @@
     "width": "osm lanes",
     "mark": "derived",
     "width_m": [
-     9.5,
-     9.5
+     9.3,
+     9.3
     ]
    },
    {
@@ -1900,19 +1757,30 @@
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
-     9.1,
-     10.3
+     9.3,
+     10.4
     ]
    },
    {
     "from_m": 2236,
-    "to_m": 2594,
+    "to_m": 2392,
     "centre": "osm",
     "width": "osm lanes",
     "mark": "derived",
     "width_m": [
-     9.0,
+     10.6,
      12.0
+    ]
+   },
+   {
+    "from_m": 2392,
+    "to_m": 2594,
+    "centre": "osm",
+    "width": "one FIA figure",
+    "mark": "estimated",
+    "width_m": [
+     9.0,
+     10.4
     ]
    },
    {
@@ -1930,8 +1798,8 @@
     "from_m": 2668,
     "to_m": 2720,
     "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
+    "width": "one FIA figure",
+    "mark": "estimated",
     "width_m": [
      9.0,
      9.0
@@ -1952,8 +1820,8 @@
     "from_m": 2734,
     "to_m": 2744,
     "centre": "osm",
-    "width": "osm lanes",
-    "mark": "derived",
+    "width": "one FIA figure",
+    "mark": "estimated",
     "width_m": [
      9.0,
      9.0
@@ -1989,7 +1857,7 @@
     "mark": "estimated",
     "width_m": [
      9.0,
-     10.3
+     10.4
     ]
    },
    {
@@ -1999,8 +1867,8 @@
     "width": "osm lanes",
     "mark": "derived",
     "width_m": [
-     10.7,
-     14.1
+     10.6,
+     12.8
     ]
    },
    {
@@ -2022,7 +1890,7 @@
     "mark": "estimated",
     "width_m": [
      9.0,
-     10.6
+     11.1
     ]
    },
    {
@@ -2032,8 +1900,8 @@
     "width": "osm lanes",
     "mark": "derived",
     "width_m": [
-     10.7,
-     11.9
+     10.5,
+     11.0
     ]
    },
    {
@@ -2055,18 +1923,40 @@
     "mark": "estimated",
     "width_m": [
      9.0,
-     11.5
+     11.7
     ]
    },
    {
     "from_m": 3608,
+    "to_m": 4278,
+    "centre": "osm",
+    "width": "osm lanes",
+    "mark": "derived",
+    "width_m": [
+     10.7,
+     15.0
+    ]
+   },
+   {
+    "from_m": 4278,
+    "to_m": 4292,
+    "centre": "osm",
+    "width": "one FIA figure",
+    "mark": "estimated",
+    "width_m": [
+     9.5,
+     10.5
+    ]
+   },
+   {
+    "from_m": 4292,
     "to_m": 4294,
     "centre": "osm",
     "width": "osm lanes",
     "mark": "derived",
     "width_m": [
-     9.3,
-     15.0
+     9.4,
+     9.4
     ]
    },
    {
@@ -2076,7 +1966,7 @@
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
-     9.2,
+     9.3,
      9.4
     ]
    },
@@ -2088,7 +1978,7 @@
     "mark": "estimated",
     "width_m": [
      9.0,
-     9.1
+     9.2
     ]
    },
    {
@@ -2239,7 +2129,7 @@
     "width": "tumftm",
     "mark": "measured",
     "width_m": [
-     12.1,
+     12.3,
      13.8
     ]
    },
@@ -2250,8 +2140,8 @@
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
-     12.5,
-     12.5
+     12.7,
+     12.7
     ]
    },
    {
@@ -2261,8 +2151,8 @@
     "width": "tumftm",
     "mark": "measured",
     "width_m": [
-     12.0,
-     15.0
+     12.1,
+     14.9
     ]
    },
    {
@@ -2273,7 +2163,7 @@
     "mark": "estimated",
     "width_m": [
      12.0,
-     15.4
+     15.7
     ]
    },
    {
@@ -2283,7 +2173,7 @@
     "width": "speedcafe.com: turn 5 a 20-metre-wide hairpin",
     "mark": "derived",
     "width_m": [
-     16.6,
+     16.3,
      20.0
     ]
    },
@@ -2295,7 +2185,7 @@
     "mark": "estimated",
     "width_m": [
      12.0,
-     15.4
+     15.7
     ]
    },
    {
@@ -2306,7 +2196,7 @@
     "mark": "measured",
     "width_m": [
      12.3,
-     14.8
+     14.7
     ]
    },
    {
@@ -2361,7 +2251,7 @@
     "mark": "estimated",
     "width_m": [
      11.7,
-     11.9
+     11.8
     ]
    },
    {
@@ -2371,7 +2261,7 @@
     "width": "tumftm",
     "mark": "measured",
     "width_m": [
-     11.5,
+     11.7,
      11.7
     ]
    },
@@ -2394,7 +2284,7 @@
     "mark": "measured",
     "width_m": [
      12.4,
-     13.8
+     13.7
     ]
    },
    {
@@ -2416,7 +2306,7 @@
     "mark": "measured",
     "width_m": [
      12.2,
-     13.1
+     13.0
     ]
    },
    {
@@ -2448,8 +2338,8 @@
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
-     11.8,
-     11.9
+     11.7,
+     11.7
     ]
    },
    {
@@ -2459,8 +2349,8 @@
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
-     11.9,
-     11.9
+     11.7,
+     11.7
     ]
    },
    {
@@ -2470,8 +2360,8 @@
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
-     11.8,
-     11.9
+     11.5,
+     11.6
     ]
    },
    {
@@ -2481,8 +2371,8 @@
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
-     11.6,
-     11.6
+     11.4,
+     11.4
     ]
    },
    {
@@ -2492,8 +2382,8 @@
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
-     11.4,
-     11.4
+     11.3,
+     11.3
     ]
    },
    {
@@ -2503,8 +2393,8 @@
     "width": "tumftm",
     "mark": "measured",
     "width_m": [
-     10.2,
-     11.1
+     10.3,
+     11.2
     ]
    },
    {
@@ -2525,8 +2415,8 @@
     "width": "tumftm",
     "mark": "measured",
     "width_m": [
-     12.2,
-     12.3
+     12.1,
+     12.2
     ]
    },
    {
@@ -2547,7 +2437,7 @@
     "width": "tumftm",
     "mark": "measured",
     "width_m": [
-     12.0,
+     11.9,
      12.0
     ]
    },
@@ -2559,7 +2449,7 @@
     "mark": "estimated",
     "width_m": [
      11.4,
-     12.0
+     11.9
     ]
    },
    {
@@ -2569,8 +2459,8 @@
     "width": "tumftm",
     "mark": "measured",
     "width_m": [
-     10.0,
-     11.2
+     10.1,
+     11.3
     ]
    },
    {
@@ -2580,7 +2470,7 @@
     "width": "one FIA figure",
     "mark": "estimated",
     "width_m": [
-     11.3,
+     11.2,
      12.0
     ]
    },
@@ -2591,7 +2481,7 @@
     "width": "tumftm",
     "mark": "measured",
     "width_m": [
-     11.8,
+     12.0,
      14.0
     ]
    }

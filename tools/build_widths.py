@@ -31,9 +31,8 @@ SAME_WAY = np.cos(np.radians(35.0))
 STREET_BEND = 1 / 80      # 1/m: in sharper bends two streets meet in a point, which is not where the race turns
 JUMP_PRICE, FAR_PRICE, STREET_PRICE, NONE_PRICE = 1.0, 0.03, 0.3, 1.5  # of the path through the candidates
 SMOOTH_M = 5.0            # one standard deviation: takes the corners out of drawn polylines
-WIDTH_SMOOTH_M = 10.0     # Appendix O lets a width change by 1 m over 20 m [R]
+WIDTH_SMOOTH_M = 10.0     # one standard deviation; Appendix O lets the width of a new circuit change by 1 m over 20 m [R]
 LEAST_SIDE_M = 2.5        # the axis stays this far inside the road
-
 
 
 @dataclass(frozen=True)
@@ -124,11 +123,13 @@ def measured_before(name: str, track) -> tuple[np.ndarray, np.ndarray, np.ndarra
 
 
 def lane_width(tags: dict, least: float) -> float | None:
+    """Width from the tags of a mapped road, None if they say nothing or less than the FIA figure `least`."""
     if tags.get("highway") == "raceway":
         text = tags.get("width", "")
         return float(text) if text.replace(".", "", 1).isdigit() else None
     count = tags.get("lanes", "")
-    return float(np.clip(int(count) * LANE_M - WALLS_TAKE_M, least, MOST_M)) if count.isdigit() else None
+    wide = int(count) * LANE_M - WALLS_TAKE_M if count.isdigit() else 0.0
+    return min(wide, MOST_M) if wide >= least else None  # fewer lanes than a race needs: parking and bus lanes are not in the count
 
 
 def edges(name: str, track) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -154,7 +155,7 @@ def edges(name: str, track) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndar
             right, left = np.where(here, right + extra, right), np.where(here, left + extra, left)
         right = np.where(here, right + p.more_right, right)
         source[here] = p.source
-    right, left = (gaussian_filter1d(x, WIDTH_SMOOTH_M / 2 * step, mode="wrap") for x in (right, left))
+    right, left = (gaussian_filter1d(x, WIDTH_SMOOTH_M * step, mode="wrap") for x in (right, left))
     wide = np.maximum(right + left, 2 * LEAST_SIDE_M)
     left = np.clip(left, LEAST_SIDE_M, wide - LEAST_SIDE_M)
     return wide - left, left, centre, source

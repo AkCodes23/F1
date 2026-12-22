@@ -66,7 +66,7 @@ def test_the_cheapest_way_through_the_candidates_stays_on_one_road():
 def test_lanes_become_metres_within_bounds():
     street = {"highway": "primary"}
     assert build_widths.lane_width(street | {"lanes": "4"}, 9) == pytest.approx(4 * 3.25 - 1)
-    assert build_widths.lane_width(street | {"lanes": "2"}, 9) == 9 and build_widths.lane_width(street | {"lanes": "7"}, 9) == 15
+    assert build_widths.lane_width(street | {"lanes": "2"}, 9) is None and build_widths.lane_width(street | {"lanes": "7"}, 9) == 15
     assert build_widths.lane_width(street, 9) is None and build_widths.lane_width({"highway": "raceway", "width": "10"}, 9) == 10
 
 
