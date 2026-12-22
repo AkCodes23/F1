@@ -3,7 +3,9 @@ from __future__ import annotations
 
 from .figures import FAIL, INFO, MISSING, PASS
 
-TITLES = {"lap": "Lap time", "corners": "Corners", "straights": "Straights", "braking": "Braking", "traction": "Driving out of corners"}
+TITLES = {"lap": "Lap time", "corners": "Corners", "straights": "Straights", "braking": "Braking", "traction": "Driving out of corners",
+          "power": "Power at the wheels, engine and motor together", "pit lane": "Pit lane", "tyres": "Tyres",
+          "race": "Overtakes and safety cars"}
 GROUP_NOTE = ("fit: tyres, power, brakes and traction were fitted on these circuits. check: never used to choose a value. "
               "other: measured widths. estimated widths: judge no corner there. The wings (drag) and the DRS zones come from the same real lap on every "
               "circuit, so straights are independent nowhere.")
@@ -71,7 +73,7 @@ def verdict(f: dict) -> str:
 
 def _details(figures: list[dict], places: set) -> list[str]:
     """Outside their limit, farthest first: the list to work through."""
-    failed = sorted((f for f in figures if f["verdict"] == FAIL), key=lambda f: (-f["size"] / f["limit"], f["id"]))
+    failed = sorted((f for f in figures if f["verdict"] == FAIL), key=lambda f: (-f["size"] / (f["limit"] or 1.0), f["id"]))
     if not failed:
         return []
     return [f"## Outside the limit, by circuit ({len(failed)})", "", "The farthest first, 60 at most; the JSON file has all, and every single corner.",

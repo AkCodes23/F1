@@ -31,13 +31,35 @@ def code_version() -> str:
         return "unknown"
 
 
-def build(names: list[str], quick: bool = False, jobs: int = 1, lines: Path = CACHE, say=print) -> dict:
-    work, measured = partial(measure_circuit, lines=lines), []
+def one_circuit(circuit: str, quick: bool, lines: Path) -> dict:
+    """Everything of one circuit. `driven` holds the power samples, which are averaged over groups of circuits later."""
+    done = measure_circuit(circuit, lines) | {"driven": None}
+    if not quick:
+        from . import pits, power, tyres  # these load the compiled simulator
+        done["driven"] = power.driven_power(circuit)
+        done["figures"] += [power.end_figure(circuit, done["driven"]), pits.lane_figure(circuit), *tyres.tyre_figures(circuit)]
+    return done
+
+
+def _over_all(measured: list[dict], names: list[str], quick: bool, races: Path | None) -> list[dict]:
+    """The figures that belong to more than one circuit."""
+    if quick:
+        return over_groups(measured)
+    from . import pits, power, race_laps, tyres
+    return [*over_groups(measured), *power.group_figures({m["circuit"]: m["driven"] for m in measured}), *pits.standing_figures(),
+            *tyres.loss_overall([f for m in measured for f in m["figures"]]), *race_laps.race_figures(names, races)]
+
+
+def build(names: list[str], quick: bool = False, jobs: int = 1, lines: Path = CACHE, races: Path | None = None, say=print) -> dict:
+    work, measured = partial(one_circuit, quick=quick, lines=lines), []
     with ProcessPoolExecutor(jobs) if jobs > 1 else _Here() as pool:
         for done in pool.map(work, names):  # in the order of `names`, whoever is ready first
             measured.append(done)
             say(f"{done['circuit']}: {_lap_of(done)}")
-    figures = [f for m in measured for f in m["figures"]] + over_groups(measured)
+    figures = [f for m in measured for f in m["figures"]] + _over_all(measured, names, quick, races)
+    for f in figures:
+        if f["where"] not in names:  # a mean: over which circuits
+            f["over"] = [m["circuit"] for m in measured if f["where"] in (m["group"], "all circuits")]
     about = [{"circuit": m["circuit"], "group": m["group"], "used_for_fitting": m["group"] == "fit",
               "estimated_widths": has_estimated_widths(m["circuit"]), "corners": m["corners"]} for m in measured]
     return {"version": VERSION, "car": CAR, "made": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "code": code_version(),
@@ -85,12 +107,15 @@ def parse(words=None) -> argparse.Namespace:
     parser.add_argument("--quick", action="store_true", help="only what follows from the ideal lap")
     parser.add_argument("--circuits", nargs="+", metavar="circuit", default=list(CIRCUITS), help="default: all")
     parser.add_argument("--against", type=Path, metavar="old.json", help="also show what got better and worse since that report")
+    parser.add_argument("--races", type=Path, metavar="folder", help="races of tools/race_event_log.py, for overtakes and safety cars")
     parser.add_argument("--jobs", type=int, default=1, help="processes to work with")
     parser.add_argument("--out", type=Path, default=Path("out"), help="folder for realism.json and realism.md")
     parser.add_argument("--lines", type=Path, default=CACHE, help="folder where racing lines are kept")
     args = parser.parse_args(words)
     if unknown := [c for c in args.circuits if c not in CIRCUITS]:
         parser.error(f"unknown circuit {', '.join(unknown)}; choose from {', '.join(CIRCUITS)}")
+    if args.races and not any(args.races.glob("*.jsonl")):
+        parser.error(f"no races (*.jsonl) in {args.races}; write some with tools/race_event_log.py")
     if args.jobs < 1:
         parser.error("--jobs must be at least 1")
     args.circuits = [c for c in CIRCUITS if c in args.circuits]  # each once, always in the same order
@@ -105,7 +130,7 @@ def main(words=None) -> None:
     args = parse(words)
     if not (REFERENCE / "laps.json").is_file():
         print("No real laps here (data/reference), so nothing can be compared with them. Fetch them with tools/fetch_real_laps.py.")
-    report = build(args.circuits, args.quick, args.jobs, args.lines, say=lambda text: print(text, flush=True))
+    report = build(args.circuits, args.quick, args.jobs, args.lines, args.races, say=lambda text: print(text, flush=True))
     if args.before:
         report["against"] = compare(args.before, report)
     files = write(report, args.out)
