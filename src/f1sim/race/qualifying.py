@@ -29,8 +29,9 @@ from .weekend import Qualifying
 GREEN = 0.75
 RUN_LAPS, SPARE_KG, KG_PER_KM = 3, 1.5, 0.31       # fuel of a run: out, one timed lap and in [E]
 LANE_S, TURN_S = 25.0, 150.0                       # from the garage to the road, and between two runs [E]
-FIRST_RUN = (20.0, 150.0)                          # s after the start of the segment [E]
-LAST_LINE = (12.0, 75.0)                           # s before the flag at which a car means to begin its last lap [E]
+FIRST_RUN = (10.0, 60.0)                           # s after the start of the segment for the first car [E]
+LAST_LINE = (8.0, 25.0)                            # s before the flag at which the last car means to begin its last lap [E]
+ROOM_S = (4.0, 9.0)                                # s between two cars that leave one after the other [E]
 SAFE = 0.006                                       # share of the time by which a driver is safe and stays in [E]
 STOP_S = 420.0                                     # a red flag lasts this long after the last car is in [E]
 INTER_MM, WET_MM = 0.15, 1.2                       # water from which these tyres are used [E]
@@ -83,7 +84,7 @@ class QualifyingContest:
 
     def _segment(self, i: int, seconds: float) -> None:
         self._end = self._clock + seconds
-        self._plans = {c: self._plan(seconds) for c in self.session.running if not self.race.out[c]}
+        self._plans = self._plan_all(seconds)
         while True:
             self._send(i)
             if self.garages.parked[~self.race.out].all():
@@ -100,14 +101,20 @@ class QualifyingContest:
                     continue
             self._step(i)
 
-    def _plan(self, seconds: float) -> list[float]:
-        """Clock times at which a car leaves its garage: early, and so that its last lap begins just before the flag."""
-        out = LANE_S + self._lap_s / SHARE[OUT]
-        last = max(seconds - self._rng.uniform(*LAST_LINE) - out, 0.0)
-        first = self._rng.uniform(*FIRST_RUN)
-        again = first + out + self._lap_s * (1 + 1 / SHARE[IN]) + TURN_S
-        times = [first, last] if last >= again else [min(first, last) if last < first else last]
-        return [self._clock + t for t in times]
+    def _plan_all(self, seconds: float) -> dict[int, list[float]]:
+        """Clock times at which each car leaves its garage: early, and so that its last lap begins before the flag.
+
+        Teams send their cars into gaps, so nobody has to stand in a queue at the line on tyres that get cold. The last to go are drawn
+        by lot: the road is best then, and so is the risk of not making it.
+        """
+        cars = [int(c) for c in self._rng.permutation([c for c in self.session.running if not self.race.out[c]])]
+        out, room = LANE_S + self._lap_s / SHARE[OUT], self._rng.uniform(*ROOM_S, len(cars))
+        room[0] = self._rng.uniform(*LAST_LINE)
+        last = np.maximum(seconds - np.cumsum(room) - out, 0.0)
+        first = self._rng.uniform(*FIRST_RUN) + np.cumsum(self._rng.uniform(*ROOM_S, len(cars))[::-1])[::-1]
+        again = out + self._lap_s * (1 + 1 / SHARE[IN]) + TURN_S
+        return {c: [self._clock + t for t in ([f, l] if l >= f + again else [min(f, l) if l < f else l])]
+                for c, f, l in zip(cars, first, last)}
 
     def _send(self, i: int) -> bool:
         """Cars whose time has come leave. False if none did."""
