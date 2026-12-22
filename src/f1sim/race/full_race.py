@@ -11,7 +11,9 @@ from f1sim.car.race_car import CORRECTED, race_car
 from f1sim.sim.climate import RoadHeat, circuit_weather
 from f1sim.sim.engine_age import EngineAge
 from f1sim.sim.full import all_effects
+from f1sim.sim.garage import Garage
 from f1sim.sim.power_unit import PowerUnit
+from f1sim.sim.team_cars import TeamCars
 from f1sim.sim.weather import Weather
 from f1sim.track.facts import FACTS
 from f1sim.track.road import load_road
@@ -19,6 +21,7 @@ from f1sim.track.road import load_road
 from .pit_box import PitBoxes
 from .race import Race
 from .realism import NOTHING, RACE_DAY, Realism
+from .roster import field_cars
 from .slow_stops import SlowStops
 from .tyre_plans import stint_model
 from .wake import FRONT_SHIFT
@@ -42,7 +45,12 @@ def full_race(track: str, cars: int, laps: int, car: str = CORRECTED, weather: W
     if corrected and not weather.altitude:
         weather = replace(weather, altitude=FACTS[track].altitude_m)
     usual = replace(weather if usual_day else Weather(), altitude=weather.altitude).density  # the air the wings were chosen for
+    realism = realism or (RACE_DAY if corrected else NOTHING)
+    if realism.team_cars and not corrected:
+        raise ValueError(f"the teams' cars are measured against {CORRECTED!r}, not {car!r}")
     effects = all_effects(weather, seed, corrected)
+    if realism.team_cars:  # after the tyres of the circuit, and after Garage, which checks its set-ups against the car of the simulation
+        effects.insert(1 + next(i for i, e in enumerate(effects) if isinstance(e, Garage)), TeamCars(field_cars(cars)))
     if usual_day:
         effects.insert(-1, RoadHeat(track))
     if engine_wear is not None:
@@ -50,7 +58,7 @@ def full_race(track: str, cars: int, laps: int, car: str = CORRECTED, weather: W
     race = Race(track, cars, laps, race_car(car, track, usual), wearing=True, seed=seed, pits=True,
                 fuel=race_fuel(track, laps, car), order=order, effects=effects,
                 stint_model=partial(stint_model, track) if corrected else None)
-    race.realism = realism or (RACE_DAY if corrected else NOTHING)
+    race.realism = realism
     if corrected:
         race.wake_shift = FRONT_SHIFT  # after the training round of 2026-12-21: understeer in dirty air
     if race.realism.slow_stops:

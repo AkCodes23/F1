@@ -58,6 +58,7 @@ class Plan:
     def __init__(self, name: str, car, margin: float, line=None, fast: bool = False):
         road = load_road(name, car)
         self.line = line = line or _safe_line(name, car.dynamic)
+        self.margin = margin
         hills, flap = _along(road, line, car)
         self.speed, self.accel, _ = speed_profile(line, _Careful(car, margin), flap, hills)
         ideal = cached_fast_line(road, car, EDGE_MARGIN_M) if fast else _line(name, car.dynamic, EDGE_MARGIN_M)
@@ -206,6 +207,8 @@ class ExpertDriver:
         self._speeds = [pad(lambda p: p.speed, plans) for plans in levels]
         self._accels = [pad(lambda p: p.accel, plans) for plans in levels]
         self._slope = pad(lambda p: p.slope)
+        self.margins = [[p.margin for p in plans] for plans in levels]
+        self.own = None  # (first row of each car, speeds, accels) where cars differ, see sim/own_plans.py
         self.offset, self.level = np.zeros(sim.n_cars), np.zeros(sim.n_cars)
         self.most_accel = np.full(sim.n_cars, np.inf)
         self.aside = np.zeros((3, sim.n_cars))  # where to be beside the path: m to the left, m/s, m/s^2 (race/easing.py)
@@ -239,6 +242,17 @@ class ExpertDriver:
         share, n = place - low, self._n[k]
         return (1 - share) * table[k, low % n] + share * table[k, (low + 1) % n]
 
+    def _own_plan(self, place: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Speed and acceleration that each car plans with for itself, for its grip level."""
+        first, *tables = self.own
+        low, share = np.floor(place).astype(int), place - np.floor(place)
+        row, n = first + self.path, self._n[self.path]
+        level = np.clip(self.level, 0.0, len(tables[0]) - 1.0)
+        under = np.minimum(level.astype(int), max(len(tables[0]) - 2, 0))
+        more, over = level - under, np.minimum(under + 1, len(tables[0]) - 1)
+        at = lambda table, k: (1 - share) * table[k, row, low % n] + share * table[k, row, (low + 1) % n]
+        return tuple((1 - more) * at(table, under) + more * at(table, over) for table in tables)
+
     def _planned(self, tables: list[np.ndarray], place: np.ndarray) -> np.ndarray:
         """Value of the plan for each car's grip level."""
         out = self._at(tables[0], place)
@@ -253,7 +267,7 @@ class ExpertDriver:
         bend = self._wanted_bend(v, place)
         steer = self._steer(v, bend)
         ahead = place + PEDAL_PREVIEW_S * v / self._gap[k]
-        planned, accel = self._planned(self._speeds, ahead), self._planned(self._accels, ahead)
+        planned, accel = (self._planned(self._speeds, ahead), self._planned(self._accels, ahead)) if self.own is None else self._own_plan(ahead)
         want = np.minimum(accel + SPEED_GAIN * (planned - v), self.most_accel)
         pedal = self._pedal(v, want, self._at(self._slope, place), 
                             v**2 * np.maximum(np.abs(self._at(self._bend, place)), np.abs(bend)))

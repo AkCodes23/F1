@@ -14,6 +14,7 @@ class Realism:
     form: bool = False          # laps that differ, small mistakes, fatigue (form.py)
     team_orders: bool = False   # cars of one team do not fight (team_orders.py)
     radio: bool = False         # lines for the window (radio.py)
+    team_cars: bool = False     # the cars and drivers of the eight teams differ as in 2025 (car/team_cars.py); needs the corrected car
 
     def __post_init__(self):
         if any(not isinstance(value, bool) for value in vars(self).values()):

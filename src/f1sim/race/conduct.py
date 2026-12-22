@@ -7,6 +7,11 @@ from __future__ import annotations
 
 import numpy as np
 
+from f1sim.car.setup import tuned
+from f1sim.sim.garage import Garage
+from f1sim.sim.own_plans import fit_plans
+from f1sim.sim.team_cars import TeamCars
+
 from .control import ObedientDrivers, RaceControl
 from .form import Form
 from .giving_way import GivingWay
@@ -30,6 +35,16 @@ class RacingDrivers(ObedientDrivers):
         self.radio = Radio(self) if real.radio else None
         self._nobody = np.zeros(n, dtype=bool)
         self._begun = 1 if self.starts else 0
+        self.know_cars()
+
+    def know_cars(self) -> None:
+        """Every driver plans with its own car where they differ by team or set-up. Call it again after a set-up was changed."""
+        sim = self.race.sim
+        teams, garage = (next((e for e in sim.effects if isinstance(e, kind)), None) for kind in (TeamCars, Garage))
+        if teams is None:
+            return
+        cars = [sim.car] * sim.n_cars if garage is None else [tuned(sim.car, setup) for setup in garage.setups]
+        fit_plans(self.expert, sim.roads[0], cars, teams.cars)
 
     def act(self) -> np.ndarray:
         race = self.race
