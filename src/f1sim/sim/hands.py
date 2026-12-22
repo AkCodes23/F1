@@ -28,6 +28,8 @@ class HandParams:
     slide_gain: float = 3.0       # 1/s: the same for the slip of the rear [F]
     ease_from: float = np.radians(6.5)    # rear slip from which the throttle is eased [F]
     ease_to: float = np.radians(11.0)     # ...and at which it is shut [F]
+    more_from: float = np.radians(2.0)    # the same for slip beyond what the bend needs: the rear is stepping out [E]
+    more_to: float = np.radians(5.0)      # [E]
     most_used: float = 0.997      # share of an axle's grip that is asked for at most
     speed_gain: float = 3.0       # m/s^2 per m/s of speed error
     brake_kept: float = 0.25      # share of the brakes still used at the cornering limit
@@ -83,6 +85,7 @@ class SharpHands:
         slip = np.arctan2(sim.vy - behind * sim.yaw_rate, v)
         rear = -pacejka(slip, car.tyre_b, car.tyre_c, car.tyre_e) * self._rear
         wanted = -self._slip(self._across * ahead / car.wheelbase / self._rear)
+        self._more = np.abs(slip) - np.abs(wanted)
         turn = p.turn_gain * (v * bend - sim.yaw_rate) - p.slide_gain * (wanted - slip) * v / behind
         front = (turn * car.yaw_inertia / sim.mass + behind * rear) / ahead
         moving = np.arctan2(sim.vy + ahead * (sim.yaw_rate + 0.5 * sim.dt * turn), v)
@@ -96,7 +99,8 @@ class SharpHands:
         scrub = np.abs(sim.force[:, FORCE["ay"]]) * ((1 - weight) * front + weight * rear)
         mass = sim.mass * car.rotating
         force = (want + GRAVITY * np.sin(slope) + self._look(3, v) + scrub) * mass
-        held = np.clip((p.ease_to - rear) / (p.ease_to - p.ease_from), 0.0, 1.0)
+        held = np.clip(np.minimum((p.ease_to - rear) / (p.ease_to - p.ease_from),
+                                  (p.more_to - self._more) / (p.more_to - p.more_from)), 0.0, 1.0)
         busy = np.minimum(np.abs(self._share) * self._look(5, v), 1.0)
         most = self._look(1, v) * self._grip * np.sqrt(1 - busy**2) * held * throttle * mass
         push = np.minimum(force, most) * v / car.power

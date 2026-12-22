@@ -25,13 +25,13 @@ STEP_M = 2.0
 class Paths:
     """`plans[level][path]`; `lateral` tells where a path runs across the road."""
 
-    def __init__(self, name: str, car, levels: tuple[float, ...] = GRIP_LEVELS, fast: bool = False):
+    def __init__(self, name: str, car, levels: tuple[float, ...] = GRIP_LEVELS, fast: bool = False, full: bool = False):
         road = load_road(name, car)
         track = road.track
         middle = 0.5 * (track.w_left - track.w_right)
         halves = [replace(track, w_right=-middle), replace(track, w_left=middle)]
         beside = [racing_line(half, HALF_MARGIN_M) for half in halves]
-        self.plans = [[plan_for(name, car, margin, fast)] + [Plan(name, car, margin, line, fast) for line in beside]
+        self.plans = [[plan_for(name, car, margin, fast, full)] + [Plan(name, car, margin, line, fast) for line in beside]
                       for margin in levels]
         lines = [plan.line for plan in self.plans[0]]
         self.length = track.length
@@ -48,5 +48,5 @@ class Paths:
 
 
 @lru_cache(maxsize=8)
-def paths_for(name: str, car, levels: tuple[float, ...] = GRIP_LEVELS, fast: bool = False) -> Paths:
-    return Paths(name, car, levels, fast)
+def paths_for(name: str, car, levels: tuple[float, ...] = GRIP_LEVELS, fast: bool = False, full: bool = False) -> Paths:
+    return Paths(name, car, levels, fast, full)

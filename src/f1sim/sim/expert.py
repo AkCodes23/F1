@@ -138,14 +138,15 @@ def _least_room(track, line) -> float:
 
 
 @lru_cache(maxsize=128)
-def plan_for(name: str, car, margin: float = MARGIN, fast: bool = False) -> Plan:
+def plan_for(name: str, car, margin: float = MARGIN, fast: bool = False, full: bool = False) -> Plan:
     """`fast`: on the line of least lap time, with `margin` lowered as far as this circuit needs (see `clean_grip`).
 
     The corrected car and that of 2026 have one way only: their fastest line over all of the road that a driver uses, with
-    the grip that each corner allowed in practice (practice.py); MARGIN is all of that."""
+    the grip that each corner allowed in practice (practice.py); MARGIN is all of that. `full`: practised with everything that
+    a race simulates, else with the bare car."""
     if is_sharp(car):
         line = sharp_line(name, car)
-        return Plan(name, car, margin / MARGIN, line, fast=True, share=_practised(name, car))
+        return Plan(name, car, margin / MARGIN, line, fast=True, share=_practised(name, car, full))
     if not fast:
         return Plan(name, car, margin)
     grip = clean_grip(name, car)
@@ -159,7 +160,7 @@ def sharp_line(name: str, car):
 
 
 @lru_cache(maxsize=32)
-def _practised(name: str, car) -> np.ndarray:
+def _practised(name: str, car, full: bool) -> np.ndarray:
     line = sharp_line(name, car)
 
     def driver(sim, shares):
@@ -167,7 +168,7 @@ def _practised(name: str, car) -> np.ndarray:
         driver.path = sim.track_id.copy()
         return driver
 
-    return practised(name, car, line, _along(load_road(name, car), line, car)[::-1], driver)
+    return practised(name, car, line, _along(load_road(name, car), line, car)[::-1], driver, full)
 
 
 @lru_cache(maxsize=32)
@@ -226,7 +227,7 @@ class ExpertDriver:
     """
 
     def __init__(self, sim: BatchSim, margin: float = MARGIN, levels: list[list[Plan]] | None = None, fast: bool = False):
-        levels = levels or [[plan_for(name, sim.car, margin, fast) for name in sim.names]]
+        levels = levels or [[plan_for(name, sim.car, margin, fast, sim.wearing is not None and is_sharp(sim.car)) for name in sim.names]]
         self.sim, self.plans = sim, levels[0]
         self.path = sim.track_id if len(levels) == 1 else np.zeros(sim.n_cars, dtype=np.int64)
         size = max(len(p.line.s) for p in self.plans)

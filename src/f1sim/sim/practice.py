@@ -25,7 +25,7 @@ from .limits import metres_beyond
 from .runoff import RunOff
 
 FOLDER = CACHE.parent / "practice"
-VERSION = 2              # raise it when the physics, the plan or the hands change
+VERSION = 4              # raise it when the physics, the plan or the hands change
 FIRST, TRIES = 0.95, (0.07, 0.03, 0.015, 0.01)   # share of the grip at first, and how far around the best it is tried
 CARS_OUT = 24
 LEAST, MOST = 0.80, 1.08 # share of the grip
@@ -35,14 +35,16 @@ MOST_BEYOND_M = 0.55     # from the white line to the middle of the car; at 1.0 
 LEAST_PART_M = 60.0      # a shorter part of the lap belongs to the next one
 BLEND_M = 15.0           # over which the share goes from one part to the next
 WRONG_M, WRONG_MPS, WRONG_RAD = 0.3, 0.5, 0.005   # spread of the starts of the last test [E]
+FUEL_KG = 10.0
 LESS, CHECKS = 0.005, 20  # taken off a part where it goes wrong, and how often the last test may be repeated
 
 
 class Practice:
-    def __init__(self, name: str, car, line, conditions, driver):
-        """`conditions`: (flap, hills) along the line. `driver(sim, plans)` makes a driver whose car c follows plans[c]."""
+    def __init__(self, name: str, car, line, conditions, driver, full: bool = False):
+        """`full`: with everything that a race simulates (sim/full.py), on fresh tyres and little fuel; else the bare car.
+        `conditions`: (flap, hills) along the line. `driver(sim, plans)` makes a driver whose car c follows plans[c]."""
         self.name, self.car, self.line, self.conditions, self._driver = name, car, line, conditions, driver
-        self._rng = np.random.default_rng(0)
+        self._full, self._rng = full, np.random.default_rng(0)
         self.starts = parts(line, plan_speeds(line, car, 1.0, *conditions)[0])
 
     def share(self, values: np.ndarray) -> np.ndarray:
@@ -58,7 +60,7 @@ class Practice:
         The lap begins with its last part, which is driven again and timed at the end. A car that loses it is put back at the
         next part. nan: not timed, because of that or because the car came into the part from a mistake."""
         n, count = len(values), len(self.starts)
-        sim = BatchSim([self.name] * n, n, self.car, effects=[RunOff()])
+        sim = self._sim(n)
         driver = self._driver(sim, [self.share(v) for v in values])
         length, places = sim.tracks[0].length, self.line.station_s[self.starts]
         order = np.concatenate([[count - 1], np.arange(count)])
@@ -72,6 +74,9 @@ class Practice:
         seconds, well = np.full((n, count), np.nan), np.ones((n, count), dtype=bool)
         fine, alive = np.ones(n, dtype=bool), np.ones(n, dtype=bool)
         while alive.any() and now < 400.0:
+            if self._full:
+                out = sim.condition.outputs
+                driver.trust = np.minimum(np.minimum(out.grip_front, out.grip_rear), 1.0)
             step = np.maximum(sim.step(driver.act()), 0.0)
             gone, now = gone + step, now + sim.dt
             slip = np.abs(sim.force[:, FORCE["slip_rear"]])
@@ -93,6 +98,15 @@ class Practice:
                 if not over and alive[c]:
                     self._put(sim, driver, c, order[k + 1], wrong)
         return seconds, well
+
+    def _sim(self, n: int) -> BatchSim:
+        if not self._full:
+            return BatchSim([self.name] * n, n, self.car, effects=[RunOff()])
+        from .full import all_effects   # which needs nearly all of the simulator
+        sim = BatchSim([self.name] * n, n, self.car, wearing=True, effects=all_effects(corrected=True))
+        for c in range(n):
+            sim.fit(c, fuel=FUEL_KG)
+        return sim
 
     def _put(self, sim, driver, c: int, part: int, wrong: float) -> None:
         """Car c to the start of a part at the planned speed, or `wrong` times a bit beside all that."""
@@ -151,10 +165,10 @@ def parts(line, speed: np.ndarray) -> np.ndarray:
     return np.array(keep)
 
 
-def practised(name: str, car, line, conditions, driver, folder: Path = FOLDER) -> np.ndarray:
+def practised(name: str, car, line, conditions, driver, full: bool = False, folder: Path = FOLDER) -> np.ndarray:
     """The share of the grip at every point of the line, from `folder` if it has been driven before."""
-    practice = Practice(name, car, line, conditions, driver)
-    what = repr((VERSION, TRIES, CARS_OUT, type(car).__name__, car)).encode() + line.points.tobytes()
+    practice = Practice(name, car, line, conditions, driver, full)
+    what = repr((VERSION, full, TRIES, CARS_OUT, type(car).__name__, car)).encode() + line.points.tobytes()
     file = Path(folder) / f"{name}-{hashlib.sha256(what).hexdigest()[:16]}.json"
     try:
         values = np.array(json.loads(file.read_text())["shares"], dtype=float)

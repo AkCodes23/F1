@@ -19,7 +19,7 @@ from numba import njit
 
 from f1sim.car.dynamic import AIR_DENSITY, COMBINED_CAP, GRAVITY
 from f1sim.car.params import CARS
-from f1sim.track.kerbs import kerb_types, load_kerbs
+from f1sim.track.kerbs import STEP_M, kerb_types, load_kerbs
 from f1sim.track.road import WALLED
 from f1sim.track.runoff import load_runoff
 
@@ -28,9 +28,9 @@ from .dynamics import pacejka
 TOP_SPEED = 120.0        # m/s, as in speed_profile
 LEAST_SLIDE = np.radians(8.2)     # rad of slip at which the tyre holds most [E], as tyre_b and tyre_c say
 HOLDS_AT = np.linspace(0.0, 1.0, 101)
-TALL_M = 0.035           # a kerb higher than this is left alone: it breaks suspensions, see track/kerbs.py
+TALL_M = 0.035           # a kerb is used up to where it is this high or deep: beyond, it breaks suspensions (track/kerbs.py)
 KEPT_M = 0.1             # m from the car's middle to the white line that the plan keeps [F]: what the driver strays by
-TALL_KEPT_M = 0.95       # ...beside a tall kerb: the wheels stay on the road [P]
+TALL_KEPT_M = 0.2        # m from the middle of the wheel to that place [E]
 WALL_KEPT_M = 0.4        # m between the car's side and a barrier [E]
 SMOOTH_M = 30.0          # over which the edges change
 
@@ -130,8 +130,10 @@ def edges(road, car) -> tuple[np.ndarray, np.ndarray]:
     if beside is None or kerbs is None:   # nothing is known: no wheel leaves the road
         kept[:] = half
     else:
-        tall = kerb_types().heights.max(axis=1)[kerbs.kind] > TALL_M
-        kept = np.maximum(np.where(tall, TALL_KEPT_M, kept), half + WALL_KEPT_M - beside.barrier)
+        steep = np.abs(kerb_types().heights) > TALL_M   # up or down: a wheel that drops off takes the rear's grip with it
+        reach = np.where(steep.any(axis=1), steep.argmax(axis=1) * STEP_M, np.inf)[kerbs.kind]   # m that a wheel may go over it
+        kept = np.maximum(kept, 0.5 * car.track_width - reach + TALL_KEPT_M)
+        kept = np.maximum(kept, half + WALL_KEPT_M - beside.barrier)
     if track.name in WALLED:   # where its walls stand is less well known than elsewhere
         kept = np.maximum(kept, half)
     reach = int(np.ceil(SMOOTH_M / (track.length / len(track.s))))

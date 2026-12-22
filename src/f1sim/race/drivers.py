@@ -12,7 +12,7 @@ from f1sim.car.params import CARS
 from f1sim.sim.dynamics import FORCE
 from f1sim.sim.airflow import Airflow
 from f1sim.sim.expert import ExpertDriver
-from f1sim.sim.limit_plan import edges
+from f1sim.sim.limit_plan import edges, is_sharp
 from f1sim.sim.weather import Sky
 
 from .braking import BrakingRoom
@@ -71,7 +71,8 @@ class RaceDrivers:
         n = race.sim.n_cars
         self._sky = next((e for e in race.sim.effects if isinstance(e, Sky)), None)
         self._levels = GRIP_LEVELS if self._sky is None and race.damage is None else WET_LEVELS
-        self.paths = paths_for(race.sim.names[0], race.sim.car, self._levels, fast)
+        self.paths = paths_for(race.sim.names[0], race.sim.car, self._levels, fast,
+                               is_sharp(race.sim.car) and race.sim.wearing is not None)
         self.felt = np.ones(n)  # share of the usual grip each driver counts on in this weather
         self.expert = ExpertDriver(race.sim, levels=self.paths.plans)
         self.expert.releases_brakes = any(isinstance(e, Airflow) for e in race.sim.effects)
