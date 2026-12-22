@@ -355,3 +355,16 @@ queue behind a car on a flat tyre may still be run into (Monza seed 6).
 - Circuits are grouped: fitted on, check (Silverstone, Suzuka), other measured widths, estimated widths. Each row of the JSON names its source.
 - Without `data/reference` or `data/local/openf1` the figures concerned say `no data` and why; the rest is still made.
 - Tyre loss, standing time and straights were fitted to the same data they are compared with: a pass there shows that nothing broke, not that it is right.
+
+## Road edges, heights and walls (2026-12-22)
+
+- **Edges that vary along the lap (`tools/build_widths.py`).** Ten circuits had one width all round. Catalunya, Yas Marina and Melbourne now have
+  the edges measured on their older layout where the road is the same [M]; Baku and Singapore follow the mapped centre and its lanes [P];
+  Jeddah, Miami, Imola, Lusail and Zandvoort the mapped centre with the published figure [R]/[E]. x, y and all stations
+  are unchanged. `data/tracks_v2/widths.json` marks every stretch as measured, derived or estimated.
+- **Height from the air (`tools/build_heights.py`, `tools/raster.py`).** Austin and Miami, public 1 m lidar [M]. Their banking is measured too but
+  not in the files, see `data/tracks_v2/SOURCE.md`.
+- **The whole car stays inside the walls (`track/road.py`, `least_margin`).** The ideal lap of Monaco, Singapore, Jeddah, Baku and Las Vegas keeps the
+  car's centre at least 1.0 m (half a car [R]) from the white line. Elsewhere the centre may still run on the line.
+
+Why this was needed, with numbers: `docs/CALIBRATION.md`, "Why the ideal lap was too fast in slow corners".

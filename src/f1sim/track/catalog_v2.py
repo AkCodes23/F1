@@ -30,8 +30,11 @@ class Circuit:
     note: str = ""
 
 
-ESTIMATED = "widths estimated from one FIA reference width"
-START_LINE = ESTIMATED + "; start line good to about 15 m"
+# Stretch by stretch in data/tracks_v2/widths.json
+OLDER = "edges measured on the older layout where the road is the same"
+MAPPED = "edges from map and lanes, otherwise widths estimated from one FIA figure"
+LINE_15 = "; start line good to about 15 m"
+START_LINE = "widths estimated from one FIA figure" + LINE_15
 
 CIRCUITS: dict[str, Circuit] = {
     "Monza": Circuit("Monza, Italy", 5793, 78.792, 2025,
@@ -43,9 +46,9 @@ CIRCUITS: dict[str, Circuit] = {
     "Suzuka": Circuit("Suzuka, Japan", 5807, 86.983, 2025,
         ((5723, 618),)),
     "Melbourne": Circuit("Albert Park, Melbourne", 5278, 75.096, 2025,
-        ((598, 973), (2590, 3263), (3566, 4069), (4909, 271)), "layout from 2022; " + ESTIMATED),
+        ((598, 973), (2590, 3263), (3566, 4069), (4909, 271)), "layout from 2022; " + OLDER),
     "Catalunya": Circuit("Barcelona-Catalunya, Spain", 4657, 71.383, 2024,
-        ((3030, 3413), (4600, 748)), "layout from 2023, no final chicane; " + ESTIMATED),
+        ((3030, 3413), (4600, 748)), "layout from 2023, no final chicane; " + OLDER),
     "Budapest": Circuit("Hungaroring, Budapest", 4381, 74.89, 2025,
         ((744, 1047), (4251, 519))),
     "Spielberg": Circuit("Red Bull Ring, Spielberg", 4318, 63.971, 2025,
@@ -53,7 +56,7 @@ CIRCUITS: dict[str, Circuit] = {
     "Sakhir": Circuit("Sakhir, Bahrain", 5412, 89.165, 2024,
         ((1030, 1416), (2825, 3336), (5314, 601))),
     "YasMarina": Circuit("Yas Marina, Abu Dhabi", 5281, 82.207, 2025,
-        ((1788, 2551), (2937, 3584)), "layout from 2021; turn 9 banked; " + ESTIMATED),
+        ((1788, 2551), (2937, 3584)), "layout from 2021; turn 9 banked; " + OLDER),
     "Montreal": Circuit("Gilles Villeneuve, Montreal", 4361, 70.899, 2025,
         ((1506, 1919), (3043, 3807), (4040, 147))),
     "Austin": Circuit("COTA, Austin", 5513, 92.33, 2024,
@@ -61,11 +64,11 @@ CIRCUITS: dict[str, Circuit] = {
     "Monaco": Circuit("Monaco", 3337, 69.954, 2025,
         ((3069, 124),), START_LINE),
     "Singapore": Circuit("Marina Bay, Singapore", 4940, 89.158, 2025,
-        ((1098, 1647), (3148, 3479), (3715, 4191), (4855, 317)), "layout from 2023; " + START_LINE),
+        ((1098, 1647), (3148, 3479), (3715, 4191), (4855, 317)), "layout from 2023; " + MAPPED + LINE_15),
     "Jeddah": Circuit("Jeddah Corniche, Saudi Arabia", 6174, 87.294, 2025,
         ((3720, 4227), (4739, 5456), (5901, 389)), "turn 13 banked; " + START_LINE),
     "Baku": Circuit("Baku, Azerbaijan", 6003, 100.203, 2023,
-        ((760, 1413), (5555, 209)), START_LINE),
+        ((760, 1413), (5555, 209)), MAPPED + LINE_15),
     "Shanghai": Circuit("Shanghai, China", 5451, 90.641, 2025,
         ((3968, 4657), (5302, 480)), "the real line leaves the road by up to 4 m"),
     "MexicoCity": Circuit("Hermanos Rodriguez, Mexico City", 4304, 75.586, 2025,

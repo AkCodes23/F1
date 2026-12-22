@@ -257,6 +257,68 @@ best places and the MGU-H always feeding the motor.
 The end got worse at Suzuka (2.9 to 3.7), better at Silverstone. A constant 625 kW shows the same error at Suzuka, so it may be the drag
 there. Speeds cannot tell engine, motor and losses (`DRIVELINE`) apart, only their sum and its shape along a straight.
 
+## Why the ideal lap was too fast in slow corners (2026-12-22)
+
+One thing changed at a time on the old roads, everything else kept (ideal lap with the circuit's own wings, one start line, so the
+base differs by up to 0.3% from the report). Slow = corners the real car takes below 150 km/h; "speed" is our slowest speed there against
+the real one. Real laps [M], changes [E].
+
+| Changed | Sakhir (measured widths) | MexicoCity (measured) | Baku (10 m all round) | Singapore (10 m all round) |
+|---|---|---|---|---|
+| nothing | -5.3%, speed +21.0% | -5.0%, +12.8% | -6.5%, +24.9% | -8.4%, +22.7% |
+| line kept 1 m further inside | +1.16 s: -4.0%, +16.2% | +1.86 s: -2.6%, +6.4% | +2.70 s: -3.8%, +14.9% | +2.68 s: -5.4%, +12.1% |
+| road centre from the map | +0.26 s: -5.0% | -0.08 s | +2.15 s: -4.3%, +17.3% | +2.61 s: -5.5%, +12.5% |
+| all grip -5% | +1.66 s: -3.4% | +1.51 s: -3.0% | +1.66 s: -4.8% | +1.87 s: -6.3% |
+| traction -10% | +0.40 s | +0.46 s | +0.34 s | +0.47 s |
+| no height, no banking | -0.16 s | +0.09 s | -0.09 s | -0.06 s |
+| drag of steering 10 times | +0.11 s | +0.71 s | +0.33 s | +0.49 s |
+| tyre compound of that weekend | -4.5% | -5.3% | -6.8% | not run |
+| air density of that place | -5.4% | -4.8% | -6.5% | not run |
+
+Checked apart: slip angle and yaw inertia of a two-axle car on the same line cost 0.4% at Monza and 0.2% at Sakhir and change slow corners by
+at most 1 km/h, so the point-mass ideal lap is not the cause. At Austin the measured edges agree with the mapped road surface to 1 to 2 m
+(5 m at one outer edge), yet the lap is 3.8% too fast.
+
+What follows:
+
+- **Between walls** (Baku, Singapore, Monaco, Jeddah) the road was the error: the centre was up to 8 m off, and the line let the
+  middle of the car run on the white line, half a car inside the wall. Both are repaired below, except Monaco's centre.
+- **On measured roads** (Sakhir, MexicoCity, SaoPaulo, Austin) geometry is not the cause. The harder compound explains 0.8% at Sakhir and
+  Suzuka and 0.6% at SaoPaulo. The rest is grip at low speed or room that drivers leave; a real lap alone cannot separate the
+  two (1 m of room and 3.5% of grip do the same to the lap time). Neither was changed to fit.
+
+### After the new edges (2026-12-22)
+
+Edges come from maps, older surveys and published figures, never from lap times (`data/tracks_v2/SOURCE.md`, "Widths and edges"). Ideal lap
+against the real one; "slow" is the mean error of our slowest speed in corners of the band "slow". Same report before and after
+(`python -m f1sim.realism --quick`, centre of the car on the white line at most); the last column also keeps the whole car inside the walls
+(`least_margin`, 1.0 m), as `validate_car` now does.
+
+| Circuit | Lap before | Lap after | Slow before | Slow after | Lap, car inside the walls |
+|---|---|---|---|---|---|
+| Baku | -6.5% | -6.3% | +33.3% | +36.7% | **-3.5%**, slow +23.6% |
+| Singapore | -8.5% | -6.4% | +24.6% | +21.4% | **-3.4%**, slow +11.3% |
+| Monaco (road kept) | -8.7% | -8.7% | +22.9% | +22.9% | **-3.7%**, slow +12.0% |
+| Jeddah | -5.4% | -6.1% | +11.9% | +10.5% | **-3.4%**, slow +7.3% |
+| Melbourne | -2.2% | **-5.6%** | -1.3% | +8.1% | |
+| Catalunya | -3.6% | -3.4% | +0.6% | -0.8% | |
+| YasMarina | -2.6% | -2.1% | +7.5% | +11.2% | |
+| Imola | -2.9% | -2.7% | +2.2% | +1.0% | |
+| Lusail | -1.7% | -1.6% | +5.8% | +5.6% | |
+| Zandvoort | -2.2% | -1.7% | +10.0% | +10.6% | |
+| Miami | -3.7% | **-4.0%** | +20.8% | +19.5% | |
+| Austin (heights only) | -3.8% | -3.6% | +6.1% | +4.7% | |
+
+Roads not changed, lap and slow corners: Monza -0.8%, +11.4%; Silverstone -2.2%, +8.7%; Spa -0.2%, -2.2%; Suzuka -3.1%, +8.4%; Budapest -3.0%, +4.9%;
+Spielberg +0.6%, -5.3%; Sakhir -5.5%, +25.4%; Montreal -1.3%, +7.0%; Shanghai -1.7%, +3.7%; MexicoCity -5.3%, +10.0%; SaoPaulo -4.7%, +9.0%.
+
+- **The goal of 3% is not met** on Melbourne, Catalunya, Austin, Miami, Monaco, Singapore, Jeddah, Baku, Suzuka, Sakhir, MexicoCity and SaoPaulo.
+- Melbourne passed before only because errors cancelled: with 11 m all round turn 1 was 21 km/h and turn 6 61 km/h too slow, other bends
+  too fast. On the measured road (13 to 15 m there) nearly all of it is too fast, like Sakhir and MexicoCity.
+- What is left is no longer the road alone: on the twelve roads measured from the start the lap is on average 2.6% too quick, slow corners most. Not tested:
+  whether that is tyre grip at low speed, room that drivers leave, or both.
+- To do elsewhere: compare each circuit with the compound of its weekend, and let the report use `least_margin`.
+
 ## What the data cannot decide
 
 - **Drag, wing level and electric power fading on long straights**: all three lower the acceleration at high speed.
