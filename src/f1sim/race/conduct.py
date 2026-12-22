@@ -7,10 +7,13 @@ from __future__ import annotations
 
 import numpy as np
 
+from f1sim.sim.flat_spots import FlatSpots
+
 from .control import ObedientDrivers, RaceControl
 from .form import Form
 from .giving_way import GivingWay
 from .paths import LEFT, RIGHT
+from .pedal_feel import PedalFeel
 from .radio import Radio
 from .starts import Starts
 from .team_orders import TeamOrders
@@ -24,7 +27,10 @@ class RacingDrivers(ObedientDrivers):
         n, real = race.sim.n_cars, race.realism
         self.rules = np.ones(n, dtype=bool)   # False for a car that a person drives
         self.starts = race.starts = Starts(race) if real.starts else None
-        self.form = Form(self, ~has_model if has_model is not None else np.ones(n, dtype=bool)) if real.form else None
+        self._human = ~has_model if has_model is not None else np.ones(n, dtype=bool)
+        self.form = Form(self, self._human) if real.form else None
+        spots = next((e for e in race.sim.effects if isinstance(e, FlatSpots)), None)
+        self.feet = PedalFeel(race, spots) if real.lock_ups and spots is not None and spots.params.brake_locks else None
         self.orders = TeamOrders(self) if real.team_orders else None
         self.way = GivingWay(self) if real.blue_flags or real.team_orders else None
         self.radio = Radio(self) if real.radio else None
@@ -46,7 +52,8 @@ class RacingDrivers(ObedientDrivers):
             self.form.update()
         if self.radio:
             self.radio.update()
-        return self.launched(super().act())
+        actions = self.launched(super().act())
+        return self.feet.apply(actions, self._human & self.rules) if self.feet else actions
 
     def launched(self, actions: np.ndarray, by_hand: int | None = None) -> np.ndarray:
         """What a start leaves of `actions`. Asking twice changes nothing."""

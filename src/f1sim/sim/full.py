@@ -6,9 +6,10 @@ from f1sim.track.bumps import bumps_at
 from .airflow import Airflow
 from .cooling import Cooling, CoolingParams
 from .damage import Damage
+from .discs import DiscParams, Discs
 from .drivetrain import Drivetrain
 from .effects import Effect
-from .flat_spots import FlatSpots
+from .flat_spots import FlatSpotParams, FlatSpots
 from .garage import Garage
 from .power_unit import PowerUnit
 from .pressure import Pressures
@@ -20,17 +21,26 @@ from .weather import Sky, Weather
 from .wheels import WheelParams, Wheels
 
 
+# Share of the slipstream's drag saving that the brake ducts lose as air. A 2025 car keeps 0.65 of its downforce 10 m behind another
+# [R, race/wake.py], so its nose meets air of 0.8 of the speed; that cools 0.84 as well, where 0.18 of the drag is saved [E]
+BRAKE_WAKE = 0.9
+
+
 def all_effects(
     weather: Weather = Weather(),
     seed: int = 0,
     corrected: bool = False,
     split_yaw: bool = False,
     dirty_air_heating: bool = False,
+    lock_ups: bool = False,
+    dirty_air_brakes: bool = False,
 ) -> list[Effect]:
     """New effects for one BatchSim or Race with wearing=True. `corrected` adds the ones made for the corrected car
     (the circuit's 2025 tyres, engine braking, air in a slide, what lies beside the road, turbo, flat spots, bumps), which the trained drivers have never met.
-    `split_yaw` and `dirty_air_heating` are opt-in and off by default."""
-    newer = [Drivetrain(), Airflow(), RunOff(), Turbo(), FlatSpots()] if corrected else []
+    `split_yaw`, `dirty_air_heating`, `lock_ups` (a pedal pressed too hard locks a wheel, for drivers with race/pedal_feel.py)
+    and `dirty_air_brakes` (the wake brings the brake ducts less air) are opt-in and off by default."""
+    newer = [Drivetrain(), Airflow(), RunOff(), Turbo(), FlatSpots(FlatSpotParams(brake_locks=lock_ups)),
+             Discs(DiscParams(dirty_air=BRAKE_WAKE if dirty_air_brakes else 0.0))] if corrected else []
     tyres = [CircuitTyres()] if corrected else []
     return [*tyres, Garage(), Sky(weather, seed=seed), PowerUnit(),
             Cooling(CoolingParams(dirty_air_temp=35.0 if dirty_air_heating else 0.0)), Pressures(),

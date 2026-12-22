@@ -14,6 +14,7 @@ class Realism:
     form: bool = False          # laps that differ, small mistakes, fatigue (form.py)
     team_orders: bool = False   # cars of one team do not fight (team_orders.py)
     radio: bool = False         # lines for the window (radio.py)
+    lock_ups: bool = False      # a foot that errs, and wheels that lock when it does (pedal_feel.py) [E], in no preset
 
     def __post_init__(self):
         if any(not isinstance(value, bool) for value in vars(self).values()):

@@ -37,12 +37,13 @@ def full_race(track: str, cars: int, laps: int, car: str = CORRECTED, weather: W
     Without `weather` the corrected car gets the usual one of the circuit, and a road that follows the sun; others get Weather().
     `engine_wear`: of each car's engine, 0 new to 1, in a season that counts parts (components.py)."""
     corrected = car == CORRECTED
+    realism = realism or (RACE_DAY if corrected else NOTHING)
     usual_day = corrected and weather is None
     weather = weather or (circuit_weather(track) if usual_day else Weather())
     if corrected and not weather.altitude:
         weather = replace(weather, altitude=FACTS[track].altitude_m)
     usual = replace(weather if usual_day else Weather(), altitude=weather.altitude).density  # the air the wings were chosen for
-    effects = all_effects(weather, seed, corrected)
+    effects = all_effects(weather, seed, corrected, lock_ups=realism.lock_ups)
     if usual_day:
         effects.insert(-1, RoadHeat(track))
     if engine_wear is not None:
@@ -50,7 +51,7 @@ def full_race(track: str, cars: int, laps: int, car: str = CORRECTED, weather: W
     race = Race(track, cars, laps, race_car(car, track, usual), wearing=True, seed=seed, pits=True,
                 fuel=race_fuel(track, laps, car), order=order, effects=effects,
                 stint_model=partial(stint_model, track) if corrected else None)
-    race.realism = realism or (RACE_DAY if corrected else NOTHING)
+    race.realism = realism
     if corrected:
         race.wake_shift = FRONT_SHIFT  # after the training round of 2026-12-21: understeer in dirty air
     if race.realism.slow_stops:
