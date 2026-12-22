@@ -21,7 +21,7 @@ import numpy as np
 
 from f1sim.car.compounds import CIRCUITS
 from f1sim.car.race_car import race_car
-from f1sim.realism.tyres import (C1_PACE, CAR, CLIFFS, FIRST_AGE, GAPS, LAPS, LOSSES, RACES, STINTS, WAYS, Row, brought, race_losses, race_seconds, rows_of,
+from f1sim.realism.tyres import (CAR, CLIFFS, FIRST_AGE, GAPS, LAPS, LOSSES, RACE_PACE, RACES, STINTS, WAYS, Row, brought, race_losses, race_seconds, rows_of,
                                  within)
 from f1sim.sim.tyre_laps import EFFORT
 from f1sim.track.road import circuits
@@ -44,11 +44,15 @@ def print_races(circuits: list[str], effort: float, off: bool) -> None:
         print(f"{strict} of {len(errors)} in the 95% range, {wide} in the range over all ways")
         print(f"typical miss {np.median(np.abs(errors)):.3f}, root mean square {np.sqrt(np.mean(np.square(errors))):.3f}, "
               f"mean {np.mean(errors):+.3f} s/lap")
-    for circuit, (softer, real, low, high) in C1_PACE.items():
-        if circuit in seconds:
-            names, new = brought(circuit), seconds[circuit][FIRST_AGE]
-            sim = new[names.index("C1")] - new[names.index(softer)]
-            print(f"C1 slower than {softer} in {circuit}: real {real:.2f} ({low:.2f}..{high:.2f}), simulated {sim:.2f} {within(sim, low, high)}")
+    print("\nPace of a tyre of age 3 against the next softer one in the race, s per lap (+ = the softer is faster)")
+    inside = []
+    for circuit, table in seconds.items():
+        for harder, softer, real, low, high in RACE_PACE.get(circuit, ()):
+            names, new = brought(circuit), table[FIRST_AGE]
+            sim = new[names.index(harder)] - new[names.index(softer)]
+            inside.append(low <= sim <= high)
+            print(f"{circuit:12} {harder}-{softer[1:]} {real:6.2f} ({low:.2f}..{high:.2f}) {sim:6.2f} {within(sim, low, high)}")
+    print(f"{sum(inside)} of {len(inside)} in the 95% range")
 
 
 def print_gaps(rows: dict[str, list[Row]]) -> None:

@@ -140,8 +140,29 @@ FUEL = {
     "YasMarina": {"C4": 54, "C3": 49},
     "Zandvoort": {"C4": 50, "C3": 78, "C2": 49},
 }
-# [M] s per lap that the harder tyre is slower in the race at age FIRST_AGE, with its 95% range: what the C1's grip rests on.
-C1_PACE = {"Suzuka": ("C2", 0.10, -0.03, 0.23), "Catalunya": ("C2", 0.05, -0.24, 0.33), "Sakhir": ("C3", 0.08, -0.08, 0.26)}
+# [M] s per lap that the harder tyre is slower in the race at age FIRST_AGE, with its 95% range. Softer tyres gain less here than in
+# practice; only the C1's grip follows these.
+RACE_PACE = {
+    "Austin": (("C2", "C3", 0.48, 0.21, 0.78),),
+    "Baku": (("C3", "C4", 0.04, -0.24, 0.35),),
+    "Budapest": (("C3", "C4", 0.14, -0.06, 0.34),),
+    "Catalunya": (("C1", "C2", 0.05, -0.24, 0.33), ("C2", "C3", 0.13, -0.02, 0.28),),
+    "Imola": (("C4", "C5", 0.06, -0.37, 0.53),),
+    "Jeddah": (("C3", "C4", 0.70, 0.16, 1.16),),
+    "Lusail": (("C1", "C2", -0.19, -0.45, 0.05),),
+    "MexicoCity": (("C4", "C5", 0.43, 0.20, 0.65),),
+    "Monaco": (("C4", "C5", -0.31, -1.03, 0.52),),
+    "Montreal": (("C4", "C5", 0.64, 0.26, 1.06),),
+    "Monza": (("C3", "C4", 0.32, 0.13, 0.52),),
+    "Sakhir": (("C1", "C3", 0.08, -0.08, 0.26),),
+    "SaoPaulo": (("C3", "C4", 0.19, -0.18, 0.95),),
+    "Shanghai": (("C2", "C3", 0.40, 0.20, 0.67),),
+    "Singapore": (("C3", "C4", 0.45, 0.04, 0.83), ("C4", "C5", 0.09, -0.56, 0.69),),
+    "Spielberg": (("C3", "C4", 0.20, 0.02, 0.38),),
+    "Suzuka": (("C1", "C2", 0.10, -0.03, 0.23),),
+    "YasMarina": (("C3", "C4", 0.36, 0.14, 0.60),),
+    "Zandvoort": (("C2", "C3", 0.19, -0.05, 0.35), ("C3", "C4", 0.15, -0.13, 0.46),),
+}
 LOSS_LIMIT_S = 0.02    # s per lap, mean size over all tyres: 0.6 s after 30 laps [E]
 FIRST_AGE = 3          # as in tools/measure_stints.py
 

@@ -12,16 +12,23 @@ Marks: [R] published, [F] fitted to published figures or to measured race laps, 
       The eight circuits from Shanghai on rest on web pages instead: nominations [R] from formula1.com ("What tyres will the teams
       and drivers have for the 2025 ... Grand Prix?") and Pirelli's previews; pressures as said beside each entry.
       Where a pressure was changed during the weekend, the last one counts.
-  grip steps [F] to the gaps that Pirelli gave after practice (sources in tools/check_tyres.py), but the C1's to races: in Sakhir,
+  grip steps [F] to the gaps that Pirelli gave after practice (sources in realism/tyres.py), but the C1's to races: in Sakhir,
       Suzuka and Catalunya it was 0.05 to 0.1 s a lap slower than the next tyre measured. Practice said 0.9 s; both cannot hold.
-  wear, ageing, road [F] to the seconds lost per lap of age in 12 dry races of 2024 and 2025 (RACES in tools/check_tyres.py, which
-      lists what still misses). Friction and temperature of the simulated tyres explain next to nothing of the differences between
-      circuits, so each measured circuit has one factor, held near its class of abrasion by the fit. It stands for all that the
-      road, the set-up and the drivers of that race did to the tyres, not for a measured roughness.
-      On a circuit that was never measured expect an error of 0.015 s a lap or more, and 0.09 on one like Sakhir.
-  abrasion: three classes read from the wording of Pirelli's previews [E], the step between them [F].
-One ideal temperature for all six is the simplest choice [E]: with softer rubber working 1.5 C or 3 C colder per step the
-published gaps fitted as well.
+      In a race every softer tyre gains less than in practice (22 gaps [M], RACE_PACE there: 0.22 s a step, simulated 0.34). Steps
+      between the two came nearer to the races (0.23 for 0.28 s) but lost the practice gaps (7 misses for 3) and chose no better
+      strategies, so they were left: one grip per tyre cannot give both.
+  wear, ageing, road [F] to the seconds lost per lap of age in 20 dry races of 2023 to 2025 (RACES in realism/tyres.py;
+      tools/check_tyres.py lists what still misses). How compounds differ is one law, fitted to 12 of them; it held in the 8 added
+      later (loss a third higher per step, 1.34 real and 1.30 simulated).
+      Nothing known beforehand explains the differences between circuits: not friction, temperature or lap length of the simulated tyres, not
+      the wording of Pirelli's previews, not its abrasion rating from 1 to 5 (docs/CALIBRATION.md, "Tyre life"). So each circuit has a
+      factor of its own from tools/fit_tyre_roads.py. It stands for all that the road, the set-up and the drivers of that race
+      did to the tyres, not for a measured roughness. Where no race was measured (Melbourne, Silverstone, Spa) expect an error of 0.02 s a lap,
+      and 0.09 on a road like Sakhir's.
+  abrasion: three classes read from the wording of Pirelli's previews [E], the step between them [F]. Only those three circuits rest on it.
+One ideal temperature for all six is the simplest choice [E]. Pirelli last published working ranges for the tyres of 2019: C1 110-140 C,
+C2 110-135, C3 105-135, C4 90-120, C5 85-115 [R, pitpass.com/63916]. Moving the ideals apart like the middles of those ranges, fully or by
+60%, made the pace gaps between circuits worse (scatter 0.33 and 0.16 for 0.10 s) and the losses no better; by 30% changed nothing.
 """
 from __future__ import annotations
 
@@ -35,7 +42,7 @@ C1, C2, C3, C4, C5, C6 = range(1, 7)
 
 @dataclass(frozen=True)
 class Slick:
-    grip: float        # share of the C3's [F]; C2 rests on one circuit, C6 on a general remark
+    grip: float        # share of the C3's [F]; C6 rests on a general remark
     wear: float        # wear per joule, 1 is worn out by WEAR_ENERGY on normal asphalt [F]
     grain: float       # how easily it grains, share of the C3's [E]
     ageing: float      # 1/s of thermal degradation at its ideal temperature on normal asphalt [F]

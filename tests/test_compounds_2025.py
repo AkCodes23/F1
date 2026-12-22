@@ -2,6 +2,7 @@
 from dataclasses import replace
 
 import numpy as np
+from pathlib import Path
 import pytest
 
 from f1sim.car.compounds import C1, C6, CIRCUITS, SLICKS, compounds_at, for_circuit
@@ -84,7 +85,33 @@ def test_a_hard_road_speeds_up_heat_damage_as_much_as_wear():
 def test_the_road_is_the_abrasion_class_times_what_races_showed():
     for name, circuit in CIRCUITS.items():
         assert circuit.road == pytest.approx(circuit.abrasion * circuit.measured)
-        assert 0.5 < circuit.measured < 2, name
+        assert 0.15 < circuit.measured < 3, name
     unmeasured = {name for name, circuit in CIRCUITS.items() if circuit.measured == 1}
-    assert unmeasured == {"Melbourne", "Silverstone", "Spa", "Baku",  # no dry race of 2024 or 2025 to measure
-                          "Shanghai", "MexicoCity", "SaoPaulo", "Imola", "Lusail", "Miami", "LasVegas", "Zandvoort"}  # not used
+    assert unmeasured == {"Melbourne", "Silverstone", "Spa", "LasVegas"}  # wet in 2025, and a circuit that is not driven
+
+
+def test_every_race_that_was_measured_says_what_it_needs():
+    from f1sim.realism.tyres import FUEL, RACES, WAYS, brought
+    measured = {name for name, circuit in CIRCUITS.items() if circuit.measured != 1}
+    assert set(RACES) == set(WAYS) == set(FUEL) == measured
+    for name, race in RACES.items():
+        assert set(race.loss) == set(WAYS[name]) == set(FUEL[name]) <= set(brought(name)), name
+        assert all(low <= real <= high for real, low, high, _ in race.loss.values())
+        assert all(0 < kg < 110 for kg in FUEL[name].values())
+
+
+def test_a_race_of_another_year_brings_its_own_tyres_and_road():
+    now, then = for_circuit("Austin"), for_circuit("Austin", slicks=(4, 3, 2), road=1.0)
+    c2, c1 = SLICKS[1], SLICKS[0]
+    assert then.wear_rate[2] == pytest.approx(c2.wear) and then.ageing_rate[2] == pytest.approx(c2.ageing)
+    assert now.wear_rate[2] == pytest.approx(c1.wear * CIRCUITS["Austin"].road)
+
+
+def test_the_fit_of_the_roads_forgives_what_lies_inside_the_measured_range():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("fit_tyre_roads", Path(__file__).resolve().parents[1] / "tools/fit_tyre_roads.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    table = {"C3": 0.045 * tool.FACTORS}  # in Baku the C3 lost 0.043 s, range 0.039 to 0.049
+    inside, outside = (float(tool.miss("Baku", table, np.log(factor))) for factor in (0.95, 2.0))
+    assert inside < 1e-3 and outside == pytest.approx(0.09 - 0.049 + tool.TIE * 0.047, rel=0.1)
