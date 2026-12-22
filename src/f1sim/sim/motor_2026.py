@@ -3,7 +3,10 @@
   * the motor gives 350 kW, less the faster the car, and at 345 km/h nothing; with `override[c]` it lasts to 355 (car/rules_2026.py);
   * the store holds 4 MJ, which 12 s would empty. So a plan says where on the lap a joule saves most time (energy_plan.py), and
     a car spends what a lap gives back;
-  * where help is worth least, at the ends of the straights, the engine recharges the store at full throttle for a few seconds;
+  * the store fills under braking and, up to the 7 MJ of the rules, in bends: there the engine makes more than the tyres can take and
+    turns the motor with the rest, for the price of its fuel [P];
+  * if that is not enough, where help is worth least, at the ends of the straights, the engine recharges the store at
+    full throttle for a few seconds;
   * the wings open wherever a straight lasts over 3 s, for every car.
 In a race the car would also defend and attack with its store; nothing here decides that. The effect takes the place of PowerUnit's ERS modes,
 whose plans assume 120 kW: leave PowerUnit in "auto".
@@ -21,6 +24,7 @@ from .energy_plan import BRAKING, CORNERING, Budget
 from .telemetry import Channel
 
 FULL = 0.98            # pedal above which the throttle counts as fully open
+SPARE = 0.5            # share of the motor's power that a bend taken at part throttle gives back, for the plan only [E]
 SETTLES = 6            # rounds until speed and plan fit each other
 
 
@@ -35,10 +39,12 @@ def plan_lap(track, car: Car2026, speed: np.ndarray, p) -> tuple[np.ndarray, np.
     starts = np.append(s[braking], s[braking][0] + track.length)
     ahead = starts[np.searchsorted(starts, s)] - s
     value = np.where(flat_out, ahead / speed**3, np.inf)
+    full_w = p.mguk_efficiency * ELECTRIC_W
+    income = full_w * (seconds[braking].sum() + SPARE * seconds[~braking & ~flat_out].sum())
     worst = np.argsort(value)
     clip = np.zeros(len(s), dtype=bool)
-    clip[worst] = (np.cumsum(seconds[worst]) <= CLIP_S) & flat_out[worst]
-    income = min(p.harvest_limit, p.mguk_efficiency * ELECTRIC_W * (seconds[braking].sum() + seconds[clip].sum()))
+    clip[worst] = (np.cumsum(seconds[worst]) <= min(CLIP_S, max(p.harvest_limit - income, 0.0) / full_w)) & flat_out[worst]
+    income = min(p.harvest_limit, income + full_w * seconds[clip].sum())
     good = flat_out & ~clip
     best = np.argsort(np.where(good, -value, np.inf))
     cost = np.empty(len(s))
@@ -74,11 +80,11 @@ class Motor2026(Effect):
             sim._drs[i], sim._drs[i, : len(zones)] = False, zones
             self._cost[i, : len(cost)], self._clip[i, : len(clip)] = cost, clip
         self._budget = Budget(income[sim.track_id], np.full(n, p.store_capacity), np.full(n, p.deploy_limit))
-        self.motor_w, self.clip_w = np.zeros((2, n))
+        self.motor_w, self.clip_w, self.spare_w = np.zeros((3, n))    # W: drives, taken at full throttle, taken in bends
 
     def renew(self, sim, c: int) -> None:
         self._budget.renew(c, sim.condition.state.charge[c])
-        self.motor_w[c] = self.clip_w[c] = 0.0
+        self.motor_w[c] = self.clip_w[c] = self.spare_w[c] = 0.0
 
     def before(self, sim, cond: np.ndarray, actions: np.ndarray) -> None:
         state, at = sim.condition.state, (sim.track_id, sim.near)
@@ -90,15 +96,21 @@ class Motor2026(Effect):
         p = sim.condition.car_params[0]
         room = np.minimum(p.store_capacity - state.charge, p.harvest_limit - state.harvested)
         asks = self._clip[at] & ~self.override & (actions[:, 1] >= FULL)
-        self.clip_w = sim.wearing.divert(cond, np.where(asks, ELECTRIC_W * np.clip(room / p.ers_taper, 0, 1), 0.0))
+        most = ELECTRIC_W * np.clip(room / p.ers_taper, 0, 1)
+        self.clip_w = sim.wearing.divert(cond, np.where(asks, most, 0.0))
+        part = (actions[:, 1] > 0) & (actions[:, 1] < FULL) & (share == 0)      # the wheels get what they asked for
+        self.spare_w = np.where(part, np.minimum(most, p.engine_power * (1 - actions[:, 1])), 0.0)
         cond[:, COND["lift_front"]] *= np.where(sim.drs, sim.car.straight_front_lift, 1.0)
 
     def after(self, sim, actions: np.ndarray, active: np.ndarray) -> None:
-        stored = self.clip_w * active * sim.condition.car_params[0].mguk_efficiency * sim.dt
-        sim.condition.state.charge += stored
-        sim.condition.state.harvested += stored
+        p, state = sim.condition.car_params[0], sim.condition.state
+        stored = (self.clip_w + self.spare_w) * active * p.mguk_efficiency * sim.dt
+        burnt = self.spare_w * active / p.engine_power * p.max_fuel_flow / 3600 * sim.dt
+        state.fuel[:] = np.maximum(state.fuel - burnt, 0.0)
+        state.charge[:] += stored
+        state.harvested[:] += stored
 
     def channels(self) -> tuple[Channel, ...]:
         return (Channel("motor_2026", "ERS", "kW", "electric power at the motor, below zero while the engine recharges the store",
-                        lambda p: (self.motor_w - self.clip_w) / 1e3),
+                        lambda p: (self.motor_w - self.clip_w - self.spare_w) / 1e3),
                 Channel("override", "ERS", "", "1 while the motor may work up to 355 km/h", lambda p: self.override))
