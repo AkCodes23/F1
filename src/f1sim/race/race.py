@@ -160,7 +160,7 @@ class Race:
         for i, (start, end) in enumerate(self.zones):
             inside = (sim.s - start) % self._lap < (end - start) % self._lap
             allowed |= inside & self.eligible[:, i]
-        sim.drs_allowed[:] = allowed
+        sim.drs_allowed[:] = allowed | getattr(sim.car, "straight_mode", False)  # in 2026 the wings open for everybody
 
     def _touch(self) -> None:
         sim, car, n = self.sim, self.sim.car, self.sim.n_cars

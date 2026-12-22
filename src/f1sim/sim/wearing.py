@@ -31,6 +31,8 @@ def matched_engine(car, params: ConditionParams = ConditionParams()) -> Conditio
     For another car, DynamicCar.power is what real qualifying laps show at full throttle, engine and motor together. In
     84 laps that power hardly changes along a straight (docs/CALIBRATION.md), so the motor, a sixth of it, must be on
     nearly always. What is left is the engine. The MGU-H feeds the motor directly, as the rules allow."""
+    if hasattr(car, "power_unit"):  # a car of other rules brings its own, see car/rules_2026.py
+        return car.power_unit(params)
     if car.power == DynamicCar.power:
         return params
     engine = car.power / DRIVELINE - MOTOR_ON * params.mguk_power
@@ -82,6 +84,14 @@ class Wearing:
         left = np.maximum(self._possible - DRIVELINE * cut * self.condition.outputs.ers_available, 0.0)
         cond[:, COND["power"]] *= left / np.maximum(self._possible, 1e-9)
         self._deploy, self._possible = self._deploy - cut, left
+
+    def divert(self, cond: np.ndarray, watts: np.ndarray) -> np.ndarray:
+        """After the two above: `watts` of the engine turn the motor instead of the wheels. Returns what was there to take."""
+        taken = np.minimum(watts, self._possible / DRIVELINE)
+        left = self._possible - DRIVELINE * taken
+        cond[:, COND["power"]] *= left / np.maximum(self._possible, 1e-9)
+        self._possible = left
+        return taken
 
     def update(self, dt: float, speed, pedal, force: np.ndarray, crossed, active) -> None:
         get = lambda name: force[:, FORCE[name]]
