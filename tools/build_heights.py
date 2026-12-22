@@ -4,8 +4,8 @@
 
 --raster: a 1 m terrain model as GeoTIFF or .asc, in UTM metres. Austin and Miami need
 none: of the USGS tile only the part round the circuit is read over the network, about 20 MB, and kept in data/local/heights.
-Prints how the survey compares with the heights we have. With --write the last two columns of data/tracks_v2/<circuit>.csv
-are replaced; x, y and the widths stay.
+Prints how the survey compares with the heights we have. With --write the height and the
+banking beyond the usual fall of a road (`beyond_usual`) go into data/tracks_v2/<circuit>.csv; x, y and the widths stay.
 
 Banking is the slope of a plane through the points of the road round each station, so a crown in the middle cancels out. The survey
 is laid on our road with the f1-circuits outline and, where OpenStreetMap has the road, moved on to it (tools/build_runoff.py).
@@ -35,6 +35,7 @@ RAYS = 13
 HEIGHT_SMOOTH_M, BANK_SMOOTH_M = 4.0, 8.0  # one standard deviation; a banking must run out over tens of metres to be built
 SMOOTHEST_M = 0.10         # rms of the points about the plane above which something else than road was measured
 MOST_SLOPE = 0.36          # tan 20 degrees: no Formula 1 circuit is steeper across
+USUAL_BANK = float(np.degrees(np.arctan(0.0225)))  # 1.3 degrees: Appendix O 7.5 asks for 1.5 to 3% so that rain runs off [R]
 A, E2 = 6378137.0, 0.00669437999014
 
 
@@ -114,6 +115,14 @@ def cleaned(track: Track, height, bank, rough) -> tuple[np.ndarray, np.ndarray, 
     return fill(height, HEIGHT_SMOOTH_M), fill(bank, BANK_SMOOTH_M), good
 
 
+def beyond_usual(bank: np.ndarray) -> np.ndarray:
+    """The banking that is more than the fall of every road.
+
+    The other circuits have 0 where nothing is published, though their roads fall too, and the tyre grip was fitted on them so. With
+    the whole fall two circuits would count it twice."""
+    return np.sign(bank) * np.maximum(np.abs(bank) - USUAL_BANK, 0.0)
+
+
 def map_of(name: str) -> tuple[np.ndarray, list[np.ndarray]]:
     """Outline and race roads of the circuit, longitude and latitude."""
     shapes = json.loads((LOCAL / "f1-circuits.geojson").read_bytes())["features"]
@@ -165,7 +174,7 @@ def main() -> None:
         here = (at >= start) & (at < start + 250)
         print(f"  {start:5} m  banking {tilt[here].min():+5.1f} to {tilt[here].max():+5.1f}")
     if args.write:
-        table[:, 4], table[:, 5] = z, tilt
+        table[:, 4], table[:, 5] = z, beyond_usual(tilt)
         with open(path, "w", newline="") as file:
             file.write("# x_m,y_m,w_tr_right_m,w_tr_left_m,z_m,banking_deg\n")
             file.writelines(",".join(f"{v:.6f}" for v in row) + "\n" for row in table)

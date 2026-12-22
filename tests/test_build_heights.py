@@ -81,14 +81,15 @@ def test_utm_agrees_with_a_published_example():
     assert (east, north) == (pytest.approx(627103.1, abs=1), pytest.approx(4484334, abs=2))
 
 
-@pytest.mark.parametrize("name", ["Austin", "Miami"])
-def test_the_surveyed_circuits_fall_as_built(name):
-    """A road falls by 1.5 to 3% to one side so that rain runs off (FIA Appendix O, 7.5), and in bends to the inside."""
-    track, _, bank = load_track_v2(name)
-    assert 0.5 < np.median(np.abs(bank)) < 1.8 and np.abs(bank).max() < 6
-    bend = np.abs(track.curvature) > 1 / 80
-    inward = (np.sign(bank[bend]) == -np.sign(track.curvature[bend])).mean()
-    assert inward > (0.7 if name == "Austin" else 0.5)  # Miami lies on a car park: several bends fall outward by 1 degree
+def test_only_what_exceeds_the_usual_fall_of_a_road_is_kept():
+    assert heights.beyond_usual(np.array([-4.29, -1.0, 0.0, 1.2, 2.29])) == pytest.approx([-3.0, 0, 0, 0, 1.0], abs=0.01)
+
+
+def test_the_surveyed_circuits_keep_their_steep_places():
+    _, _, austin = load_track_v2("Austin")
+    assert 2 < np.abs(austin).max() < 4 and np.median(np.abs(austin)) < 0.3
+    _, _, miami = load_track_v2("Miami")
+    assert np.abs(miami).max() < 2
 
 
 # ------------------------------------------------------------------ files

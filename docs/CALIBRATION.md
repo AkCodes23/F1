@@ -258,6 +258,38 @@ What follows:
   Suzuka and 0.6% at SaoPaulo. The rest is grip at low speed or room that drivers leave; a real lap alone cannot separate the
   two (1 m of room and 3.5% of grip do the same to the lap time). Neither was changed to fit.
 
+### After the new edges (2026-12-22)
+
+Edges come from maps, older surveys and published figures, never from lap times (`data/tracks_v2/SOURCE.md`, "Widths and edges"). Ideal lap
+against the real one; "slow" is the mean error of our slowest speed in corners of the band "slow". Same report before and after
+(`python -m f1sim.realism --quick`, centre of the car on the white line at most); the last column also keeps the whole car inside the walls
+(`least_margin`, 1.0 m), as `validate_car` now does.
+
+| Circuit | Lap before | Lap after | Slow before | Slow after | Lap, car inside the walls |
+|---|---|---|---|---|---|
+| Baku | -6.5% | -6.2% | +33.3% | +36.3% | **-3.4%** |
+| Singapore | -8.5% | -6.3% | +24.6% | +21.2% | **-3.4%** |
+| Monaco | -8.7% | -8.8% | +22.9% | +21.0% | **-4.2%** |
+| Jeddah | -5.4% | -6.1% | +11.9% | +10.4% | **-3.4%** |
+| Melbourne | -2.2% | **-5.6%** | -1.3% | +8.8% | |
+| Catalunya | -3.6% | -3.4% | +0.6% | -0.9% | |
+| YasMarina | -2.6% | -2.1% | +7.5% | +7.8% | |
+| Imola | -2.9% | -2.4% | +2.2% | +1.6% | |
+| Lusail | -1.7% | -1.4% | +5.8% | +5.6% | |
+| Zandvoort | -2.2% | -1.6% | +10.0% | +10.5% | |
+| Miami | -3.7% | **-4.1%** | +20.8% | +19.4% | |
+| Austin | -3.8% | -3.9% | +6.1% | +6.3% | |
+
+Roads not changed, lap and slow corners: Monza -0.8%, +11.4%; Silverstone -2.2%, +8.7%; Spa -0.2%, -2.2%; Suzuka -3.1%, +8.4%; Budapest -3.0%, +4.9%;
+Spielberg +0.6%, -5.3%; Sakhir -5.5%, +25.4%; Montreal -1.3%, +7.0%; Shanghai -1.7%, +3.7%; MexicoCity -5.3%, +10.0%; SaoPaulo -4.7%, +9.0%.
+
+- **The goal of 3% is not met** on Melbourne, Catalunya, Austin, Miami, Monaco, Singapore, Jeddah, Baku, Suzuka, Sakhir, MexicoCity and SaoPaulo.
+- Melbourne passed before only because errors cancelled: with 11 m all round turn 1 was 21 km/h and turn 6 61 km/h too slow, other bends
+  too fast. On the measured road (13 to 15 m there) nearly all of it is too fast, like Sakhir and MexicoCity.
+- What is left is no longer the road alone: with surveyed roads the lap is on average 3% too quick, slow corners most. Not tested:
+  whether that is tyre grip at low speed, room that drivers leave, or both.
+- To do elsewhere: compare each circuit with the compound of its weekend, and let the report use `least_margin`.
+
 ## What the data cannot decide
 
 - **Drag, wing level and electric power fading on long straights**: all three lower the acceleration at high speed.
