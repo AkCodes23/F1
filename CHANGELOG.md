@@ -6,6 +6,9 @@ All notable changes to F1 RL Sim are recorded here in reverse chronological orde
 
 Work in progress after `0.1.0`. Nothing released yet.
 
+- Engine power by rpm with the FIA fuel-flow line, and a battery that fades out along a straight while the MGU-H feeds the motor (`f1-2025-calibrated` races); `tools/check_power.py` judges both against real laps.
+- Opt-in: fuel that moves the weight (`fuel_tank`), damage on the side that was hit (`sided_damage`), and a body that rolls over a kerb under one side (`body_roll`), all in `all_effects`.
+- New car `f1-2026`: 350 kW motor with speed taper and override, no MGU-H, 400 kW engine, wings that open on every straight, 768 kg, smaller car and tyres (`car/rules_2026.py`, `sim/motor_2026.py`); `tools/check_2026.py` compares it with the poles of 2026.
 - Pit strategy: a stop is priced with the traffic it drops the car into, the sets left and the safety car counted once; an extra stop must gain 3 s, nobody stops twice in one slow-down without damage or a change of weather, and Lusail has its 2025 limit of 25 laps a set.
 - Lapping: slow cars no longer cross the road in front of a much faster one, and the faster one sees them coming (`race/closing.py`); `tools/lapping_study.py` measures it. `tools/race_trace.py` and `tools/race_event_log.py` use 16 cars, `--cars` / 4th argument for others.
 - Added `python -m f1sim.realism` (`f1sim-realism`): every error of `f1-2025-calibrated` against real data on all 23 circuits, with a limit, a source and the resolution of each figure.
