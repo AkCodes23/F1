@@ -3,7 +3,8 @@
 Only the corrected car drives on them (sim/runoff.py hands them out); "f1" and "f1-2025" keep the old ones, 3 cm high on both
 sides wherever a bend is sharper than 150 m (track/road.py). FIA names four profiles and their heights [R]. Which circuit has
 which one where is published for few corners: each entry of the file carries its own mark. For the rest FIA's advice for each
-profile stands: bevelled kerbs at apexes, negative ones at exits.
+profile stands at exits, negative ones, and apexes keep the height all kerbs had before (3 cm): bevelled ones of 5 cm would be FIA's
+advice, but as a mere guess they broke the suspension of cars that drove as usual (Silverstone, 0.1 lost per car in 3 laps).
 """
 from __future__ import annotations
 
