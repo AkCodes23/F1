@@ -20,9 +20,16 @@ WAIT_SHARE = 0.35          # of a car that makes room for itself before its lap 
 WAITS_FOR_M = 600.0        # m before the last corner where it begins to; from that corner on it is at full speed [E]
 LAUNCH_M = 1200.0          # m before the line where the last corner is looked for; without one, the run-up starts there [E]
 GAP_S = (4.0, 7.5)         # s to the car ahead that a driver wants, drawn for each run [E]
-WARNED_S = 7.0             # s behind at which a car on a slow lap hears of one that pushes [E]
-SETTLED_S = 1.5            # s before it is there at which the slow car stays where it is [E]
-BESIDE_M, CLEAR_M = 30.0, 2.6      # m of road on which one passes the other [P], and how far from its line the slow one has to be [E]
+WARNED_S = 8.0             # s behind at which a car on a slow lap hears of one that pushes [E]
+NEAR_S = 3.0               # ...or when its own lap is about to begin: behind that it can go first [E]
+STEP_M, BEFORE_M, AFTER_M = 5.0, 60.0, 50.0     # m of road around the place where one passes the other [P]
+CLEAR_M, QUICK_MPS = 2.6, 45.0     # how far from its line the slow one has to be there, and how fast the road [E]
+SLOW_RANGE = (0.35, 0.88)  # share of the ideal speed at which a driver is ready to drive for it [E]
+LAGS = 1.06                # a car stays that much behind the speed it is asked for [M]
+KEEPS = 0.08               # so much better has another place to be to change the plan [E]
+ASIDE_S, AFTER_S = 1.6, 0.8        # s before the other is there to move over, and after it to stay there [E]...
+HERE_S = 2.5               # ...if the place is no further away than this
+PUSHES, BESIDE_M = 0.93, 9.0       # share of the ideal speed of a car that pushes [M]; m between two cars side by side
 IN_WAY_M = 2.3             # as in drivers.py
 
 
@@ -68,7 +75,7 @@ class SessionControl(RaceControl):
         sim, p = self.race.sim, self.params
         following = (self.sector + 1) % p.sectors
         to_next = (self._sector_m * (self.sector + 1) - sim.s) % self._lap
-        free = (self.mode == OUT) & (self._lap - sim.s < self.launch_m) & (self.race.t < self.until)
+        free = (self.mode == OUT) & (self._lap - sim.s < self.launch_m) & (self.race.t < self.until) & ~self.asked
         self.neutral_share = np.where(free, np.inf, np.where(self._waits(), WAIT_SHARE, SHARE[self.mode] * self.effort))
         self.race.pits.neutral_share[:] = 1.0
         share = np.minimum(self.neutral_share, self.yellow_share[self.flags[self.sector]])
@@ -95,52 +102,52 @@ class SessionControl(RaceControl):
 
 
 class ClearingOff(GivingWay):
-    """A car on a slow lap picks the half of the road that is clear where the other will catch it, and slows down if neither is.
-
-    Waiting for a straight, as a lapped car in a race does, would cost the one behind seconds of its lap."""
+    """A car on a slow lap picks the place where the one that pushes will go by, on a fast part of the road with room beside the racing
+    line, and drives so fast that both are there together. A bend, where the line needs all of the road, is no place for it."""
 
     def __init__(self, drivers):
         super().__init__(drivers)
-        control, paths, step = drivers.control, drivers.paths, 5.0
-        self._step, self._at = step, np.arange(0.0, paths.length, step)
-        ideal = np.maximum(control.ideal[(self._at / paths.length * len(control.ideal)).astype(int)], 5.0)
-        self._clock = np.append(0.0, np.cumsum(step / ideal))        # s of the ideal lap at each place
-        line = paths.lateral(LINE, self._at)
-        across = [np.abs(paths.lateral(side, self._at) - line) for side in (LEFT, RIGHT)]
-        near = int(BESIDE_M / step)
-        self._room = {side: np.min([np.roll(x, k) for k in range(-near, near + 1)], axis=0) for side, x in zip((LEFT, RIGHT), across)}
-        self.slower = np.ones(len(self.wanted))
+        control, paths, n = drivers.control, drivers.paths, len(self.wanted)
+        steps = int(np.ceil(paths.length / STEP_M))
+        self._at = np.linspace(0.0, paths.length, steps + 1)
+        ideal = np.maximum(control.ideal[(self._at[:-1] / paths.length * len(control.ideal)).astype(int)], 5.0)
+        self._clock = np.append(0.0, np.cumsum(paths.length / steps / ideal))        # s of the ideal lap at each place
+        around = np.arange(-int(BEFORE_M / STEP_M), int(AFTER_M / STEP_M) + 1)
+        least = lambda x: x[(np.arange(steps)[:, None] + around) % steps].min(axis=1)
+        line = paths.lateral(LINE, self._at[:-1])
+        room = np.array([least(np.abs(paths.lateral(side, self._at[:-1]) - line)) for side in (LEFT, RIGHT)])
+        quick = least(ideal)
+        self._sides = np.where(room[0] > room[1], LEFT, RIGHT)
+        self._good = (room.max(axis=0) > CLEAR_M) & (quick > min(QUICK_MPS, np.quantile(quick, 0.7)))
+        self.slower, self._target, self._until = np.ones(n), np.full(n, -1), np.full(n, -np.inf)
 
     def update(self, asked: np.ndarray, mate: np.ndarray) -> None:
-        self.whom = np.where(asked, mate, -1)
-        self.wanted = asked.copy()
+        self.whom, self.wanted = np.where(asked, mate, -1), asked.copy()
         for c in np.flatnonzero(asked):
-            self._decide(c)
-        self.side[~asked], self.slower[~asked] = LINE, 1.0
+            self._meet(c)
+        self.side[~asked & (self._drivers.race.t > self._until)] = LINE
+        self.slower[~asked], self._target[~asked] = 1.0, -1
 
-    def _time(self, s) -> float:
-        return float(np.interp(s % self._drivers.paths.length, np.append(self._at, self._drivers.paths.length), self._clock))
-
-    def _decide(self, c: int) -> None:
-        s = self._drivers.race.sim.s
-        lap, share = self._clock[-1], SHARE[self._drivers.control.mode[c]]
-        here = self._time(s[c])
-        left = (here - self._time(s[self.whom[c]])) % lap
-        if left < SETTLED_S and self.side[c] != LINE:         # it is here: no more changes
-            return
-        tried = []
-        for slower in (self.slower[c], 1.0, 0.85, 0.7, 0.55):
-            own = share * slower
-            place = np.interp((here + left * own / (1 - own)) % lap, self._clock, np.append(self._at, self._drivers.paths.length))
-            k = int(place / self._step) % len(self._at)
-            side = max((LEFT, RIGHT), key=lambda p: self._room[p][k] + 0.5 * (p == self.side[c]))
-            tried.append((self._room[side][k], slower, side))
-            if self._room[side][k] > CLEAR_M:
-                break
-        self.slower[c], self.side[c] = max(tried)[1:] if tried[-1][0] <= CLEAR_M else tried[-1][1:]
+    def _meet(self, c: int) -> None:
+        sim, now, lap = self._drivers.race.sim, self._drivers.race.t, self._clock[-1]
+        time = lambda s: float(np.interp(s % self._drivers.paths.length, self._at, self._clock))
+        here = time(sim.s[c])
+        left = (here - time(sim.s[self.whom[c]])) % lap
+        to = (self._clock[:-1] - here) % lap               # ideal seconds to every place, for this car...
+        share = to * PUSHES / (left + to)                  # ...and the share of the ideal speed at which both get there together
+        usual = SHARE[self._drivers.control.mode[c]]
+        cost = np.abs(share - usual) + 1e3 * ~self._good
+        if self._target[c] >= 0:
+            cost[self._target[c]] -= KEEPS
+        k = self._target[c] = int(cost.argmin())
+        self.slower[c] = np.clip(LAGS * share[k], *SLOW_RANGE) / usual
+        if left < ASIDE_S and (self.side[c] != LINE or to[k] < HERE_S):     # caught too early it stays on the line, in nobody's blind spot
+            if self.side[c] == LINE:
+                self.side[c] = self._sides[k]
+            self._until[c] = now + AFTER_S
 
     def path(self, c: int, others: np.ndarray, ahead: np.ndarray, usual: int) -> int:
-        return int(self.side[c]) if self.wanted[c] and self.side[c] != LINE else usual
+        return int(self.side[c]) if self.side[c] != LINE else usual
 
     def ease(self, c: int) -> float:
         return np.inf
@@ -159,7 +166,8 @@ class LetThemBy:
         back = np.where(pushes, -control.ahead, np.inf)
         back = np.where(back > 0, back, np.inf)
         self.mate = back.argmin(axis=1)
-        self.asked = control.asked = slow & (back.min(axis=1) < WARNED_S * np.maximum(sim.v[self.mate], 20.0))
+        going = (control.mode == OUT) & (sim.tracks[0].length - sim.s < control.launch_m)      # its own lap begins
+        self.asked = control.asked = slow & (back.min(axis=1) < np.where(going, NEAR_S, WARNED_S) * np.maximum(sim.v[self.mate], 20.0))
 
     def path(self, c: int, others: np.ndarray, ahead: np.ndarray, wanted: int) -> int:
         return wanted
@@ -178,7 +186,7 @@ class SessionDrivers(ModelDrivers):
 
     def act(self) -> np.ndarray:
         control = self.control
-        self.warming.update((control.mode == OUT) & control.present & self.race.running)
+        self.warming.update((control.mode == OUT) & control.present & self.race.running & ~control.asked)
         control.effort = self.warming.effort * self.way.slower
         return super().act()
 
@@ -187,11 +195,12 @@ class SessionDrivers(ModelDrivers):
         if self.control.mode[c] != PUSH or not len(others):
             return others
         sim = self.race.sim
-        side, apart = self.way.side[others], lambda path, s: np.abs(path - self.paths.lateral(LINE, s))
-        gap = (sim.s[others] - sim.s[c]) % self.paths.length
-        until = np.minimum(gap / np.maximum(sim.v[c] - sim.v[others], 1.0), 5.0)
-        there = sim.s[others] + sim.v[others] * until * np.array([0.5, 0.75, 1.0, 1.25])[:, None]     # where they meet
-        clear = (apart(self.paths.lateral(side, there), there) > IN_WAY_M).all(axis=0)
+        side, v = self.way.side[others], sim.v
+        apart = lambda path, s: np.abs(path - self.paths.lateral(LINE, s))
+        gap, t = (sim.s[others] - sim.s[c]) % self.paths.length, np.arange(0.0, 4.0, 0.2)[:, None]
+        there = sim.s[others] + v[others] * t
+        beside = np.abs(gap + (v[others] - v[c]) * t) < BESIDE_M
+        clear = (~beside | (apart(self.paths.lateral(side, there), there) > IN_WAY_M)).all(axis=0)
         aside = apart(sim.lateral[others], sim.s[others]) > IN_WAY_M
         return others[~(aside & clear & (side != LINE))]
 

@@ -31,9 +31,9 @@ GREEN = 0.75
 RUN_LAPS, SPARE_KG, KG_PER_KM = 3, 1.5, 0.31       # fuel of a run: out, one timed lap and in [E]
 LANE_S, TURN_S = 25.0, 150.0                       # from the garage to the road, and between two runs [E]
 FIRST_RUN = (10.0, 60.0)                           # s after the start of the segment for the first car [E]
-LAST_LINE = (8.0, 25.0)                            # s before the flag at which the last car means to begin its last lap [E]
-ROOM_S = (4.0, 9.0)                                # s between two cars that leave one after the other [E]
-SAFE = 0.006                                       # share of the time by which a driver is safe and stays in [E]
+LAST_LINE = (20.0, 45.0)                           # s before the flag at which the last car means to begin its last lap [E]
+ROOM_S = (5.0, 10.0)                               # s between two cars that leave one after the other [E]
+SAFE = 0.012                                       # share of the time by which a driver is safe and stays in [E]
 STOP_S = 420.0                                     # a red flag lasts this long after the last car is in [E]
 COMMIT = (-0.018, -0.006, 0.0)                     # share of the grip that a driver keeps back in each segment [F]
 INTER_MM, WET_MM = 0.15, 1.2                       # water from which these tyres are used [E]
@@ -124,6 +124,8 @@ class QualifyingContest:
         sent = False
         if self._red:
             return sent
+        for c in [c for c in self._plans if self.race.out[c]]:
+            del self._plans[c]
         for c, times in self._plans.items():
             if not times or times[0] > self._clock or not self.garages.parked[c] or self.race.out[c]:
                 continue
