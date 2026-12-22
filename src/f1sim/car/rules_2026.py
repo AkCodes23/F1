@@ -34,7 +34,7 @@ CALIBRATED_ENGINE_W = 596e3           # that same old engine in our books, which
 ENGINE_W = CALIBRATED_ENGINE_W * NEW_ENGINE_W / OLD_ENGINE_W
 DRIVELINE = 0.88                      # as sim/wearing.py
 STRAIGHT_S, STRAIGHT_G = 3.0, 1.5     # s [R][3]; sideways acceleration that still counts as straight [E]
-KINK_S = 0.5                          # s of more than that which does not end a straight [E]
+KINK_S, KINK_G = 0.5, 2.0             # a bend this short and this gentle does not end a straight [E]
 OLD_WIDTHS, NEW_WIDTHS = (305.0, 405.0), (280.0, 375.0)   # mm, front and rear [R][3]
 
 
@@ -81,7 +81,7 @@ def from_2025(old: DynamicCar) -> Car2026:
         mu_front=mu[0], mu_rear=mu[1], mu_load=old.mu_load * sum(narrower) / 2,
         lift_area=0.70 * old.lift_area, aero_front=old.aero_front,                                                      # [R][3]
         drag_area=0.45 * old.drag_area * 0.88 / 0.69, drs_drag=0.69 / 0.88, drs_rear_lift=0.60,   # 55% less when open [R][2][3]
-        power=530e3,                                                    # W, lap average, from tools/check_2026.py [E]
+        power=530e3,                                                    # W at the wheels, lap average: 378 of the engine, about 150 of the motor [E]
         traction=old.traction, brake_grip=old.brake_grip, gear_m_per_rev=old.gear_m_per_rev, length=5.4, width=1.9)
 
 
@@ -100,8 +100,9 @@ def straight_zones(track, car, speed: np.ndarray) -> np.ndarray:
     real zones by hand for every circuit; these come from the shape of the road."""
     ds = np.append(np.diff(track.s), track.length - track.s[-1])
     slowing = np.roll(speed, -1) ** 2 - speed**2 < -2 * 2.0 * ds
-    straight = (speed**2 * np.abs(track.curvature) < STRAIGHT_G * 9.81) & ~slowing
+    sideways = speed**2 * np.abs(track.curvature) / 9.81
+    straight = (sideways < STRAIGHT_G) & ~slowing
     if straight.all() or not straight.any():
         return straight
-    straight |= ~_lasting(~straight, ds / speed, KINK_S)
+    straight |= ~_lasting(~straight, ds / speed, KINK_S) & (sideways < KINK_G) & ~slowing
     return _lasting(straight, ds / speed, STRAIGHT_S)

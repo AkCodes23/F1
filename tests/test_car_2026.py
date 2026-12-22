@@ -66,7 +66,7 @@ def drive(laps=2, override=False):
     while sim.laps[0] < laps and not sim.off[0] and sim.t[0] < 90 * laps:
         sim.step(driver.act())
         state = sim.condition.state
-        rows.append((sim.v[0], motor.motor_w[0], motor.clip_w[0], state.charge[0], state.harvested[0], sim.drs[0]))
+        rows.append((sim.v[0], motor.motor_w[0], motor.clip_w[0] + motor.spare_w[0], state.charge[0], state.harvested[0], sim.drs[0]))
     return sim, np.array(rows).T
 
 
