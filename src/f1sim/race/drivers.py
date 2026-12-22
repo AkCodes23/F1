@@ -15,6 +15,7 @@ from f1sim.sim.expert import ExpertDriver
 from f1sim.sim.weather import Sky
 
 from .braking import BrakingRoom
+from .closing import Closing
 from .easing import EDGE_ROOM_M, Easing, keep_on_road
 from .lessons import Lessons
 from .overtaking import (AGGRESSIVE, BEFORE_BRAKING_S, FIRST_LAP_S, HELPED_MPS, LEAVE_ROOM_S, STANDARD,
@@ -82,6 +83,7 @@ class RaceDrivers:
         self._corners = Corners(self.expert.plans[LINE], self.expert._bend[LINE, :self.expert._n[LINE]], self.paths.length)
         old = race.sim.car is CARS["f1-2025"]  # trained drivers and their results belong to it: unchanged
         self._room = None if old else BrakingRoom(race, self.expert, self._corners, GAP_S)
+        self._closing = None if old else Closing(self)
         self.lessons = Lessons(n, self._corners.starts, self.paths.length) if len(self._corners.starts) > 1 else None
         self._defends = np.zeros(n, dtype=np.int64)  # the path a car took to defend, until the corner is behind it
         self._boost, self._chasing = Boost(race.sim, self._style), np.zeros(n, dtype=bool)
@@ -238,7 +240,9 @@ class RaceDrivers:
     def _choose(self, c: int, others: np.ndarray, ahead: np.ndarray) -> int:
         """The path to take now. It only changes while the tyres have grip to spare, as before a braking zone."""
         wanted = self._wanted(c, others, ahead)
-        return wanted if self._calm[c] else self.expert.path[c]
+        if not self._calm[c] or self._closing is not None and self._closing.stays(c, others, ahead, wanted):
+            return self.expert.path[c]
+        return wanted
 
     def _for_pits(self, c: int) -> bool:
         """Called in and near the entry: on the far side of the road the lane would sweep it across the track."""
@@ -260,6 +264,8 @@ class RaceDrivers:
         if wrecks:  # one after the other: there may be no path that is clear of all
             nearest = min(ahead[o] for o in wrecks)
             return self._round(now, [o for o in wrecks if ahead[o] < nearest + OVERLAP_M])
+        if self._closing is not None and self.race.pits is not None and self._closing.creeps(c):  # off the line, all the way to the pits
+            return LEFT if self.race.pits.lane.side > 0 else RIGHT
         st = self._style
         front = [o for o in others if 0 < ahead[o] < max(25.0, st.pass_within_s * sim.v[c])
                  and abs(sim.lateral[o] - self.paths.lateral(LINE, sim.s[o])) < IN_WAY_M]
@@ -362,6 +368,7 @@ class RaceDrivers:
             now = abs(sim.lateral[o] - sim.lateral[c]) < IN_WAY_M
             later = abs(sim.lateral[o] - self.paths.lateral(path, sim.s[o])) < IN_WAY_M or self._meet(c, o)
             gap = ahead[o] - sim.car.length - GAP_M
+            later = later or self._closing is not None and self._closing.meets(c, o, gap)
             if ahead[o] <= 0 or not now and (gap < 0 or not later):
                 continue
             if self._stranded[o]:

@@ -1,6 +1,6 @@
 """When to pit, and for which tyre. Knows nothing about the simulator: lap times come from a small stint model.
 
-`best_plan` finds the fastest set of stops for the laps that are left, exactly. `decide` asks the same search
+`best_plan` finds the fastest set of stops for the laps that are left, exactly (stint_search.py). `decide` asks the same search
 every lap whether stopping now beats stopping later, and adds what the cars around are worth. A learning driver
 can use `observe`, `allowed` and `decision_of` instead.
 
@@ -10,18 +10,20 @@ can use `observe`, `allowed` and `decision_of` instead.
   [2] slick to intermediate at 112% of the dry lap time, intermediate to wet at 118% (2025 wet)
       motorsport.com "What Pirelli wants to change about the F1 tyre nobody ever uses"
       The simulator's wet grip is fitted to these (sim/weather.py), and WET_LAPS below are its ideal laps.
-Left out: safety cars, a limited number of sets, and the traffic a car rejoins in (give it as part of `pit_loss`).
+Safety cars, the sets that are left, a limit of laps for a set and the traffic a car rejoins in come with the `Situation`;
+rejoin.py works out what the traffic costs. Left out: what other teams do in answer.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import NamedTuple
+from typing import NamedTuple, Sequence
 
 import numpy as np
 
-from f1sim.car.condition_params import COMPOUNDS, HARD, INTERMEDIATE, MEDIUM, SOFT, WET
+from f1sim.car.condition_params import COMPOUNDS, INTERMEDIATE, MEDIUM, WET
 
-SLICKS = (SOFT, MEDIUM, HARD)
+from .stint_search import SLICKS, TREADED, Plan, Search, compound_id, form_of, legal
+
 NAMES = tuple(COMPOUNDS)
 
 # Lap time as a share of the dry one at each depth of water: mean of ideal laps of Spielberg and Silverstone.
@@ -35,9 +37,10 @@ WET_LAPS = {
 WET_ROAD_MM = 0.06                          # from here on tyres wear as on a wet road [E]
 WET_WEAR = 0.2                              # wear on a wet road as a share of dry [E]
 FORECAST_LAPS = 10                          # the trend of the water is trusted this far ahead [E]
+SUITS_BETTER = "the track suits other tyres"
 PLACE_WORTH = 1.5                           # s that gaining or keeping a place is worth [E]
-FORMS = 16                                  # sets of 4 facts: soft, medium, hard, treaded tyre used
-TREADED = 8
+EXTRA_STOP_S = 3.0                          # s that a stop which staying out would save must gain: 0.015 s a lap of wear that the
+                                            # model gets wrong (tyre_plans.py) make 3 s over a stint of 20 laps [E]
 
 
 @dataclass(frozen=True)
@@ -84,6 +87,11 @@ class StintModel:
         return (self.base * wet_lap(compound, water) + self.fuel_cost * np.asarray(fuel)
                 + pace.offset + pace.warm_up * (age < 1) + worn)
 
+    @staticmethod
+    def on_water(compound, water):
+        """Share of the dry lap time."""
+        return wet_lap(compound, water)
+
     def water_from_pace(self, compound, ratio: float) -> float:
         """mm of water that explain a lap of `ratio` times the dry lap time, for a driver who only has a stopwatch."""
         return float(np.interp(ratio, WET_LAPS[_tread(compound)], WATER_MM))
@@ -96,13 +104,6 @@ def _tread(compound) -> str:
 def wet_lap(compound, water):
     """Lap time as a share of a dry one with `water` mm on the road. Deeper than the table counts as its end."""
     return np.interp(water, WATER_MM, WET_LAPS[_tread(compound)])
-
-
-def compound_id(compound) -> int:
-    kind = COMPOUNDS.get(compound, compound)
-    if kind not in COMPOUNDS.values():
-        raise ValueError(f"unknown compound {compound!r}")
-    return int(kind)
 
 
 def fit_model(compound, age, fuel, seconds, start: StintModel = StintModel()) -> StintModel:
@@ -134,126 +135,42 @@ def fit_model(compound, age, fuel, seconds, start: StintModel = StintModel()) ->
     return replace(start, base=float(found[0]), fuel_cost=float(found[1]), paces=tuple(paces))
 
 
-class Plan(NamedTuple):
-    time: float                  # s for all the laps, stops included
-    compounds: tuple[int, ...]   # one per stint driven; tyres taken off before the next lap are not listed
-    stops: tuple[int, ...]       # laps done when each stop is made; 0 is before the next lap
-
-
-def legal(form: int, stops: int, min_stops: int = 0, two_compounds: bool = True) -> bool:
-    """May the race end like this? `form` has one bit per dry compound used, and one for any treaded tyre [R 1]."""
-    return stops >= min_stops and (not two_compounds or form >= TREADED or form.bit_count() >= 2)
-
-
-def _form(compounds) -> int:
-    form = 0
-    for compound in compounds:
-        form |= min(1 << compound_id(compound), TREADED)
-    return form
-
-
-class _Search:
-    """Fastest way from each lap to the flag for a car about to fit new tyres, worked out from the last lap back.
-
-    `best[i, form, n]` is the time from lap i on (without the stop that fits the tyres), with the tyres in `form`
-    used before and n stops made. `choice` holds the compound and the length of the stint.
-    """
-
-    def __init__(self, model: StintModel, laps: int, pit_loss: float, water, compounds, min_stops: int,
-                 two_compounds: bool):
-        self.model, self.laps, self.pit_loss = model, laps, pit_loss
-        self.water = np.broadcast_to(np.asarray(water, dtype=float), (laps,))
-        self.fuel = model.fuel_per_lap * np.arange(laps, 0, -1)
-        self.cap = min_stops  # more stops than this need not be told apart
-        self.end = np.array([[0.0 if legal(form, n, min_stops, two_compounds) else np.inf
-                              for n in range(self.cap + 1)] for form in range(FORMS)])
-        self.best = np.full((laps, FORMS, self.cap + 1), np.inf)
-        self.choice = np.zeros((laps, FORMS, self.cap + 1, 2), dtype=int)
-        for i in range(laps - 1, -1, -1):
-            for kind in compounds:
-                self._try(i, kind)
-
-    def _try(self, i: int, kind: int) -> None:
-        """Fit `kind` at lap i, for every form and number of stops at once."""
-        forms = np.arange(FORMS) | _form([kind])
-        made = np.minimum(np.arange(self.cap + 1) + 1, self.cap)
-        rest = self.pit_loss + self.best[i + 1:][:, forms][:, :, made]
-        total = self.stint(i, kind, 0)[:, None, None] + np.concatenate([rest, self.end[forms][None]])
-        length, time = np.argmin(total, axis=0) + 1, np.min(total, axis=0)
-        better = time < self.best[i]
-        self.best[i][better] = time[better]
-        self.choice[i][better] = np.column_stack([np.full(better.sum(), kind), length[better]])
-
-    def stint(self, i: int, kind: int, age: int) -> np.ndarray:
-        """Time of stints of 1, 2, ... laps from lap i on, up to the flag."""
-        ages = age + np.arange(self.laps - i)
-        return np.cumsum(self.model.lap_time(kind, ages, self.fuel[i:], self.water[i:]))
-
-    def after(self, i: int, form: int, n: int) -> np.ndarray:
-        """Time still to come after stints of 1, 2, ... laps from lap i on: a stop and the rest, or the flag."""
-        rest = self.pit_loss + self.best[i + 1:, form, min(n + 1, self.cap)]
-        return np.append(rest, self.end[form, n])
-
-    def plan(self, form: int) -> Plan:
-        """A free choice of tyres at the start."""
-        return self._follow(float(self.best[0, form, 0]), (), (), 0, form, 0)
-
-    def stop_now(self, form: int, pit_loss: float | None = None) -> Plan:
-        """`pit_loss`: of this stop, if it differs from that of the later ones."""
-        n, loss = min(1, self.cap), self.pit_loss if pit_loss is None else pit_loss
-        return self._follow(float(loss + self.best[0, form, n]), (), (0,), 0, form, n)
-
-    def stay(self, kind: int, age: int, form: int) -> Plan:
-        """At least one more lap on the tyres that are on the car."""
-        total = self.stint(0, kind, age) + self.after(0, form, 0)
-        k = int(np.argmin(total))
-        stops = (k + 1,) if k + 1 < self.laps else ()
-        return self._follow(float(total[k]), (kind,), stops, k + 1, form, min(1, self.cap))
-
-    def _follow(self, time: float, compounds: tuple, stops: tuple, i: int, form: int, n: int) -> Plan:
-        """Read the chosen stints back, from a car that fits new tyres at lap i."""
-        while i < self.laps and np.isfinite(time):
-            kind, length = (int(v) for v in self.choice[i, form, n])
-            i, form, n = i + length, form | _form([kind]), min(n + 1, self.cap)
-            compounds, stops = (*compounds, kind), (*stops, i) if i < self.laps else stops
-        return Plan(time, compounds, stops)
-
-
 def _whole(name: str, value, low: int) -> int:
     if not np.isfinite(value) or value != int(value) or value < low:
         raise ValueError(f"{name} must be a whole number of at least {low}, got {value}")
     return int(value)
 
 
-def _search(model, laps, pit_loss, water, compounds, min_stops, two_compounds) -> _Search:
+def _search(model, laps, pit_loss, water, compounds, min_stops, two_compounds, **more) -> Search:
     laps, min_stops = _whole("laps", laps, 1), _whole("min_stops", min_stops, 0)
-    water = np.asarray(water, dtype=float)
-    if not (np.isfinite(pit_loss) and pit_loss >= 0):
+    water, pit_loss = np.asarray(water, dtype=float), np.asarray(pit_loss, dtype=float)
+    if not np.all(np.isfinite(pit_loss)) or np.any(pit_loss < 0):
         raise ValueError("pit_loss must be seconds, not below zero")
     if water.shape not in ((), (laps,)) or not np.all(np.isfinite(water)) or np.any(water < 0):
         raise ValueError("water must be one depth in mm, or one for each lap, not below zero")
     if compounds is None:  # treaded tyres would void the two-compound rule, so not on a dry road
         compounds = tuple(COMPOUNDS.values()) if np.any(water > 0) else SLICKS
-    return _Search(model, laps, float(pit_loss), water, [compound_id(c) for c in compounds], min_stops, two_compounds)
+    return Search(model, laps, pit_loss, water, [compound_id(c) for c in compounds], min_stops, two_compounds, **more)
 
 
 def best_plan(model: StintModel, laps: int, pit_loss: float, *, compound=None, age: int = 0, used=(), water=0.0,
-              compounds=None, min_stops: int = 0, two_compounds: bool = True, at_once: bool = True) -> Plan:
+              compounds=None, min_stops: int = 0, two_compounds: bool = True, at_once: bool = True,
+              max_laps: int | None = None) -> Plan:
     """The fastest legal plan for `laps` laps. Every combination is covered, so nothing beats it in this model.
 
     `compound` and `age`: tyres on the car now (a stop before the next lap is then possible); None chooses the
     starting tyres freely. `used`: compounds raced earlier. `water`: mm, one number or one per lap.
     `compounds`: those that may be fitted; by default slicks, and all five if there is water. Monaco: `min_stops=2`.
-    `at_once=False`: the tyres are only being chosen, so at least one lap is driven on them.
+    `at_once=False`: the tyres are only being chosen, so at least one lap is driven on them. `max_laps`: of a set of slicks.
     """
-    search = _search(model, laps, pit_loss, water, compounds, min_stops, two_compounds)
+    form, age = form_of(used if compound is None else [*used, compound]), _whole("age", age, 0)
+    search = _search(model, laps, pit_loss, water, compounds, min_stops, two_compounds, form=form, max_laps=max_laps)
     if compound is None:
-        plan = search.plan(_form(used))
+        plan = search.free()
     else:
-        form, age = _form([*used, compound]), _whole("age", age, 0)
-        plan = search.stay(compound_id(compound), age, form)
+        plan = search.stay(compound_id(compound), age)
         if at_once:
-            plan = min(plan, search.stop_now(form), key=lambda p: p.time)
+            plan = min(plan, search.stop_now(), key=lambda p: p.time)
     if not np.isfinite(plan.time):
         raise ValueError("no legal plan: too few laps or compounds for the tyre rules")
     return plan
@@ -274,7 +191,12 @@ class Situation:
     water_trend: float = 0.0        # mm a lap, + getting wetter
     min_stops: int = 0              # stops that the rules still ask for
     can_fit: tuple[int, ...] | None = None  # compounds of which a set is left; None: all
-    pit_loss_later: float | None = None     # s lost by a stop in a later lap; None: the same
+    pit_loss_later: float | Sequence[float] | None = None  # s lost by a stop one lap later, two laps later and so on, the last
+                                            # number for all laps after it too; None: the same
+    sets: tuple[int, ...] | None = None     # sets left of each compound; None: enough of what can be fitted
+    max_age: int | None = None      # laps that a set of slicks may do
+    spared: float = 0.0             # laps of wear that slow laps saved this set
+    slow_laps: int = 0              # laps from now on behind a safety car
 
     def __post_init__(self):
         for name in ("compound", "used"):
@@ -282,29 +204,35 @@ class Situation:
             object.__setattr__(self, name, tuple(map(compound_id, value)) if name == "used" else compound_id(value))
         for name in ("age", "laps_left", "min_stops"):
             object.__setattr__(self, name, _whole(name, getattr(self, name), 0))
-        if self.pit_loss_later is None:
-            object.__setattr__(self, "pit_loss_later", self.pit_loss)
+        later = self.pit_loss if self.pit_loss_later is None else self.pit_loss_later
+        object.__setattr__(self, "pit_loss_later", tuple(np.atleast_1d(np.asarray(later, dtype=float)).tolist()))
         if self.ahead is not None:
             object.__setattr__(self, "ahead", (compound_id(self.ahead[0]), _whole("age ahead", self.ahead[1], 0)))
         if not (self.gap_ahead >= 0 and self.gap_behind >= 0):  # also catches NaN
             raise ValueError("gaps must be seconds, not below zero")
-        costs = self.pit_loss, self.pit_loss_later, self.water
+        costs = self.pit_loss, *self.pit_loss_later, self.water, self.spared
         if not (np.isfinite([*costs, self.water_trend]).all() and min(costs) >= 0):
-            raise ValueError("pit_loss and water must be finite and not below zero")
+            raise ValueError("pit_loss, water and spared must be finite and not below zero")
 
     def forecast(self) -> np.ndarray:
         """mm of water on each lap that is left: the trend goes on for a while, then stops."""
         return np.maximum(self.water + self.water_trend * np.minimum(np.arange(self.laps_left), FORECAST_LAPS), 0.0)
 
+    def losses(self) -> np.ndarray:
+        """s lost by a stop before each lap that is left, and at the flag."""
+        later = self.pit_loss_later
+        return np.array([self.pit_loss, *later[:self.laps_left], *[later[-1]] * (self.laps_left - len(later))])
+
     @property
     def rule_met(self) -> bool:
-        return legal(_form([*self.used, self.compound]), 0, self.min_stops)
+        return legal(form_of([*self.used, self.compound]), 0, self.min_stops)
 
 
 class Decision(NamedTuple):
     compound: int | None  # None: stay out
     gain: float           # s that stopping now is better than staying out, the worth of a place included
     reason: str
+    to_come: int = 0      # stops still planned after this decision
 
     @property
     def pit(self) -> bool:
@@ -315,25 +243,36 @@ def decide(now: Situation, model: StintModel = StintModel(), place_worth: float 
     """Stay, or pit at the end of this lap and for which tyre."""
     if now.laps_left == 0:
         return Decision(None, -now.pit_loss, "the race is over")
-    water, form = now.forecast(), _form([*now.used, now.compound])
-    for rules in ((now.min_stops, True), (0, True)):  # too late for all the stops: at least use two compounds
-        search = _search(model, now.laps_left, now.pit_loss_later, water, _choice(water, now.can_fit), *rules)
-        stop, stay = search.stop_now(form, now.pit_loss), search.stay(now.compound, now.age, form)
-        if np.isfinite(min(stop.time, stay.time)):
-            break
+    stop, stay = _compare(now, model)
+    if not np.isfinite(stop.time):
+        return Decision(None, -np.inf, "no tyres left to fit")
     if not np.isfinite(stay.time):
-        return Decision(stop.compounds[0], np.inf, "last chance to meet the tyre rules")
+        worn_out = now.max_age is not None and now.age >= now.max_age
+        return Decision(stop.compounds[0], np.inf, "the set has done its laps" if worn_out else "last chance to meet the tyre rules",
+                        len(stop.stops) - 1)
     gain, reason = stay.time - stop.time, "fastest to the flag"
     if stay.stops:  # a stop is due anyway, so the cars around may decide when
         worth, why = _place(now, model, stop.compounds[0], place_worth)
         if gain <= 0 < gain + worth:
             reason = why
         gain += worth
-    if gain <= 0:
-        return Decision(None, gain, "staying out is faster")
-    if _form(stop.compounds[:1]) // TREADED != _form([now.compound]) // TREADED:
-        reason = "the track suits other tyres"
-    return Decision(stop.compounds[0], gain, reason)
+    other_tyres = form_of(stop.compounds[:1]) // TREADED != form_of([now.compound]) // TREADED
+    extra = len(stop.stops) > len(stay.stops) and not other_tyres
+    if gain <= (EXTRA_STOP_S if extra else 0.0):
+        return Decision(None, gain, "one more stop gains too little" if gain > 0 else "staying out is faster", len(stay.stops))
+    return Decision(stop.compounds[0], gain, SUITS_BETTER if other_tyres else reason, len(stop.stops) - 1)
+
+
+def _compare(now: Situation, model: StintModel) -> tuple[Plan, Plan]:
+    """The best plans with a stop now and without."""
+    water, form = now.forecast(), form_of([*now.used, now.compound])
+    more = dict(form=form, sets=now.sets, max_laps=now.max_age, slow=now.slow_laps)
+    for rules in ((now.min_stops, True), (0, True), (0, False)):  # too late for all the stops: at least use two compounds
+        search = _search(model, now.laps_left, now.losses(), water, _choice(water, now.can_fit), *rules, **more)
+        stop, stay = search.stop_now(), search.stay(now.compound, now.age, now.spared)
+        if np.isfinite(min(stop.time, stay.time)):
+            break
+    return stop, stay
 
 
 def _choice(water: np.ndarray, can_fit: tuple[int, ...] | None) -> tuple[int, ...] | None:
@@ -347,9 +286,9 @@ def _place(now: Situation, model: StintModel, fresh: int, place_worth: float) ->
     """Seconds that the cars around make an early stop worth: whoever stops first has one lap on new tyres."""
     fuel = model.fuel_per_lap * now.laps_left
     new = model.lap_time(fresh, 0, fuel, now.water)
-    if now.gap_ahead < model.lap_time(*(now.ahead or (now.compound, now.age)), fuel, now.water) - new:
+    if now.gap_ahead < model.lap_time(*(now.ahead or (now.compound, max(now.age - now.spared, 0.0))), fuel, now.water) - new:
         return place_worth, "undercut the car ahead"
-    if now.gap_behind < model.lap_time(now.compound, now.age, fuel, now.water) - new:
+    if now.gap_behind < model.lap_time(now.compound, max(now.age - now.spared, 0.0), fuel, now.water) - new:
         return place_worth, "cover the car behind"
     return 0.0, ""
 

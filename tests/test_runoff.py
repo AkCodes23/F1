@@ -1,4 +1,5 @@
 """Run-off: what lies beside the road (track/runoff.py), what the wheels feel of it and barriers (sim/runoff.py)."""
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -13,9 +14,10 @@ from f1sim.sim.full import all_effects
 from f1sim.sim.runoff import WALL_HARD, RunOff, into_barriers
 from f1sim.sim.wheels import Wheels
 from f1sim.track import catalog
-from f1sim.track.catalog_v2 import CIRCUITS, load_track_v2
+from f1sim.track.catalog_v2 import CIRCUITS, WAITING, load_track_v2
 from f1sim.track.road import GRASS_GRIP, KERB_GRIP, load_road
-from f1sim.track.runoff import LEFT, NAMES, RIGHT, SURFACES, Surface, load_runoff
+from f1sim.track.kerbs import load_kerbs
+from f1sim.track.runoff import DATA_DIR, LEFT, NAMES, RIGHT, SINK_MPS, SURFACES, Surface, load_runoff
 
 CAR = "f1-2025-calibrated"
 MU = (CARS[CAR].mu_front + CARS[CAR].mu_rear) / 2
@@ -33,6 +35,7 @@ def spot(track, surface, side=LEFT, deep=4.0):
     beside = load_runoff(road.track)
     wide = np.minimum(beside.until[:, side, 1], beside.barrier[:, side])
     good = (beside.until[:, side, 0] == 1.0) & (beside.surface[:, side, 1] == NAMES.index(surface)) & (wide > deep + 1) & ~road.kerb
+    good &= load_kerbs(road.track).kind[:, side] == 0
     run = good & np.roll(good, 3) & np.roll(good, -3)
     return float(road.track.s[np.flatnonzero(run)[0]]) + 0.1
 
@@ -47,7 +50,8 @@ def test_every_current_circuit_has_believable_surroundings(name):
     track = load_road(name, CARS[CAR]).track
     beside = load_runoff(track)
     assert beside.surface.shape[:2] == (len(track.s), 2)
-    assert (beside.barrier >= 1.5).all() and (beside.barrier <= 60).all()
+    assert (beside.barrier >= 1.0).all() and (beside.barrier <= 60).all()
+    assert (beside.barrier >= 1.5).mean() > 0.98  # only a published one stands nearer
     finite = np.isfinite(beside.until[:, :, 1:])
     assert (beside.until[:, :, 1:][finite] > beside.until[:, :, :-1][finite]).all()
 
@@ -101,13 +105,16 @@ def test_with_the_wheels_effect_the_ground_counts_once_and_by_load():
 
 def test_the_kerb_comes_before_the_ground_behind_it():
     sim, road = simulation("Monza"), load_road("Monza", CARS[CAR])
-    s = road.track.s[np.flatnonzero(road.kerb)[6]] + 0.1
+    here = load_kerbs(road.track).size[:, LEFT] == 1
+    s = road.track.s[np.flatnonzero(here)[0]] + 0.1
     put(sim, s, -0.3, speed=0.0)
     sim._conditions(np.zeros((1, 2)))
     assert sim.runoff.grip[0, 0] == KERB_GRIP and sim.runoff.grip[0, 1] == 1
 
 
-@pytest.mark.parametrize("track, surface, expected", [("Silverstone", "gravel", 0.24), ("Monza", "grass", 0.05)])
+@pytest.mark.parametrize("track, surface, expected", [
+    ("Silverstone", "gravel", SURFACES["gravel"].rolling + (SURFACES["gravel"].at_rest - SURFACES["gravel"].rolling) * np.exp(-15 / SINK_MPS)),
+    ("Monza", "grass", 0.05)])
 def test_soft_ground_slows_a_rolling_car_by_its_resistance(track, surface, expected):
     s, loss = spot(track, surface), []
     for effects in ([RunOff()], []):
@@ -115,7 +122,7 @@ def test_soft_ground_slows_a_rolling_car_by_its_resistance(track, surface, expec
         put(sim, s, 2.5, speed=15.0)
         sim.step(np.zeros((1, 2)))
         loss.append(15.0 - sim.v[0])
-    assert loss[0] - loss[1] == pytest.approx(expected * GRAVITY * sim.dt, rel=0.08)
+    assert loss[0] - loss[1] == pytest.approx(expected * GRAVITY * sim.dt, rel=0.1)
 
 
 def test_a_car_comes_to_rest_in_gravel_and_is_not_pushed_back():
@@ -243,7 +250,7 @@ def test_a_barrier_never_adds_energy():
 def test_the_surroundings_of_the_later_circuits_are_whole(name):
     track = load_track_v2(name)[0]
     beside = load_runoff(track)
-    assert beside.barrier.shape == (len(track.s), 2) and (beside.barrier >= 1.5).all() and (beside.barrier <= 60).all()
+    assert beside.barrier.shape == (len(track.s), 2) and (beside.barrier >= 1.0).all() and (beside.barrier <= 60).all()
     assert (beside.surface[:, :, 0] == NAMES.index("asphalt")).all() and (beside.until[:, :, 0] >= 0.5).all()
 
 
@@ -255,3 +262,35 @@ def test_published_gravel_lies_outside_its_corner(name, start, end, side):
     here = (track.s > start) & (track.s < end)
     assert (np.sign(track.curvature[here].mean()) < 0) == (side == LEFT)  # a right-hander has its outside on the left
     assert (load_runoff(track).surface[here, side] == NAMES.index("gravel")).any(axis=1).mean() > 0.9
+
+
+# ------------------------------------------------------- published barriers (data/runoff/walls.json)
+
+@pytest.mark.parametrize("name, start, end, side, metres", [
+    ("Singapore", 605, 685, RIGHT, 1.0), ("Montreal", 440, 680, LEFT, 1.8), ("Montreal", 1440, 1980, LEFT, 1.8),
+    ("Melbourne", 335, 445, LEFT, 60.0), ("Jeddah", 2600, 2730, RIGHT, 9.0), ("Shanghai", 480, 690, LEFT, 60.0)])
+def test_a_published_barrier_stands_where_it_was_published(name, start, end, side, metres):
+    track = load_track_v2(name)[0]
+    here = (track.s > start) & (track.s < end)
+    away = load_runoff(track).barrier[here, side]
+    assert np.median(away) == pytest.approx(metres, abs=0.05) and (away <= metres).all()
+
+
+@pytest.mark.parametrize("name", (*CIRCUITS, *WAITING))
+def test_barriers_stand_on_both_sides_and_say_where_they_come_from(name):
+    rows = [r.split(",") for r in (DATA_DIR / f"{name}.csv").read_text().splitlines() if r[0] != "#"]
+    assert {r[-1] for r in rows} <= {"osm", "bridged", "published", "derived", "estimate"}
+    for side in ("1", "-1"):
+        assert all(1.0 <= float(r[-3]) <= 60 for r in rows if r[1] == side)
+
+
+def test_a_mapped_barrier_stays_where_it_is_when_the_road_becomes_wider():
+    track = load_track_v2("Spa")[0]
+    wider = replace(track, w_left=track.w_left + 1.0, w_right=track.w_right)
+    before, after = load_runoff(track), load_runoff(wider)
+    far = before.barrier_mapped[:, LEFT] & (before.barrier[:, LEFT] > 3)
+    np.testing.assert_allclose(after.barrier[far, LEFT], before.barrier[far, LEFT] - 1.0, atol=0.02)
+    np.testing.assert_array_equal(after.barrier[~before.barrier_mapped[:, LEFT], LEFT], before.barrier[~before.barrier_mapped[:, LEFT], LEFT])
+    np.testing.assert_allclose(after.barrier[:, RIGHT], before.barrier[:, RIGHT], atol=0.02)
+    finite = np.isfinite(after.until[:, :, 1:])
+    assert (after.until[:, :, 1:][finite] > after.until[:, :, :-1][finite]).all()

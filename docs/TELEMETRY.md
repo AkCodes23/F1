@@ -119,8 +119,10 @@ Raw OpenF1 telemetry stays out of the repository. Fetch it locally to run corner
 uv run python tools/fetch_real_laps.py
 
 # Check corner speeds, braking points, and traces against real data
-uv run python -m f1sim.validate_corners
-uv run python -m f1sim.validate_traces
+uv run python -m f1sim.validate_corners --car f1-2025-calibrated
+
+# Every error of the calibrated car on all circuits, with a limit for each
+uv run python -m f1sim.realism
 
 # Log and replay deterministic full-distance race incidents
 uv run python tools/race_event_log.py Monza 53 1

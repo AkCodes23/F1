@@ -4,25 +4,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from f1sim.car.condition_params import HARD
-from f1sim.race.drivers import RaceDrivers
 from f1sim.race.pitlane import LANE_TO_BOX_M, TEAMS, pit_lane
-from f1sim.race.race import Race
 from f1sim.race.real_pitlanes import real_lane
-from f1sim.race.strategy import Decision
+from f1sim.realism.pits import REAL_LANE_LESS_STOP_S, visit
 from f1sim.track.catalog import load_track
 from f1sim.track.catalog_v2 import CIRCUITS, load_track_v2
 
 if not (Path(__file__).parents[1] / "data/pit_lanes/lanes.json").exists():
     pytest.skip("the real pit lanes are not in this copy", allow_module_level=True)
-
-# Median over a real race of (time between the limit lines - standing time), s. From OpenF1 race books, 2025 races (Las Vegas 2024).
-REAL_LANE_LESS_STOP_S = {"Monza": 22.07, "Silverstone": 26.25, "Spa": 21.0, "Suzuka": 20.93, "Budapest": 19.06,
-                         "Spielberg": 19.05, "YasMarina": 19.26, "Montreal": 21.08, "Austin": 21.51, "Monaco": 21.72,
-                         "Singapore": 21.41, "Jeddah": 17.99, "Shanghai": 20.04, "MexicoCity": 19.87, "SaoPaulo": 20.87, "Imola": 27.61,
-                         "Lusail": 25.79, "Miami": 19.82, "LasVegas": 18.73, "Zandvoort": 15.0,
-                         "Baku": 17.84}  # no stop recorded: published visit of 2025 less 1.97 s, the median difference elsewhere
-
 
 @pytest.fixture(scope="module", params=sorted(CIRCUITS))
 def placed(request):
@@ -78,27 +67,10 @@ def test_an_older_layout_keeps_the_approximate_lane():
     assert not pit_lane(load_track_v2("Monza")[0], side="left").real  # somebody wants it elsewhere
 
 
-def stopping(name, stand_s=None):
-    """One car drives in, stops and leaves again. Returns the race and its record (t, d, speed, distance, inside)."""
-    race = Race(name, cars=1, laps=3, wearing=True, pits=True, fuel=20)
-    race.pits._strategist = lambda now, model: Decision(HARD if not now.used else None, 0.0, "told to")
-    lap, lane = race.sim.tracks[0].length, race.pits.lane
-    start = (lane.entry_s - 600) % lap
-    ideal = race.pits._ideal[np.searchsorted(race.pits._at, start) % len(race.pits._ideal)]
-    race.place(0, distance=start, speed=0.6 * float(ideal))
-    drivers, rows = RaceDrivers(race), []
-    while (not race.pits.stops[0] or race.pits.inside[0] or race.t - rows[-1][0] > 1) and race.t < 120:
-        race.step(drivers.act())
-        rows.append((race.t, race.pits._d[0], race.sim.v[0], race.distance[0], race.pits.inside[0]))
-    for _ in range(80):
-        race.step(drivers.act())
-        assert not race.sim.off[0], "off the road after the exit"
-    return race, np.array(rows, dtype=float)
-
-
 @pytest.mark.parametrize("name", sorted(CIRCUITS))
 def test_a_car_enters_stops_and_leaves(name):
-    race, rows = stopping(name)
+    race, rows, went_off = visit(name)
+    assert not went_off, "off the road after the exit"
     lane, t, d, v, inside = race.pits.lane, *rows[:, [0, 1, 2]].T, rows[:, 4] > 0
     assert race.pits.stops[0] == 1 and not race.out.any() and race.hits.sum() == 0
     limited = inside & (d > lane.limit_start + 3) & (d < lane.limit_end - 3)

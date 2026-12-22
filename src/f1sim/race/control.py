@@ -307,7 +307,7 @@ class RaceControl:
         elif self.state in (SAFETY_CAR, SC_ENDING):
             self.neutral_share = np.where(self.timed, p.vsc_share, p.catch_share)
         if self.race.pits is not None:
-            sc_pit = np.where(self.timed, p.sc_share, p.catch_share) if self.state in (SAFETY_CAR, SC_ENDING) else self.neutral_share
+            sc_pit = np.where(self.timed, p.vsc_share, p.sc_share) if self.state in (SAFETY_CAR, SC_ENDING) else self.neutral_share
             self.race.pits.neutral_share = np.where(np.isfinite(sc_pit), sc_pit, 1.0)
         share = np.minimum(self.neutral_share, self.yellow_share[self.flags[self.sector]])
         self.speed_limit = share * self.ideal[sim.near]

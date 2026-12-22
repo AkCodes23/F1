@@ -275,6 +275,11 @@ class Sky(Effect):
         drive_over(self.bare, self.water, self.marbles, self._last, sim.track_id, self._cell, self._lanes, sim.v, sim.off,
                    sim.free_drive)
 
+    @property
+    def patches(self) -> np.ndarray:
+        """How many patches of CELL_M `water`, `bare` and `marbles` have along each circuit."""
+        return self._cells
+
     def grip_at_speed(self, sim, least: float) -> np.ndarray:
         """Grip of the road under each car, judged for at least this speed: water that is harmless in a slow corner
         floats the tyres at the end of the next straight."""
