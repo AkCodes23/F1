@@ -8,6 +8,7 @@ from f1sim.race.pedal_feel import PedalFeel, PedalParams
 from f1sim.race.realism import RACE_DAY, SEASON, Realism
 from f1sim.sim.batch import BatchSim
 from f1sim.sim.flat_spots import FlatSpotParams, FlatSpots
+from f1sim.sim.dynamics import FORCE
 from f1sim.sim.full import all_effects
 from f1sim.sim.wheels import Wheels
 
@@ -46,6 +47,11 @@ def test_the_inner_front_wheel_locks_first_on_the_way_into_a_corner():
     assert spots.use[0, 0] > spots.use[0, 1] > 0
 
 
+def test_cornering_alone_does_not_make_a_light_touch_of_the_brake_lock_a_wheel():
+    _, spots, seen = stop(-0.05, steer=0.3)
+    assert abs(spots._sim.force[0, FORCE["ay"]]) > 20 and not seen.any()
+
+
 def test_off_unless_asked_for():
     assert not stop(-1.0, params=FlatSpotParams())[2].any()
     assert not RACE_DAY.lock_ups and not SEASON.lock_ups
@@ -61,7 +67,8 @@ def test_bad_numbers_are_refused(bad):
 
 def feet(n=400, **params):
     race = SimpleNamespace(sim=SimpleNamespace(n_cars=n, dt=0.05), seed=3)
-    spots = SimpleNamespace(locked=np.zeros((n, 4)), use=np.zeros((n, 4)), aided=None)
+    spots = SimpleNamespace(locked=np.zeros((n, 4)), aided=None, full=np.zeros((n, 4)))
+    spots.at_full_pedal = lambda: spots.full
     return PedalFeel(race, spots, PedalParams(**params)), spots
 
 
@@ -100,10 +107,9 @@ def test_a_driver_eases_the_pedal_for_the_lightest_tyre():
     foot, spots = feet(spread=0.0)
     everyone = np.ones(400, dtype=bool)
     actions = np.column_stack([np.zeros(400), np.full(400, -0.8)])
-    foot.apply(actions, everyone)
-    spots.use[0] = [1.6, 0.7, 0.5, 0.4]
+    spots.full[0], spots.full[1] = [2.0, 0.9, 0.6, 0.5], 1.0
     out = foot.apply(actions, everyone)[:, 1]
-    assert out[0] == pytest.approx(-0.8 * foot.params.margin / 1.6) and out[1] == -0.8
+    assert out[0] == pytest.approx(-foot.params.margin / 2.0) and out[1] == -0.8
 
 
 def test_the_flag_belongs_to_a_race():

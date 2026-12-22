@@ -144,7 +144,7 @@ class FlatSpots(Effect):
         self._even = np.full((n, 2), 0.5)
         self.aided = np.zeros(n, dtype=bool)             # brakes that never lock for too much pedal; matters with brake_locks
         self.use, self._over = np.zeros((n, 4)), np.zeros((n, 4))  # see sim/brake_use.py; only with brake_locks
-        self._build, self._cond = build_of(sim.car), None
+        self._sim, self._build, self._cond = sim, build_of(sim.car), None
 
     def renew(self, sim, c: int) -> None:
         self.flat[c] = self.locked[c] = self.made[c] = self.deepest[c] = self._driven[c] = 0.0
@@ -171,6 +171,14 @@ class FlatSpots(Effect):
     def shake(self, sim) -> np.ndarray:
         """g, amplitude at the worst wheel. Grows with the speed squared, as an unbalanced wheel does [P]."""
         return self.params.shake_g * self.flat.max(axis=1) * (sim.v / 70.0) ** 2
+
+    def at_full_pedal(self) -> np.ndarray:
+        """Share of what every tyre can hold now that a full pedal would ask for (sim/brake_use.py): what a driver can feel."""
+        asked, sim = np.zeros((len(self.use), 4)), self._sim
+        if self._cond is not None:
+            left = self._even if self._wheels is None else self._wheels._left
+            brake_use(asked, self._cond, sim.force, np.full(len(asked), -1.0), sim.v, left, self._build)
+        return asked
 
     def channels(self) -> tuple[Channel, ...]:
         return (*(Channel(f"flat_spot_{corner}", "tyres", "%", f"flat patch on the {name} tyre, 100 the worst",

@@ -1,13 +1,13 @@
 """A foot that errs: rule drivers press the brake a little harder or softer than they mean to, and lock a wheel now and then.
 
-The plan of the expert (sim/expert.py) knows axles, not wheels: the harder worked front tyre is asked for 0.7 of what it can
-hold in the median braking step and 0.92 in one of ten, but the inner one, light on the way into a corner, for more than it holds
-in 4 of 100 [M, Monza]. So a driver here first eases the pedal to `margin` of what the lightest tyre holds, as a real one does
+The plan of the expert (sim/expert.py) knows axles, not wheels, so the inner front tyre, light on the way into a corner, is at
+times asked for more than it holds. So a driver here first eases the pedal to `margin` of what the lightest tyre holds, as a real one does
 by feel. Nobody hits a pedal force exactly: every time a driver goes to the brakes the pressure is off by a random share, which
 fades as the driver feels the car slow. A wheel locks (sim/flat_spots.py with brake_locks) when a high press meets a light tyre.
 The driver feels it after a moment and lets go a little.
 
-[E] all of it: no public count of lock-ups was found. The spread is set so that a lock-up is a rare mistake.
+[E] all of it: no public count of lock-ups was found. The sizes are set so that a lock-up is a mistake, not a habit:
+3 in 72 laps of Monza and 32 in 72 of Spielberg (3 races of 8 cars and 3 laps each), with flat spots of 0.01 at most.
 Opt-in, `Realism(lock_ups=True)`. Trained models and people keep their own pedal; their brakes are aided instead.
 """
 from __future__ import annotations
@@ -17,12 +17,12 @@ from dataclasses import dataclass
 import numpy as np
 
 ONSET = 0.05                # pedal at which a braking begins, and below which it has ended
-FELT = 0.2                  # share of standing still from which a driver notices a wheel [E]
+FELT = 0.5                  # share of standing still from which a driver notices a wheel [E]
 
 
 @dataclass(frozen=True)
 class PedalParams:
-    margin: float = 0.90         # share of what the lightest worked tyre holds that a driver dares to ask for [E]
+    margin: float = 0.85         # share of what the lightest worked tyre holds that a driver dares to ask for [E]
     spread: float = 0.05         # standard deviation of the press, share of what was meant, for the average driver [E]
     unsteadiest: float = 1.4     # times that for the least skilled; the most skilled has 0.6 [E]
     fades_s: float = 0.8         # s in which an error shrinks to a third [E]
@@ -47,7 +47,6 @@ class PedalFeel:
         self._rng = np.random.default_rng([race.seed, 7])
         self.spread = params.spread * self._rng.uniform(0.6, params.unsteadiest, n)
         self._error, self._braking = np.zeros(n), np.zeros(n, dtype=bool)
-        self._pressed = np.zeros(n)     # pedal of the last step
         self._locked_s, self._locked = np.zeros(n), np.zeros(n, dtype=bool)
         self.lock_ups = np.zeros(n, dtype=np.int64)
 
@@ -63,13 +62,11 @@ class PedalFeel:
         self._react(dt)
         out = actions.copy()
         out[:, 1] = np.where(who & braking, np.clip(self._eased(pedal) * (1 + self._error), -1.0, 0.0), pedal)
-        self._pressed = out[:, 1].copy()
         return out
 
     def _eased(self, pedal: np.ndarray) -> np.ndarray:
-        """`pedal`, no deeper than `margin` of what the tyres held in the last step."""
-        use, pressed = self._spots.use.max(axis=1), np.maximum(-self._pressed, ONSET)
-        return np.maximum(pedal, -np.where(use > 0, self.params.margin * pressed / np.maximum(use, 1e-3), 1.0))
+        """`pedal`, no deeper than `margin` of what the lightest worked tyre holds."""
+        return np.maximum(pedal, -self.params.margin / np.maximum(self._spots.at_full_pedal().max(axis=1), 1e-3))
 
     def _react(self, dt: float) -> None:
         p, locked = self.params, self._spots.locked.max(axis=1) > FELT

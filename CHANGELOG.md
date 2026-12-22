@@ -6,6 +6,7 @@ All notable changes to F1 RL Sim are recorded here in reverse chronological orde
 
 Work in progress after `0.1.0`. Nothing released yet.
 
+- Tyres (`f1-2025-calibrated` only): wear of 20 circuits now follows a real dry race each (12 before), tested by `tools/check_tyres.py` on 42 tyres, 36 in the measured range (24 before); new `tools/fit_tyre_roads.py`; pit wall plans in each circuit's own weather. Single brake discs with telemetry; opt-in lock-ups (`Realism(lock_ups=True)`).
 - Engine power by rpm with the FIA fuel-flow line, and a battery that fades out along a straight while the MGU-H feeds the motor (`f1-2025-calibrated` races); `tools/check_power.py` judges both against real laps.
 - Opt-in: fuel that moves the weight (`fuel_tank`), damage on the side that was hit (`sided_damage`), and a body that rolls over a kerb under one side (`body_roll`), all in `all_effects`.
 - New car `f1-2026`: 350 kW motor with speed taper and override, no MGU-H, 400 kW engine, wings that open on every straight, 768 kg, smaller car and tyres (`car/rules_2026.py`, `sim/motor_2026.py`); `tools/check_2026.py` compares it with the poles of 2026.

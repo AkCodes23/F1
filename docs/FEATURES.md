@@ -42,7 +42,6 @@ pit-lane starts, pit stops in the replay picture, set-up names of parc ferme.
 Telemetry (2026-12-19): an effect lists its channels in `channels()`, a race in `race/telemetry.py`; `viewer/pages.py`
 says what each page of the panel shows and hides what is not computed. Every effect at once, with all pages:
 `python -m f1sim.viewer.grand_prix --track Spielberg --cars 22 --laps 10` (also `--rain`, `--wind`).
-Not simulated, so not shown: single brake discs.
 
 Saving (2026-12-19, `race/saving.py`), one car, 3 laps of Spielberg at pace 0.97: full fuel saving burns 10% less for
 about 1.5 s a lap, full tyre saving wears about 5% less for about 1.2 s a lap. The test asks for 3% less wear: the size of
@@ -407,3 +406,16 @@ Melbourne: our car of 2026 is still too fast, most of all at Monza (0.5% slower 
 real cars must save and a plan that is too good, drag, and tyres. The rule driver finishes three laps on each of seven circuits, at a grip margin of
 0.85 (Budapest: 0.88); at 0.92 it goes off at Silverstone and Spa. Not there: races with it (PowerUnit's modes and Garage assume 2025), override given by the race,
 start rules, zones as the FIA draws them.
+
+## Tyres of 20 races, single brake discs, lock-ups (2026-12-22)
+
+| What | Where | Default | Marks |
+|---|---|---|---|
+| How fast each circuit uses up tyres, from 20 dry races instead of 12 | `car/compounds.py` (`measured`), `realism/tyres.py`, `tools/fit_tyre_roads.py` | on for `f1-2025-calibrated` | [M] losses, [F] one factor per circuit |
+| Pit wall plans in the usual weather of each circuit | `tools/make_tyre_plans.py`, `race/tyre_plans.py` | on | from the simulated tyres |
+| Temperature of each brake disc, channels `brake_temp_fl` to `rr` | `sim/discs.py`, `sim/brake_use.py` | on; changes nothing else | [P] shares, [E] ducts |
+| Brake ducts `Discs.fit`, less air behind another car | `all_effects(dirty_air_brakes=True)` | off | [E] |
+| Wheels that lock, drivers whose foot errs | `Realism(lock_ups=True)`, `sim/flat_spots.py`, `race/pedal_feel.py` | off | [P] when, [E] sizes |
+
+The discs of one axle stay within 2 C of each other in a clean race: both calipers press equally, and a gap opens only past the limit of a tyre.
+What the tyre data can and cannot say: `docs/CALIBRATION.md`, "Tyre life".

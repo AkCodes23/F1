@@ -363,3 +363,41 @@ the values above on both circuits, not wings per circuit.
 2. Wings per circuit, from the drag column above.
 3. Find how close a real driver comes to the ideal lap from something better than simulated drivers on one circuit.
 4. Judge pace on a circuit whose shape fits the real lap better than Spielberg's.
+
+## Tyre life (2026-12-22)
+
+**No cliff in the data.** Within the stints of 21 dry races (OpenF1, fuel taken out), the loss per lap fell with age for 15 of 42 tyres, rose for
+5 and did not change measurably for 22 (95%, whole stints drawn again) [M]. The simulated tyre behaves alike: heat takes most at first. So a `life` of 70
+laps in `race/tyre_plans.py` ("never falls off faster than it always lost") is neither an error of the wear model nor of the conversion;
+the straight line of the pit wall costs 0.15 s per race against the exact curve. Teams stop because of the steady loss, long before any cliff.
+Drivers stop before a tyre is finished, so the data cannot show what comes after.
+
+**Eight races were on disk but unused.** With the old factors only 4 of their 16 tyres fell in the 95% range. Now each circuit has its own:
+
+| Loss per lap of age | before | after |
+|---|---|---|
+| the 25 tyres judged so far, in the 95% range | 19 | 21 |
+| the same, over all ways to measure | 23 | 22 |
+| all 42 tyres | 24 | 36 |
+| stints shorter than the longest real one, same circuits | 2 | 2 (Jeddah C3 48 of 49, YasMarina C3 41 of 42) |
+| ... circuits added | - | 1 (SaoPaulo C3 40 of 52) |
+
+These are fits: each circuit has one free number. The only blind test is how compounds differ: fitted to the 12 old races, one step
+softer loses 1.30 times as much in the 8 new ones, really 1.34 +- 0.17. A life counts to 2.5 s of loss [E]; SaoPaulo's real C3 lost more than that itself.
+
+**Nothing known beforehand predicts a circuit.** Error on a circuit left out of the fit, s per lap (same 42 tyres): one constant 0.033, abrasion class
+0.034, sliding energy per lap 0.033, road temperature 0.036, lap length 0.034, start pressures 0.035. On the 13 circuits with a published abrasion
+rating (1 to 5): constant 0.034, rating 0.036, without Sakhir 0.019 and 0.020. How strongly heat ages the rubber (doubling every 12 C to never) moves it only
+between 0.031 and 0.037. So energy and temperature were not made the driver of wear. What is left are compounds that swap places between
+races: Montreal's C5, Singapore's C3, and mediums that lose twice as much as hards in YasMarina and Shanghai. No law with one step for all can hold both.
+
+**Strategy.** The best plan on the simulated tyres (circuit's pit loss, race distance) has as many stops as most cars really made in 14 of 20 races
+[M, OpenF1 stints], 13 before. Mexico City and Sao Paulo became two-stop races, as they were; Miami became one too, which it was not. Wrong:
+Budapest, Miami, Singapore, YasMarina (two for one, by 3 to 4 s), Imola (one for two), Montreal (safety car stops). The plans use the soft, real teams the
+hard: in the race a softer tyre gains 0.22 s a step, ours 0.34 (22 gaps).
+
+**Grip of the asphalt** (goal: explain the 5% at Sakhir, MexicoCity, SaoPaulo). Pirelli's rating of asphalt grip, 1 to 5 [R, second hand]: Sakhir 3
+(pitpass.com/71965), MexicoCity 2, Austin 3 (coffeecornermotorsport.com), Budapest 3 (blog.f1livepulse.com), SaoPaulo, Monza, Spa, Shanghai 3, Silverstone 4
+(github.com/MoYuSOwO/stintegy-evo/pull/98). Spa and SaoPaulo have the same rating and 0.2% and 4.7% of error. Left-out error of the ideal lap on these nine: constant 2.05%,
+rating 2.05%, compound of the weekend 2.11%, both 2.09%. No help, so nothing was adopted. Ratings of Spielberg, Suzuka, Montreal and
+Catalunya were not found as text.
