@@ -20,8 +20,8 @@ from scipy.spatial import cKDTree
 
 OUT = DATA / "tracks_v2"
 MEASURED_BEFORE = ("Catalunya", "YasMarina", "Melbourne")   # older layout measured by TUMFTM, most of the lap unchanged
-STREETS = ("Baku", "Singapore", "Monaco")                   # run on public roads: their centre and lanes count too
-CIRCUITS = (*MEASURED_BEFORE, *STREETS, "Imola", "Jeddah", "Lusail", "Miami", "Zandvoort")  # not Las Vegas, see SOURCE.md
+STREETS = ("Baku", "Singapore")                             # run on public roads: their centre and lanes count too
+CIRCUITS = (*MEASURED_BEFORE, *STREETS, "Imola", "Jeddah", "Lusail", "Miami", "Zandvoort")  # not Monaco, Las Vegas: see SOURCE.md
 LANE_M = 3.25             # m, a lane of a city road is 3.0 to 3.5 [R]
 WALLS_TAKE_M = 1.0        # m, race walls and their feet stand on the road, both sides together [E]
 MOST_M = 15.0             # m, no wider than this from lanes alone: more lanes are partly fenced off [E]
@@ -32,7 +32,7 @@ STREET_BEND = 1 / 80      # 1/m: in sharper bends two streets meet in a point, w
 JUMP_PRICE, FAR_PRICE, STREET_PRICE, NONE_PRICE = 1.0, 0.03, 0.3, 1.5  # of the path through the candidates
 SMOOTH_M = 5.0            # one standard deviation: takes the corners out of drawn polylines
 WIDTH_SMOOTH_M = 10.0     # one standard deviation; Appendix O lets the width of a new circuit change by 1 m over 20 m [R]
-LEAST_SIDE_M = 2.5        # the axis stays this far inside the road
+LEAST_SIDE_M = 3.0        # the axis stays this far inside the road, so that a grid slot fits on either side of it [E]
 
 
 @dataclass(frozen=True)

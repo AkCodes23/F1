@@ -122,8 +122,6 @@ def test_gradient_is_physical_and_continuous_over_the_line(loaded):
 
 def test_banking_only_where_published_and_outside_edge_is_higher(loaded):
     track, _, banking = loaded
-    if track.name in ("Austin", "Miami"):  # measured from the air: tests/test_build_heights.py
-        return
     peak = {"Jeddah": 12.0, "YasMarina": 5.0, "Zandvoort": 18.0}.get(track.name, 0.0)
     assert np.abs(banking).max() == pytest.approx(peak, abs=0.1)
     banked = np.abs(banking) > 0.5 * peak if peak else np.zeros(len(banking), bool)

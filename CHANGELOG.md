@@ -6,7 +6,7 @@ All notable changes to F1 RL Sim are recorded here in reverse chronological orde
 
 Work in progress after `0.1.0`. Nothing released yet.
 
-- Road edges of eleven circuits now vary along the lap and come from maps and older surveys, height and crossfall of Austin and Miami from public lidar, and the ideal lap between walls keeps the whole car inside the lines.
+- Road edges of ten circuits now vary along the lap and come from maps and older surveys, height of Austin and Miami from public lidar, and the ideal lap between walls keeps the whole car inside the lines.
 - Added a 30 fps Spielberg 3D viewer POV overtaking video (`docs/images/race-pov-battle.mp4`, `1280x720`, `7.65 MB`) and inline animated README preview (`docs/images/race-pov-preview.gif`, `640x360`, `4.29 MB`) linked from `README.md`.
 - Retrain all six active RL algorithms across 12 circuits on Modal so models drive without falling back to rules on unseen tracks.
 - Follow the opt-in car physics roadmap in `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md` and RL roadmap in `docs/CLOUD_RL_PLAN_2026-12-21.md`.

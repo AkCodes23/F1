@@ -34,7 +34,7 @@ class Circuit:
 OLDER = "edges measured on the older layout where the road is the same"
 MAPPED = "edges from map and lanes, otherwise widths estimated from one FIA figure"
 LINE_15 = "; start line good to about 15 m"
-START_LINE = "widths estimated from one FIA figure, centre from the map" + LINE_15
+START_LINE = "widths estimated from one FIA figure" + LINE_15
 
 CIRCUITS: dict[str, Circuit] = {
     "Monza": Circuit("Monza, Italy", 5793, 78.792, 2025,

@@ -312,13 +312,14 @@ Additional updates on 2026-12-21:
 
 See `docs/CLOUD_RL_PLAN_2026-12-21.md` and `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
 
-## Road edges, crossfall and walls (2026-12-22)
+## Road edges, heights and walls (2026-12-22)
 
-- **Edges that vary along the lap (`tools/build_widths.py`).** Eleven circuits had one width all round. Catalunya, Yas Marina and Melbourne now have
+- **Edges that vary along the lap (`tools/build_widths.py`).** Ten circuits had one width all round. Catalunya, Yas Marina and Melbourne now have
   the edges measured on their older layout where the road is the same [M]; Baku and Singapore follow the mapped centre and its lanes [P];
-  Monaco, Jeddah, Miami, Imola, Lusail and Zandvoort the mapped centre with the published figure [R]/[E]. x, y and all stations
+  Jeddah, Miami, Imola, Lusail and Zandvoort the mapped centre with the published figure [R]/[E]. x, y and all stations
   are unchanged. `data/tracks_v2/widths.json` marks every stretch as measured, derived or estimated.
-- **Height and crossfall from the air (`tools/build_heights.py`, `tools/raster.py`).** Austin and Miami, public 1 m lidar [M].
+- **Height from the air (`tools/build_heights.py`, `tools/raster.py`).** Austin and Miami, public 1 m lidar [M]. Their banking is measured too but
+  not in the files, see `data/tracks_v2/SOURCE.md`.
 - **The whole car stays inside the walls (`track/road.py`, `least_margin`).** The ideal lap of Monaco, Singapore, Jeddah, Baku and Las Vegas keeps the
   car's centre at least 1.0 m (half a car [R]) from the white line. Elsewhere the centre may still run on the line.
 

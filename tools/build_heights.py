@@ -1,11 +1,11 @@
 """Height and banking of a circuit from a laser survey of the ground.
 
-    .venv/Scripts/python.exe tools/build_heights.py Austin [--raster FILE] [--write]
+    .venv/Scripts/python.exe tools/build_heights.py Austin [--raster FILE] [--write [--banking]]
 
 --raster: a 1 m terrain model as GeoTIFF or .asc, in UTM metres. Austin and Miami need
 none: of the USGS tile only the part round the circuit is read over the network, about 20 MB, and kept in data/local/heights.
-Prints how the survey compares with the heights we have. With --write the height and the
-banking beyond the usual fall of a road (`beyond_usual`) go into data/tracks_v2/<circuit>.csv; x, y and the widths stay.
+Prints how the survey compares with the heights we have. With --write the height goes into
+data/tracks_v2/<circuit>.csv, with --banking also the banking beyond the usual fall of a road (`beyond_usual`); the rest stays.
 
 Banking is the slope of a plane through the points of the road round each station, so a crown in the middle cancels out. The survey
 is laid on our road with the f1-circuits outline and, where OpenStreetMap has the road, moved on to it (tools/build_runoff.py).
@@ -153,6 +153,7 @@ def main() -> None:
     parser.add_argument("circuit", choices=OUTLINES)
     parser.add_argument("--raster", help="a .tif or .asc file of your own")
     parser.add_argument("--write", action="store_true")
+    parser.add_argument("--banking", action="store_true", help="write the banking too")
     args = parser.parse_args()
     if not args.raster and args.circuit not in SURVEYS:
         parser.error(f"no survey is known for {args.circuit}; download one and name it with --raster")
@@ -174,7 +175,9 @@ def main() -> None:
         here = (at >= start) & (at < start + 250)
         print(f"  {start:5} m  banking {tilt[here].min():+5.1f} to {tilt[here].max():+5.1f}")
     if args.write:
-        table[:, 4], table[:, 5] = z, beyond_usual(tilt)
+        table[:, 4] = z
+        if args.banking:
+            table[:, 5] = beyond_usual(tilt)
         with open(path, "w", newline="") as file:
             file.write("# x_m,y_m,w_tr_right_m,w_tr_left_m,z_m,banking_deg\n")
             file.writelines(",".join(f"{v:.6f}" for v in row) + "\n" for row in table)

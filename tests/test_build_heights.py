@@ -85,11 +85,10 @@ def test_only_what_exceeds_the_usual_fall_of_a_road_is_kept():
     assert heights.beyond_usual(np.array([-4.29, -1.0, 0.0, 1.2, 2.29])) == pytest.approx([-3.0, 0, 0, 0, 1.0], abs=0.01)
 
 
-def test_the_surveyed_circuits_keep_their_steep_places():
-    _, _, austin = load_track_v2("Austin")
-    assert 2 < np.abs(austin).max() < 4 and np.median(np.abs(austin)) < 0.3
-    _, _, miami = load_track_v2("Miami")
-    assert np.abs(miami).max() < 2
+def test_the_heights_of_austin_are_those_of_the_survey():
+    """Published: 30.9 m between the lowest and the highest point (formula1.com). The car's own log gave 30.0."""
+    table = np.loadtxt(heights.DATA / "tracks_v2" / "Austin.csv", delimiter=",", comments="#")
+    assert np.ptp(table[:, 4]) == pytest.approx(30.9, abs=0.3)
 
 
 # ------------------------------------------------------------------ files
