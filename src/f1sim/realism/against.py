@@ -22,9 +22,11 @@ def compare(before: dict, now: dict) -> dict:
         kind = "small" if abs(b["size"] - a["size"]) < CLEAR * scale else "better" if b["size"] < a["size"] else "WORSE"
         changed.append({"id": i, "before": a["size"], "now": b["size"], "unit": b["error_unit"], "kind": kind,
                         "verdict": [a["verdict"], b["verdict"]], "by": round((b["size"] - a["size"]) / scale, 4)})
-    lost = [i for i in both if new[i]["verdict"] == MISSING != old[i]["verdict"]]
+    lost = [i for i in both if new[i]["verdict"] == MISSING != old[i]["verdict"] and i not in other]
+    asked, sections = {c["circuit"] for c in now["circuits"]}, {f["section"] for f in new.values()}
+    gone = [i for i in set(old) - set(new) if old[i]["where"] in asked and old[i]["section"] in sections]  # the rest was not asked for
     return {"compared": len(both) - len(other), "over_other_circuits": other, "changed": sorted(changed, key=lambda c: (-abs(c["by"]), c["id"])), "no_longer_measured": lost,
-            "only_before": sorted(set(old) - set(new)), "only_now": sorted(set(new) - set(old))}
+            "only_before": sorted(gone), "only_now": sorted(set(new) - set(old))}
 
 
 def as_text(told: dict, shown: int = 40) -> str:
