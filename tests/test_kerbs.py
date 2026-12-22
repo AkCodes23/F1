@@ -6,10 +6,10 @@ import pytest
 
 from f1sim.car.params import CARS
 from f1sim.sim.batch import BatchSim
-from f1sim.sim.full import all_effects
+from f1sim.sim.runoff import RunOff
 from f1sim.track.catalog import load_track
 from f1sim.track.catalog_v2 import CIRCUITS, WAITING, load_track_v2
-from f1sim.track.kerbs import FILE, bends, kerb_types, load_kerbs
+from f1sim.track.kerbs import FILE, STEP_M, bends, kerb_types, load_kerbs
 from f1sim.track.mesh import LINE_LIFT_M, build_track_meshes
 from f1sim.track.runoff import LEFT, RIGHT
 
@@ -64,7 +64,7 @@ def test_an_older_layout_keeps_its_kerbs():
 
 @pytest.mark.parametrize("name", ("Monza", "Spielberg", "Jeddah"))
 def test_the_picture_shows_the_heights_the_wheels_feel(name):
-    sim = BatchSim([name], 1, "f1-2025-calibrated", effects=all_effects(corrected=True))
+    sim = BatchSim([name], 1, "f1-2025-calibrated", effects=[RunOff()])
     sim.free_drive = True
     track, kerbs, types = sim.tracks[0], load_kerbs(sim.tracks[0]), kerb_types()
     mesh, half = build_track_meshes(track)["kerbs"], CARS["f1-2025-calibrated"].track_width / 2
@@ -72,7 +72,7 @@ def test_the_picture_shows_the_heights_the_wheels_feel(name):
     for side in (LEFT, RIGHT):
         full = (kerbs.size[:, side] == 1) & (np.array([t.max() for t in types.heights])[kerbs.kind[:, side]] >= 0.03)
         for i in np.flatnonzero(full & np.roll(full, -1))[::7]:
-            beyond = 0.7
+            beyond = STEP_M * types.heights[kerbs.kind[i, side]].argmax() - 0.02
             edge, out = (track.left, track.normal) if side == LEFT else (track.right, -track.normal)
             spot = edge[i] + out[i] * beyond
             away = np.hypot(*(mesh.vertices[:, [0, 2]] - spot).T)
