@@ -48,6 +48,7 @@ SETTLE_ROUNDS = 40
 BLOCK = 16        # cars that one thread takes at a time
 EXTRA_MASS, SLOPE, BANK, HEAVE, DRAG = (COND[name] for name in ("extra_mass", "slope", "bank", "heave", "drag"))
 LIFT_FRONT, LIFT_REAR, AX, AY = COND["lift_front"], COND["lift_rear"], FORCE["ax"], FORCE["ay"]
+NO_RISE = np.zeros((0, 4))  # the kerbs of track/road.py, all alike, instead of those of track/kerbs.py
 SETUP = ("static_front", "static_rear", "stiff_front", "stiff_rear")  # what a team changes between sessions
 SWITCHES = ("roll", "kerbs", "porpoising")
 
@@ -80,7 +81,7 @@ class RideParams:
     plank: float = 0.006             # m, height at which the plank touches the road [E]
     plank_stiff: float = 4e6         # N/m [E]
     plank_friction: float = 0.3      # [E]
-    kerb_height: float = 0.03        # m at the outer edge; rises evenly from the white line [E]
+    kerb_height: float = 0.03        # m at the outer edge; rises evenly from the white line [E]. With RunOff: 0 is off, no more
     kerb_climb: float = 1.0          # m travelled while a wheel climbs or drops most of the way [E]
     roughness: float = 0.0           # m rms, bumps of the road; 0 is off, 0.001 to 0.002 is a bumpy circuit [E]
     reference_speed: float = 55.0    # m/s, steady state in which the lift factors are 1
@@ -216,7 +217,7 @@ def bounce(body, flow, kerb, mean, push, down, kerb_under, seal, speed, s, lap, 
 
 @njit(cache=True)
 def ride_cars(first, last, cond, body, flow, kerb, roll, mean, split, h, b, v, vy, s, force, actions, drs_allowed, drs_zone,
-              track_id, near, heading, lateral, left, right, n, length, theta, kerb_at):
+              track_id, near, heading, lateral, left, right, n, length, theta, kerb_at, rise):
     """One control step of the cars from `first` up to `last`: what acts on the body, its motion, what the car feels."""
     push, down, under, room = np.zeros(2), np.zeros(2), np.zeros(2), np.zeros((5, 4))
     for c in range(first, last):
@@ -237,7 +238,9 @@ def ride_cars(first, last, cond, body, flow, kerb, roll, mean, split, h, b, v, v
         # Share of the floor's work left when its inner edge rises. The lean is the steady one for the cornering force.
         roll[c] = mass * (force[c, AY] + GRAVITY * np.sin(cond[c, BANK])) * b.lean
         seal = 1 / (1 + (b.leak * roll[c]) ** 2)
-        if b.kerb_height > 0:
+        if b.kerb_height > 0 and len(rise):  # sim/runoff.py has looked under every wheel
+            under[0], under[1] = 0.5 * (rise[c, 0] + rise[c, 1]), 0.5 * (rise[c, 2] + rise[c, 3])
+        elif b.kerb_height > 0:
             kerb_rise(c, under, track_id, near, heading, lateral, left, right, n, length, theta, kerb_at, b)
         felt = mean[c]
         k = track_id[c]
@@ -256,15 +259,15 @@ def ride_cars(first, last, cond, body, flow, kerb, roll, mean, split, h, b, v, v
 
 @njit(cache=True, parallel=True)
 def ride_all(many, cond, body, flow, kerb, roll, mean, split, h, b, v, vy, s, force, actions, drs_allowed, drs_zone,
-             track_id, near, heading, lateral, left, right, n, length, theta, kerb_at):
+             track_id, near, heading, lateral, left, right, n, length, theta, kerb_at, rise):
     if many:
         for k in prange((len(cond) + BLOCK - 1) // BLOCK):
             ride_cars(k * BLOCK, min((k + 1) * BLOCK, len(cond)), cond, body, flow, kerb, roll, mean, split, h, b, v, vy, s,
                       force, actions, drs_allowed, drs_zone, track_id, near, heading, lateral, left, right, n, length, theta,
-                      kerb_at)
+                      kerb_at, rise)
     else:
         ride_cars(0, len(cond), cond, body, flow, kerb, roll, mean, split, h, b, v, vy, s, force, actions, drs_allowed,
-                  drs_zone, track_id, near, heading, lateral, left, right, n, length, theta, kerb_at)
+                  drs_zone, track_id, near, heading, lateral, left, right, n, length, theta, kerb_at, rise)
 
 
 @njit(cache=True)
@@ -324,7 +327,7 @@ class Ride(Effect):
         ride_all(sim.n_cars >= kernel.PARALLEL_FROM, cond, self.body, self.flow, self.kerb, self.roll, self._mean, self._split,
                  sim.dt / SUBSTEPS, self._build, sim.v, sim.vy, sim.s, sim.force, actions, sim.drs_allowed, sim._drs,
                  sim.track_id, sim.near, sim.heading, sim.lateral, sim.left, sim.right, sim._n, sim._length, sim._theta,
-                 sim._kerb)
+                 sim._kerb, NO_RISE if sim.runoff is None else sim.runoff.rise)
 
     @property
     def height(self) -> np.ndarray:
