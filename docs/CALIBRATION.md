@@ -2,6 +2,7 @@
 
 Measured 2026-12-20. The car "f1-2025" was left as it is: old results and trained drivers belong to it.
 
+    python -m f1sim.realism                       every error of the car that races, on all circuits, with a limit for each (see FEATURES.md)
     python -m f1sim.calibrate                     the calibrated car: ideal and driven laps against real ones
     python -m f1sim.calibrate --car f1-2025       another car
     python -m f1sim.calibrate --tyres             the fit of the tyre grip (some minutes)
@@ -114,6 +115,34 @@ high; these laps cannot tell.
 | Baku | width estimated | 100.20 | 90.76 | 93.85 | 96.55 | 99.54 |
 
 Lap time was never fitted.
+
+## Which ideal lap
+
+Found 2026-12-22: `validate_corners --car f1-2025-calibrated` gave 82.74 s at Monza and 66.78 s at Spielberg, the table above 78.57 and 64.18.
+Same car, same speed calculation. What differs, one step at a time, ideal lap in s:
+
+| | Monza | Spielberg |
+|---|---|---|
+| `validate_corners` and `validate` before: line of least curvature, 0.7 m from the white lines, one set of wings | 82.74 | 66.78 |
+| flap placed by metres along the road instead of by share of the lap | 82.79 | 66.83 |
+| the line of least lap time (`track/fast_line.py`) instead of that of least curvature | 80.07 | 65.07 |
+| the car's centre up to the white line instead of 0.7 m from it: `calibrate`, and the table above | 78.57 | 64.17 |
+| the wings of the circuit (`car/wings.py`), which the car has in every race | **78.15** | **64.33** |
+| Real | 78.79 | 63.97 |
+
+So two thirds of the gap is the line, one third the margin, and the wings hardly matter for the lap (at Monza they take 0.4 s off, at Spielberg they add 0.2).
+**The last row is the car's limit**, and `f1sim.realism` uses it, for three reasons:
+
+- A limit is the best that can be done. The line of least curvature is not: with "f1-2025" its ideal lap at Spielberg is 64.73 s, and the trained driver fasttd3 drove
+  that car round in 63.05 s.
+- The grip of this car was fitted on the fastest line with 0 m. Judged on a slower line it looks 5% too slow, and more grip would be the wrong answer.
+- The car that races has the wings of the circuit.
+
+`validate_corners` and `validate` now do the same for the corrected car and give the same laps. `--line curvature` brings the old numbers back. For "f1-2025" nothing changed: it
+was fitted on that line, and only there its numbers mean something. `calibrate` and `validate_car` still use one set of wings, because the fit did.
+
+Not certain: the 0 m is an assumption [E] (see "Noise and method"), worth 1.5 s at Monza and 0.9 s at Spielberg. The search for the line ends up to 0.4 s apart from
+different starts [M]. The air of the circuit is not in it: the report shows that lap beside it.
 
 ## How the grip was found
 

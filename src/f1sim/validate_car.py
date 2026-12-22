@@ -1,6 +1,6 @@
 """Which numbers of the dynamic car disagree with real laps, measured the same way in both.
 
-    python -m f1sim.validate_car                           the car as it is, on all 16 circuits
+    python -m f1sim.validate_car                           the car as it is, on all circuits
     python -m f1sim.validate_car Monza Suzuka --margin 0.7
     python -m f1sim.validate_car --set brake_force=3.1e4   try other values (nothing is written)
     python -m f1sim.validate_car --proposed                the values proposed in docs/CALIBRATION.md
@@ -28,6 +28,7 @@ from scipy.signal import savgol_filter
 
 from f1sim.car.dynamic import AIR_DENSITY, DynamicCar
 from f1sim.car.params import CARS, GRAVITY, HillsAlong, speed_profile
+from f1sim.car.race_car import race_car
 from f1sim.track.fast_line import cached_fast_line
 from f1sim.track.line import Line, line_through
 from f1sim.track.road import circuits, load_road
@@ -35,7 +36,7 @@ from f1sim.validate import CORNER_WINDOW_M, DRS_OPEN, FITTED_ON, REFERENCE, corn
 from f1sim.validate_traces import BRAKE_ON, Trace, drive, flying_lap, real_trace, seen_like
 
 CHECK = ("Silverstone", "Suzuka")                 # never used to choose a value
-MEASURED_WIDTH = ("Spa", "Montreal", "Austin")    # widths from TUMFTM, as on the fit and check circuits
+MEASURED_WIDTH = ("Spa", "Montreal", "Austin", "Shanghai", "MexicoCity", "SaoPaulo")  # widths from TUMFTM, as on fit and check circuits
 GROUPS = ("fit", "check", "other", "wide?")
 REAL_MARGIN_M = 0.0      # centre of the car to the white line that real drivers use at the limit [E], see `edge_use`
 STEP_S = 0.1
@@ -83,18 +84,24 @@ def ideal_on(circuit: str, car: DynamicCar, margin: float) -> Trace:
     return ideal_along(circuit, car, cached_fast_line(load_road(circuit, car), car, margin))
 
 
+def limit_lap(name: str, circuit: str) -> Trace:
+    """The real limit of the car called `name` in CARS as it races at `circuit`: with the wings of the circuit if it has any, on its
+    fastest line, its centre up to the white line. The report (f1sim.realism) and validate_corners judge the corrected car by this."""
+    return ideal_on(circuit, race_car(name, circuit), REAL_MARGIN_M)
+
+
 def line_of(circuit: str, lap: Trace) -> Line:
     track, grid = (road := load_road(circuit, CARS["f1-2025"]).track), np.arange(0, road.length, 4.0)
     return line_through(track, np.column_stack([
         gaussian_filter1d(np.interp(grid, lap.s, c, period=track.length), 2, mode="wrap") for c in (lap.x, lap.y)]))
 
 
-def ideal_along(circuit: str, car: DynamicCar, line: Line) -> Trace:
-    """The car's ideal lap on a line, with the pedals that its forces need."""
+def ideal_along(circuit: str, car: DynamicCar, line: Line, hilly: bool = True) -> Trace:
+    """The car's ideal lap on a line, with the pedals that its forces need. `hilly=False` leaves out hills and banking."""
     road = load_road(circuit, car)
     hills, (real, flap) = HillsAlong(road, line), real_of(circuit)  # DRS where the real driver used it
     flap = flap[np.clip(np.searchsorted(real.s, line.station_s), 0, len(flap) - 1)]
-    v, accel, seconds = speed_profile(line, car, flap, hills)
+    v, accel, seconds = speed_profile(line, car, flap, hills if hilly else None)
     force = (accel + GRAVITY * np.sin(hills.slope) + car.drag_force(v) / car.mass) * car.mass * car.rotating
     ds, unknown = line.length / len(v), np.full(len(v), np.nan)
     s = np.unwrap(line.station_s, period=road.track.length)
@@ -369,7 +376,7 @@ def changed(car: TrialCar, settings: list[str]) -> TrialCar:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     known = list(circuits(CARS["f1-2025"]))
-    parser.add_argument("circuits", nargs="*", metavar="circuit", help="default: all 16")
+    parser.add_argument("circuits", nargs="*", metavar="circuit", help="default: all")
     parser.add_argument("--margin", type=float, default=REAL_MARGIN_M, help="m from the car's centre to the white line")
     parser.add_argument("--set", nargs="*", default=[], metavar="name=value")
     for flag in ("--proposed", "--edges", "--fit"):
