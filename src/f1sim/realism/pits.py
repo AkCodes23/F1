@@ -16,7 +16,7 @@ REAL_LANE_LESS_STOP_S = {"Monza": 22.07, "Silverstone": 26.25, "Spa": 21.0, "Suz
                          "Lusail": 25.79, "Miami": 19.82, "LasVegas": 18.73, "Zandvoort": 15.0,
                          "Baku": 17.84}  # no stop recorded: published visit of 2025 less 1.97 s, the median difference elsewhere
 LANE_LIMIT_S = 1.6       # [E] as in tests/test_real_pitlanes.py
-LANE_RESOLUTION_S = 0.5  # [E] the limit lines are known to a few metres, and OpenF1 does not say how it times the lane
+LANE_RESOLUTION_S = 0.5  # [E] The limit lines are known to a few metres, and OpenF1 does not say how it times the lane
 # 567 stops of 23 races of 2024 and 2025 with a standing time, those of 7 s and more left out [M], see race/slow_stops.py
 REAL_STAND = {"median": 2.6, "mean": 2.8, "slowest tenth starts at": 3.7}
 STAND_LIMIT_S, STAND_RESOLUTION_S = 0.2, 0.1  # [E]; the real figures are rounded to 0.1 s [M]

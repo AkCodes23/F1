@@ -54,9 +54,10 @@ def _table(figures: list[dict]) -> list[str]:
 
 
 def _row(f: dict) -> str:
-    if f["real"] is None:
-        return f"| {f['what']} | {f['where']} | - | - | - | - | - | - | 0 | {f['verdict']}: {f['note']} |"
-    unit, digits = f["error_unit"], 1 if f["error_unit"] in ("%", "km/h", "m", "kW") else 2
+    if f["ours"] is None:  # the real figure may be known all the same
+        real = "-" if f["real"] is None else f"{f['real']:.2f} {f['unit']}"
+        return f"| {f['what']} | {f['where']} | {real} | - | - | - | - | - | 0 | {f['verdict']}: {f['note']} |"
+    unit, digits = f["error_unit"], 1 if f["error_unit"] in ("%", "km/h", "m", "kW") else 3 if f["error_unit"] == "s/lap" else 2
     space = "" if unit == "%" else " "
     show = lambda x, sign="": "-" if x is None else f"{x:{sign}.{digits}f}{space}{unit}"
     return (f"| {f['what']} | {f['where']} | {f['real']:.{_digits(f)}f} {f['unit']} | {f['ours']:.{_digits(f)}f} | {show(f['error'], '+')} | "

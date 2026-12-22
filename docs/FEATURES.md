@@ -311,3 +311,25 @@ Additional updates on 2026-12-21:
 - **Remote cloud training launcher (`tools/cloud_train.py`).** Lazy-loaded Modal runner generating 30 tuning jobs (5 variants times 6 active algorithms, excluding `crossq`, holding out `Silverstone` and `Suzuka`) and 18 multi-seed final jobs with `--upgraded --randomise --race-focus --decay`.
 
 See `docs/CLOUD_RL_PLAN_2026-12-21.md` and `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
+
+## The realism report (2026-12-22)
+
+`python -m f1sim.realism [--quick] [--circuits Monza Spa] [--against old.json] [--races folder] [--jobs 2] [--out out]` (package `realism/`) prints and writes
+`out/realism.json` and `out/realism.md`: how far `f1-2025-calibrated` is from real data on all 23 circuits. Two runs give the same figures.
+
+| Part | Ours | Real | Limit |
+|---|---|---|---|
+| Lap time | ideal lap with the wings of the circuit on the fastest line (CALIBRATION.md, "Which ideal lap") | best qualifying lap 2023-2025 [M] | 3%, set by the owner |
+| Corners: slowest speed and time, slow, medium, fast | same lap | same lap | 5% [E] |
+| Straights: speed at their end, top speed | same lap | same lap; the wings were set from it | 5 km/h [E] |
+| Braking and driving out | same lap | same lap | 10%, brake point 10 m [E] |
+| Power at the wheels by time at full throttle | flying lap of the race driver, alone, every effect on | 11 cars [M], CALIBRATION.md | 15 kW; over 9 s: 5 kW outside 536 to 574 [E] |
+| Pit lane and standing time | one stop; table of `race/slow_stops.py` | race medians [M] | 1.6 s, 0.2 s [E] |
+| Tyres: loss per lap, longest stint, pace gaps | `sim/tyre_laps.py` | `realism/tyres.py`, shared with `tools/check_tyres.py` [M] [R] | range over all ways to measure [M] |
+| Overtakes, safety cars | only with `--races`: files of `tools/race_event_log.py` | lap times of 20 dry races [M] | 2 per 100 car-laps, 10% [E] |
+
+- `--quick` leaves out everything below the braking row. A circuit takes under a second with a known racing line; a changed car or road needs a new line, about a minute.
+- The verdict goes by the mean *size* of the misses, so errors of both signs do not cancel. `?` marks a verdict that the resolution of the data could turn.
+- Circuits are grouped: fitted on, check (Silverstone, Suzuka), other measured widths, estimated widths. Each row of the JSON names its source.
+- Without `data/reference` or `data/local/openf1` the figures concerned say `no data` and why; the rest is still made.
+- Tyre loss, standing time and straights were fitted to the same data they are compared with: a pass there shows that nothing broke, not that it is right.

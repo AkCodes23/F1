@@ -1,7 +1,7 @@
 """Power at the wheels at full throttle, by how long the throttle has been open, in the mode in which the car races.
 
 Real: OpenF1 race laps, drag taken out with the qualifying laps of the same cars and scaled so that their qualifying power is the 625 kW
-of our car (docs/CALIBRATION.md, "Power unit"). Ours: one flying lap of the rule-based driver on each circuit with every effect on.
+of our car (docs/CALIBRATION.md, "Power unit"). Ours: one flying lap of the rule-based race driver, alone on each circuit with every effect on.
 """
 from __future__ import annotations
 
@@ -18,32 +18,27 @@ WHOLE = "whole lap"
 REAL_KW = {"fit": (590, 614, 612, 594, 574, 600), "check": (601, 596, 571, 582, 536, 599)}  # [M], the last is WHOLE
 END_KW = (536.0, 574.0)      # what is measured over 9 s: a single sample on the check circuits, 37 on the fit circuits
 LIMIT_KW = 15.0              # [E]
+END_LIMIT_KW = 5.0           # outside END_KW, whose width already holds what is uncertain [E]
 RESOLUTION_KW = 10.0         # [M] uncertainty of the race power of the 4 check cars
 FLYING = 3                   # the lap that is measured: before it the charge is still settling
 OPEN = 0.98                  # pedal from which the throttle counts as open [E]
+RACE_LAPS = 12              # of the race it belongs to, so that nobody stops for tyres before
 LONGEST_S = 600.0
 SOURCE = "OpenF1 race laps of 7 (fit) and 4 (check) cars, docs/CALIBRATION.md, Power unit [M]"
 
 
 def driven_power(circuit: str) -> dict[str, np.ndarray] | None:
     """kW of every control step at full throttle of one flying lap by span; None when the car did not get that far."""
-    from f1sim.car.race_car import race_car
-    from f1sim.sim.batch import BatchSim
-    from f1sim.sim.climate import circuit_weather
+    from f1sim.race.drivers import RaceDrivers
+    from f1sim.race.full_race import full_race
     from f1sim.sim.dynamics import FORCE
-    from f1sim.sim.expert import ExpertDriver
-    from f1sim.sim.full import all_effects
-    from f1sim.sim.power_unit import PowerUnit
 
-    from .lap import CAR
-    effects = all_effects(circuit_weather(circuit), 0, corrected=True)
-    sim = BatchSim([circuit], 1, race_car(CAR, circuit), wearing=True, effects=effects)
-    next(e for e in effects if isinstance(e, PowerUnit)).set_mode(slice(None), ers="race")
-    driver, since, rows = ExpertDriver(sim), 0.0, []
+    race = full_race(circuit, 1, RACE_LAPS)  # the race driver, because the bare expert does not know cold tyres and leaves the road
+    sim, driver, since, rows = race.sim, RaceDrivers(race), 0.0, []
     while sim.laps[0] <= FLYING:
-        if sim.off[0] or sim.t[0] > LONGEST_S:
+        if race.out[0] or race.t > LONGEST_S or race.pits.stops[0]:
             return None
-        sim.step(driver.act())
+        race.step(driver.act())
         since = since + sim.dt if sim.last_pedal[0] >= OPEN else 0.0
         if since and sim.laps[0] == FLYING:
             rows.append((since, sim.force[0, FORCE["engine_w"]] / 1e3))
@@ -62,14 +57,15 @@ def end_figure(circuit: str, driven: dict | None) -> dict:
         return missing("power", what, circuit, "kW", "our driver did not finish his laps", SOURCE)
     if not len(driven[NAMES[-1]]):
         return missing("power", what, circuit, "kW", "no straight here is held flat out for 9 s", SOURCE)
-    return _end(circuit, [float(driven[NAMES[-1]].mean())])
+    late = driven[NAMES[-1]]
+    return _end(circuit, [float(late.mean())], f"; {0.05 * len(late):.1f} s of the lap")
 
 
-def _end(where: str, ours: list[float]) -> dict:
+def _end(where: str, ours: list[float], more: str = "") -> dict:
     """The miss counts from the nearer end of the measured range."""
     pairs = [(float(np.clip(x, *END_KW)), x) for x in ours]
-    return figure("power", "power at the end of long straights", where, "kW", pairs, limit=LIMIT_KW, resolution=RESOLUTION_KW, source=SOURCE,
-                  relative=False, note=f"over 9 s at full throttle; real {END_KW[0]:.0f} to {END_KW[1]:.0f} kW, the miss is from the nearer end")
+    return figure("power", "power at the end of long straights", where, "kW", pairs, limit=END_LIMIT_KW, resolution=RESOLUTION_KW, source=SOURCE,
+                  relative=False, note=f"over 9 s at full throttle; real {END_KW[0]:.0f} to {END_KW[1]:.0f} kW, the miss is from the nearer end{more}")
 
 
 def group_figures(driven: dict[str, dict]) -> list[dict]:

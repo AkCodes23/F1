@@ -202,4 +202,6 @@ def test_wrong_words_are_explained(words, capsys):
 
 def test_a_report_without_any_data_can_be_written():
     text = markdown(report_of(missing("lap", "ideal lap", "Monza", "s", "no real lap here")))
+    known = markdown(report_of(missing("race", "overtakes", "Monza", "", "no simulated race") | {"real": 3.06}))
+    assert "| overtakes | Monza | 3.06" in known and "no simulated race" in known
     assert "no real lap here" in text and "1 without data" in text
