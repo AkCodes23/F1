@@ -317,7 +317,7 @@ See `docs/CLOUD_RL_PLAN_2026-12-21.md` and `docs/CAR_PHYSICS_ROADMAP_2026-12-21.
 **Pit wall** (`race/rejoin.py`, `race/stint_search.py`, on for every race with pit stops)
 - Why cars stopped two or three times behind one safety car: the slow road was subtracted twice, so a stop was free; laps behind the
   safety car counted as full wear and rewarded new tyres in full; the places lost cost nothing; any gain above 0 was enough. Now each
-  is counted: slow road once, `SLOW_WEAR` 0.30 of a lap's wear [M] (0.27, 0.36, 0.28 in three races at Silverstone against green laps),
+  is counted: slow road once, `SLOW_WEAR` 0.30 of a lap's wear [M] (0.27, 0.36, 0.28 at Silverstone, 0.28 at Monza, 0.44 at Spielberg with its catching-up laps),
   no advantage for new tyres on slow laps, traffic, and 3 s for a stop that staying out would save [E].
 - Behind a safety car the seconds of a stop come back in the queue and only places are lost; under the VSC the seconds count [P].
 - Traffic: one car ahead costs `faster / p` s, p from the published 11% of laps at 1 s a lap [R], scaled by the overtakes per race of each
@@ -329,5 +329,7 @@ See `docs/CLOUD_RL_PLAN_2026-12-21.md` and `docs/CAR_PHYSICS_ROADMAP_2026-12-21.
 next one 120 m behind and 70 m/s faster; that one saw it as clear of its way until 1 s before. Now a car waits when another arrives
 within 3 s [E], a flat car keeps to the pit side, and a driver counts a much slower car on its way to the same path as in the way.
 `python tools/lapping_study.py Spielberg 0 20`: made-up field [E], 8 quick cars among 8 slow ones, two on a flat tyre.
-Crashes while lapping, 20 seeds each, before -> after: Spielberg 9 -> 0, Silverstone 10 -> 0, Monza 1 -> 1. Left: cars that stop in a
+Crashes while lapping, 20 seeds each unless said, before -> after: Spielberg 9 -> 0, Silverstone 10 -> 0, Monza 3 -> 1 (50 seeds). Races of 14 laps, 6 seeds
+each at Silverstone and Spielberg and 3 at Monza: cars out 33 -> 12, new touches 62 -> 45, passes 922 -> 964. A safety car of 500 s at
+Silverstone (seed 3, from lap 10 or 20): 58 and 46 stops -> 16 and 15, no car twice. Left: cars that stop in a
 queue behind a car on a flat tyre may still be run into (Monza seed 6).
