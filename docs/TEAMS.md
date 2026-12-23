@@ -71,8 +71,8 @@ stopped car brings a red flag. Fitted [F]: `COMMIT`, the grip that drivers keep 
 | simulated, median of 6 | 1.00 | 2.51 | 1.18 | 1.54 | 2.26 | -0.24 | -0.50 |
 | simulated at Spielberg | 0.80 | 1.74 | 0.71 | 0.89 | 1.33 | 0.08 | -0.29 |
 
-Full length, seed 0, at Spielberg, Monza, Budapest, Silverstone, Suzuka and Catalunya (`tools/measure_qualifying.py`). The front half is about right. **The tail is
-too long**: on 24% (Spielberg) to 38% (Budapest) of the laps a driver has to hold back for more than 1.5 s because of other cars, most of all on twisty circuits such as Budapest, where a slow car that
+Full length, seed 0, at Spielberg, Monza, Budapest, Silverstone, Suzuka and Catalunya (`tools/measure_qualifying.py`). Spielberg fits; over all six **the field is too far
+apart**, a quarter too much at P8 and most of all at the tail: on 24% (Spielberg) to 38% (Budapest) of the laps a driver has to hold back for more than 1.5 s because of other cars, most of all on twisty circuits such as Budapest, where a slow car that
 has moved over still counts as in the way. Real drivers get out of each other's way better. The best seat of each team, median gap to the fastest team:
 
 | | RBR | MER | MCL | FER | AUD | WIL | AMR | ALP |
@@ -95,6 +95,11 @@ in the last half lap, to about 0.6 s between cars. That is still a little more t
 
 **Rolling restart.** The leader sets the pace once the safety car goes in and picks where it goes [E]; nobody passes before the line [R]; DRS stays shut until a car has done one more
 lap (2025 Sporting Regulations, issue 1, 22.1 c) [R]. After a red flag the start is a standing one, as before.
+
+## End to end
+Spielberg, full length, seed 2: qualifying 61 timed laps, race of 71 laps, 15 of 16 cars finished, 5,436 s, two or three stops each; 13 minutes of computing
+on a shared processor. Shanghai with a sprint, full length, seed 2: 36 and 41 timed laps, a sprint of 18 laps and a race of 56 with all 16 cars at the flag
+(two cars stopped in qualifying); 19 minutes. The teams' cars cost 1.5% of the speed of a step.
 
 ## Left out
 Pit-lane starts, extra formation laps, a team that works for a tow, a second push lap on one set, weather that changes in qualifying, and cars that develop over the season.

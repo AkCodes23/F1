@@ -8,6 +8,7 @@ or spoils the air, a slow one is in the way, tyres have to be warmed up, and no 
 [M] over the 23 dry sessions of 2025 (formula1.com, docs/TEAMS.md) drivers who went on improved by 0.37% of a lap from the first segment
     to the second and by 0.18% from there to the third.
 [F] COMMIT: rubber alone gives less than a fifth of those steps here, so drivers keep something back until it counts.
+    The last value is not 0: with all the grip of the plan the car slides, and more laps go wrong.
 [E] GREEN: how rubbered-in the road is at the start, after practice and the support races.
 [R] the segments and who is eliminated: points.py. A lap begun before the flag counts: weekend.py.
 [E] when cars go out, how long they need between two runs, and when a driver who is safe saves a set.
