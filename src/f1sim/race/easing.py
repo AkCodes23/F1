@@ -84,11 +84,12 @@ class Easing:
         self._away, self._drift = np.where(cars, away, self._away), np.where(cars, drift, self._drift)
 
     @staticmethod
-    def push(away: float, drift: float, grip: float) -> tuple[np.ndarray, np.ndarray]:
-        """(m/s^2 to the side, s) all along the way that `start` would begin."""
+    def way(away: float, drift: float, grip: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """(m beside the path, m/s^2 to the side, s) all along the way that `start` would begin."""
         lasts = np.clip(np.sqrt(PEAK * abs(away) / (SIDE_SHARE * grip)), LEAST_S, MOST_S)
         times = np.linspace(0.0, lasts, 9)
-        return change_path(away, drift, lasts, times)[2], times
+        place, _, push = change_path(away, drift, lasts, times)
+        return place, push, times
 
     def step(self, dt: float) -> np.ndarray:
         """Where the cars should be now beside their path, as `change_path`; zeros for a car that is there."""

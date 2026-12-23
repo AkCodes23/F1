@@ -121,7 +121,8 @@ class PathChoice:
     def _meet(self, c: int, o: int) -> bool:
         """Whether the paths of two cars come together shortly, as they do where a corner starts."""
         sim, path = self.race.sim, self.expert.path
-        soon = self._corners.ahead_of(sim.s[c])[0] < MEET_BEFORE_S * sim.v[c]
+        soon = (self._corners.ahead_of(sim.s[c])[0] < MEET_BEFORE_S * sim.v[c]
+                or self.expert.hands and not self._straight(c))  # full throttle on the line may be a braking zone beside it
         if self._stranded[o] or path[c] == path[o] or not soon:
             return False
         places = sim.s[o] + MEET_S * max(sim.v[c], 0.0)
