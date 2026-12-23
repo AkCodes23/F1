@@ -8,12 +8,14 @@ The simulator source code in this repository is licensed under the MIT License. 
 | `data/tracks/` | LGPL-3.0 | TUMFTM `racetrack-database`. See [data/tracks/SOURCE.md](data/tracks/SOURCE.md) and [data/tracks/LICENSE](data/tracks/LICENSE). |
 | `data/tracks_v2/` (unchanged road centrelines and widths) | LGPL-3.0 | TUMFTM `racetrack-database`. See [data/tracks_v2/SOURCE.md](data/tracks_v2/SOURCE.md). |
 | `data/tracks_v2/` (seven rebuilt circuits and five added circuits) | MIT | `github.com/bacinger/f1-circuits`, Copyright (c) 2019-2025 Tomislav Bacinger. Full MIT text in [data/tracks_v2/SOURCE.md](data/tracks_v2/SOURCE.md). |
+| `data/tracks_v2/` (width columns of ten circuits) | ODbL 1.0 | Map data (c) OpenStreetMap contributors, Open Database License 1.0. See [data/tracks_v2/SOURCE.md](data/tracks_v2/SOURCE.md). |
+| `data/pit_lanes_osm/` | ODbL 1.0 | Map data (c) OpenStreetMap contributors, Open Database License 1.0. See [data/pit_lanes_osm/SOURCE.md](data/pit_lanes_osm/SOURCE.md). |
 | `data/runoff/` | ODbL 1.0 | Map data (c) OpenStreetMap contributors, Open Database License 1.0 (`openstreetmap.org/copyright`). See [data/runoff/SOURCE.md](data/runoff/SOURCE.md). |
 | OpenF1 (`openf1.org`) | See note | Raw telemetry is excluded from this repository and fetched locally with `tools/fetch_real_laps.py`. Derived values (heights, DRS zones, pit-stop and wind statistics, and car calibration figures) are credited where used. [data/tracks_v2/SOURCE.md](data/tracks_v2/SOURCE.md) records the open redistribution question on derived elevation and DRS values. |
 
 ## OpenStreetMap notice
 
-Files in `data/runoff/` derive from OpenStreetMap map data under the Open Database License 1.0. Any redistribution of those files must retain the credit to OpenStreetMap contributors and offer them under ODbL 1.0.
+Files in `data/runoff/` and `data/pit_lanes_osm/` derive from OpenStreetMap map data under the Open Database License 1.0. Any redistribution of those files must retain the credit to OpenStreetMap contributors and offer them under ODbL 1.0.
 
 ## Trademarks and team assets
 
