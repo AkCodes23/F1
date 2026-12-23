@@ -7,7 +7,7 @@ Everything here describes the current Python simulator and Ursina 3D viewer. Sta
 | Guide | What it covers |
 | --- | --- |
 | [GETTING_STARTED.md](GETTING_STARTED.md) | Installation, running circuits, driving yourself, launching 16-car races, keyboard controls, and troubleshooting. |
-| [TELEMETRY.md](TELEMETRY.md) | Live 10-page pit-wall telemetry, all 158 modelled channels and 13 placeholder channels, CSV and JSONL disk logs, `.f1replay` binary layout, and OpenF1 comparison scripts. |
+| [TELEMETRY.md](TELEMETRY.md) | Live 10-page pit-wall telemetry, all 166 modelled channels and 9 placeholder channels, CSV and JSONL disk logs, `.f1replay` binary layout, and OpenF1 comparison scripts. |
 | [TRAINING.md](TRAINING.md) | Single-car and multi-car racing Gymnasium environments, all six active RL algorithms, fair wall-clock budgets, evaluation, and Modal cloud runs. |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Package layout, the one-way boundary between headless simulation and the viewer, the `Effect` lifecycle, car immutability, and test markers. |
 

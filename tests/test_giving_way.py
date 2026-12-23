@@ -94,7 +94,7 @@ def test_uncalm_rule_driver_keeps_usual_line_and_is_not_marked_could():
 
 
 def test_clear_side_excludes_lapping_cars_physical_lateral_side():
-    race = full_race("Sakhir", 2, 12, realism=Realism(blue_flags=True))
+    race = full_race("Silverstone", 2, 12, realism=Realism(blue_flags=True))
     race.pits.own_call[:] = True
     lap = race.sim.tracks[0].length
     race.place(0, 3 * lap, 0.0, 40.0)

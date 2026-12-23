@@ -45,7 +45,7 @@ Pass `--log <folder>` to `grand_prix`, `f1sim-drive`, `f1sim-watch`, or `RaceSes
 
 | File | Format | Contents |
 | --- | --- | --- |
-| `channels.json` | JSON | Car labels, metadata for all 158 modelled channels (`unit`, `group`, `about`), and all 13 `not_modelled` channels. |
+| `channels.json` | JSON | Car labels, metadata for all 166 modelled channels (`unit`, `group`, `about`), and all 9 `not_modelled` channels. |
 | `car1.csv` to `carN.csv` | CSV | One row per active physics step at 20 Hz. Blank cells represent `NaN` (for example, brake share while off the brakes). |
 | `events.jsonl` | JSON Lines | Discrete race events (`lap`, `off track`) with stint, simulation time, track distance, speed, and sector splits. |
 | `out/pit_stops/` | Text/CSV table | Written automatically by `grand_prix` with every pit stop made during the race. |
@@ -131,7 +131,7 @@ uv run python tools/race_trace.py Spielberg 71 2 3519 3523.6 0,4
 
 OpenF1 places cars on one fixed curve per circuit (see [CALIBRATION.md](CALIBRATION.md)), so use it for speeds, gears, pedals, and lap times rather than lateral driving lines or road widths.
 
-## Full modelled channel catalog (158 channels)
+## Full modelled channel catalog (166 channels)
 
 Recorded on `f1-2025-calibrated` in a full race with all default effects active. Channels marked `IDLE` (`ers_deploy`, `turbine_power`, `fuel_flow`, `grip_used`) read `0.0` while a car is carried through the pit lane.
 
@@ -195,7 +195,7 @@ Recorded on `f1-2025-calibrated` in a full race with all default effects active.
 | `power` | W/kg | + engine, - brakes, per kg of car. |
 | `engine_power` | kW | At the rear wheels, engine and electric motor together. |
 
-### Engine (7)
+### Engine (8)
 
 | Channel | Unit | Meaning |
 | --- | --- | --- |
@@ -206,6 +206,7 @@ Recorded on `f1-2025-calibrated` in a full race with all default effects active.
 | `engine_protection` | % | Power left by the engine's heat protection. |
 | `engine_braking` | kW | Power the closed engine takes from the rear wheels. |
 | `turbo_boost` | % | Boost there, of what full throttle needs. |
+| `engine_share` | % | Power of the engine at full throttle over that at 11,100 rpm. |
 
 ### Aero (9)
 
@@ -318,14 +319,15 @@ Recorded on `f1-2025-calibrated` in a full race with all default effects active.
 | `ers_harvest` | kW | Recovered from the rear axle in braking. |
 | `mguh_direct_power` | kW | From the exhaust turbine straight to the motor. |
 
-### Fuel (2)
+### Fuel (3)
 
 | Channel | Unit | Meaning |
 | --- | --- | --- |
 | `fuel_mass` | kg | Fuel on board. |
 | `fuel_flow` | kg/h | Fuel flow. |
+| `fuel_limit` | kg/h | Most fuel that the rules allow at this engine speed. |
 
-### Set-up (5)
+### Set-up (7)
 
 | Channel | Unit | Meaning |
 | --- | --- | --- |
@@ -334,6 +336,8 @@ Recorded on `f1-2025-calibrated` in a full race with all default effects active.
 | `setup_grip` | % | Cornering grip of this set-up against the standard one. |
 | `cooling_opening` | - | Bodywork openings, -1 closed to 1 open. |
 | `roll_front` | % | Share of the sideways weight transfer taken by the front axle. |
+| `brake_duct_front` | - | Front brake ducts, -1 taped up to 1 open. |
+| `brake_duct_rear` | - | Rear brake ducts, -1 taped up to 1 open. |
 
 ### Weather (9)
 

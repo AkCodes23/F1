@@ -358,6 +358,13 @@ sudden losses of over 5 m/s 6 -> 0 (worst 51.7 m/s), cars out within 6 s of leav
 the corner and lost 2 s on the worse line. From 0.12 s [E], one car behind another, 4 laps, pass or not: 2 s a lap faster at Spielberg never -> lap 1.4,
 at Monza lap 3.2 -> 1.2, 1.5 s faster at Sakhir lap 2.1 -> 1.3; 1.5 s faster at Spielberg and Silverstone still never. With 1 s a lap real cars pass on 11% of the laps [R].
 
+**Back from the pits** (`_soon`, `_joining` in `race/drivers.py`, corrected car only). A car that rejoined kept its distance from the line while the line crossed the road to
+the first apex, and went over the white line inside and then outside. It now looks 1.5 s ahead at the edge and uses 80% of the grip until it is within 1 m of the line [E].
+16 cars, 3 laps, seed 1, track-limit calls: Budapest 13 -> 0, Singapore 11 -> 0 [M].
+
+**Breaking down** (`race/path_choice.py`). The next car followed the broken one at its speed, stopped behind it and pushed it for 5 to 9 s (Silverstone lap 30, Spielberg lap 41, seed 1).
+It is now passed like a car that stands, on the side it does not park on. Eight places on three circuits: nobody touches [M].
+
 **Changing paths** (`race/room.py`, `race/path_choice.py`, corrected car only). Monza seed 3, before and after Ascari: a car 5 m beside the line went for it as it
 turned to the car's own side, and was led onto the grass; and a car flat out on the line did not see that the one ahead, on the path beside, had to brake there and
 that their paths met. A change that leads past the edge is now refused, and paths are compared in every bend. 24 races of 6 laps, 16 cars (seeds 3 to 8 at Monza,
