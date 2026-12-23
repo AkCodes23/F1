@@ -175,19 +175,27 @@ class Boost:
         self._style = style or STANDARD
         self._unit = next((e for e in sim.effects if isinstance(e, PowerUnit)), None)
         self.on = np.zeros(sim.n_cars, dtype=bool)
+        self.by_hand = np.zeros(sim.n_cars, dtype=bool)  # a person chooses the mode of these
 
     def use(self, wanted: np.ndarray) -> None:
         if self._unit is None or not self._sim.wearing:
             return
         condition = self._sim.condition
         full = np.array([p.store_capacity for p in condition.car_params])
-        wanted = wanted & (condition.state.charge > self._style.boost_least * full)
+        wanted = wanted & ~self.by_hand & (condition.state.charge > self._style.boost_least * full)
         for c in np.flatnonzero(wanted != self.on):
             before, after = ("race", "deploy") if wanted[c] else ("deploy", "race")
             switch = self._unit.mode(c)[1] == before  # else a person chose another mode, or the car has no such plan
             if switch:
                 self._unit.set_mode(int(c), ers=after)
             self.on[c] = wanted[c] and switch
+
+    def leave(self, c: int, by_hand: bool) -> None:
+        """The battery of car `c` goes to a person, out of any attack, or back to its driver."""
+        if by_hand and self.on[c]:
+            self._unit.set_mode(c, ers="race")
+            self.on[c] = False
+        self.by_hand[c] = by_hand
 
 
 def threatened(behind: float, v: float, closing: float, to_braking: float,

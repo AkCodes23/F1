@@ -69,7 +69,7 @@ class PathChoice:
         closing = sim.v[c] - sim.v[leader]
         self._chasing[c] = ahead[leader] < st.boost_s * sim.v[c] and to_braking > BEFORE_BRAKING_S[0] * sim.v[c]
         gains = closing > 0
-        helped = sim.drs[c] or self._boost.on[c]
+        helped = sim.drs[c] or self.boost.on[c]
         if helped:  # held back by the car ahead it does not show yet
             closing = max(closing, HELPED_MPS)
         later = max(self.pace[c] - self.pace[leader], 0.0) * self._corners.braking_m(sim.s[c])  # more grip brakes later

@@ -1,9 +1,10 @@
 """The battery over a race: spent on the best places of the lap, and no more than each lap gives back."""
+import numpy as np
 import pytest
 
 from f1sim.race.full_race import full_race
 from f1sim.sim.power_unit import ERS_MODES, PowerUnit
-from f1sim.viewer.grand_prix import RaceSession
+from f1sim.viewer.grand_prix import BATTERY_MODES, RaceSession
 
 
 def test_cars_of_a_race_on_the_corrected_car_manage_their_battery_and_trained_ones_do_not():
@@ -44,6 +45,35 @@ def test_a_player_can_choose_how_the_battery_is_used_and_the_driver_takes_it_bac
     assert [session.next_battery_mode() for _ in range(3)] == ["deploy", "harvest", "race"]
     session.next_battery_mode()
     assert unit.mode(1)[1] == "deploy" and unit.mode(0)[1] == "race"
+    session.hand_back()
+    assert unit.mode(1)[1] == "race"
+
+
+@pytest.mark.parametrize("mode", BATTERY_MODES)
+def test_an_attack_leaves_the_battery_mode_of_the_player_alone(mode):
+    session = RaceSession("Spielberg", cars=2, laps=2)
+    unit = next(e for e in session.sim.effects if isinstance(e, PowerUnit))
+    boost, attacks = session.drivers.boost, np.array([False, True])
+    session.take_over(1)
+    while session.next_battery_mode() != mode:
+        pass
+    for attacking in (attacks, ~attacks, attacks):
+        boost.use(attacking)
+        assert unit.mode(1)[1] == mode
+    session.hand_back()
+    boost.use(attacks)
+    assert unit.mode(1)[1] == "deploy"  # its driver attacks with it again
+
+
+def test_a_car_taken_over_in_an_attack_does_not_stay_at_full_power():
+    session = RaceSession("Spielberg", cars=2, laps=2)
+    unit = next(e for e in session.sim.effects if isinstance(e, PowerUnit))
+    boost = session.drivers.boost
+    boost.use(np.array([False, True]))
+    assert unit.mode(1)[1] == "deploy"
+    session.take_over(1)
+    session.step({"throttle"})
+    assert unit.mode(1)[1] == "race"
     session.hand_back()
     assert unit.mode(1)[1] == "race"
 

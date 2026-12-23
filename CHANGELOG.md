@@ -25,6 +25,9 @@ All notable changes to F1 RL Sim are recorded here in reverse chronological orde
 
 Models trained on these cars before this change learned stronger brakes. `f1` and `f1-2025` drive exactly as before.
 
+### Fixed
+- An attack no longer changes the battery mode that you chose with `E`, and a car taken over in the middle of one does not stay at full power.
+
 ### Planned
 
 - Fix the practice step of the rule-based driver (see the known gaps of 0.2.0) and measure every circuit again.

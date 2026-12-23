@@ -89,7 +89,7 @@ class RaceDrivers(PathChoice):
         self._closing = None if old else Closing(self)
         self.lessons = Lessons(n, self._corners.starts, self.paths.length) if len(self._corners.starts) > 1 else None
         self._defends = np.zeros(n, dtype=np.int64)  # the path a car took to defend, until the corner is behind it
-        self._boost, self._chasing = Boost(race.sim, self._style), np.zeros(n, dtype=bool)
+        self.boost, self._chasing = Boost(race.sim, self._style), np.zeros(n, dtype=bool)
         self._battery = BatteryUse(race) if self.expert.hands else None
         self._stranded, self._parking = np.zeros(n, dtype=bool), np.zeros(n, dtype=bool)
         self._attacks = np.zeros(n, dtype=bool)  # out of the slipstream beside a slower car
@@ -131,7 +131,7 @@ class RaceDrivers(PathChoice):
                                        PARK if self._parking[c] else np.inf,
                                        np.inf if self._closing is None else self._closing.nurses(c))
             grip[c] *= self._air(c, others, ahead[c]) * (self._style.dare if self._chasing[c] or self._attacks[c] else 1.0)
-        self._boost.use(self._chasing)
+        self.boost.use(self._chasing)
         if self._battery:
             self._battery.update(self._chasing)
         self._joining &= np.abs(expert.offset) > JOINED_M

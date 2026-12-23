@@ -164,7 +164,7 @@ class RaceSession(Session):
         if self.race.out[c] or not np.isnan(self.race.finish_time[c]):
             return False
         self.hand_back()
-        self._battery = self._unit.mode(c)[1]
+        self._battery = "race" if self.drivers.boost.on[c] else self._unit.mode(c)[1]  # not that of an attack
         self.player, self.race.pits.own_call[c] = c, True
         self.keys, self._mine = Hands(self.sim.last_steer[c], self.sim.last_pedal[c]), 0.0 if self.sim.v[c] > ROLLING_MPS else 1.0
         return True
@@ -173,6 +173,7 @@ class RaceSession(Session):
         """The car's own driver, or the rules where it has none, carries on from here. A call for new tyres stands."""
         if self.player is not None:
             self.race.pits.own_call[self.player] = False
+            self.drivers.boost.leave(self.player, by_hand=False)
             self._unit.set_mode(self.player, ers=self._battery)
             self.player = None
 
@@ -195,6 +196,7 @@ class RaceSession(Session):
         if self._mine == 0.0 and not keys and axes is None:
             self.keys = Hands(driver[0], driver[1])
             return driver
+        self.drivers.boost.leave(me, by_hand=True)
         asked = np.array(self.keys.drive(keys, axes, self.sim, me, float(self.drivers.felt[me]), self.help_level))
         self._mine = min(self._mine + self.sim.dt / FADE_S, 1.0)
         return asked if self._mine == 1.0 else driver + self._mine * (asked - driver)
@@ -203,6 +205,7 @@ class RaceSession(Session):
         """The player's next choice of how to use the battery; None while nobody drives."""
         if self.player is None:
             return None
+        self.drivers.boost.leave(self.player, by_hand=True)
         now = self._unit.mode(self.player)[1]
         chosen = BATTERY_MODES[(BATTERY_MODES.index(now) + 1) % len(BATTERY_MODES)] if now in BATTERY_MODES else BATTERY_MODES[0]
         self._unit.set_mode(self.player, ers=chosen)
