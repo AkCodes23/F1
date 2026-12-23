@@ -17,7 +17,7 @@ WIDTH, HEIGHT, BAR_H = 940.0, 236.0, 132.0
 RATIO, MOST_TURN = 10.0, 200.0
 FIRST_LIGHT, SHIFT_RPM, LIGHTS = 9500.0, 11_700.0, 15
 MIDDLE, HUB_Y, RADIUS, RIM = WIDTH / 2, 118.0, 112.0, 26.0
-SHELL, GRIP, SCREEN = (0.13, 0.14, 0.17, 1.0), (0.05, 0.055, 0.07, 1.0), (0.01, 0.012, 0.02, 1.0)
+SHELL, GRIP, SCREEN = (0.13, 0.14, 0.17, 1.0), (0.24, 0.255, 0.30, 1.0), (0.01, 0.012, 0.02, 1.0)
 KNOBS = ((-62, -14, style.RED), (62, -14, style.GREEN), (-64, 12, style.BLUE), (64, 12, style.AMBER), (-46, 40, style.PURPLE), (46, 40, style.PAPER))
 LEFT, RIGHT, TYRE_X = 26.0, 618.0, 838.0
 DELTA_FULL_S, DELTA_W = 1.0, 236.0
@@ -40,8 +40,7 @@ class Cockpit(Panel):
     def __init__(self):
         super().__init__("cockpit", (0.5, 1.0), (-WIDTH / 2, -HEIGHT - style.EDGE + 8), (WIDTH, HEIGHT))
         ground = Shape().rect(0, HEIGHT - BAR_H, WIDTH, BAR_H, style.INK, style.RADIUS)
-        for x in (TYRE_X - 22,):
-            ground.rect(x, HEIGHT - BAR_H + 18, 1, BAR_H - 36, style.FAINT)
+        ground.rect(TYRE_X - 22, HEIGHT - BAR_H + 18, 1, BAR_H - 36, style.FAINT)
         ground.node(self.root)
         self.top = HEIGHT - BAR_H
         self.colour, self._look, self._drs, self._turned = None, None, None, None
@@ -101,9 +100,9 @@ class Cockpit(Panel):
         self.wheel = self.root.attachNewNode("wheel")
         self.wheel.setPos(MIDDLE, -HUB_Y, 0)
         shape = Shape()
-        for way in (-1, 1):  # the grips, thicker in the middle, and the bridges to the body
-            shape.arc(0, 0, RADIUS, RADIUS - RIM, way * 48, way * 132, GRIP) if way > 0 else shape.arc(0, 0, RADIUS, RADIUS - RIM, 228, 312, GRIP)
-            shape.arc(0, 0, RADIUS, RADIUS - 4, 90 * way - 30, 90 * way + 30, (0.30, 0.32, 0.37, 1.0))
+        for way in (-1, 1):  # the grips, with a lighter outer edge
+            shape.arc(0, 0, RADIUS, RADIUS - RIM, 90 * way - 44, 90 * way + 40, GRIP)
+            shape.arc(0, 0, RADIUS, RADIUS - 4, 90 * way - 44, 90 * way + 40, (0.42, 0.44, 0.50, 1.0))
         shape.polygon([(-84, -76), (84, -76), (96, -50), (92, 46), (62, 84), (-62, 84), (-92, 46), (-96, -50)], SHELL)
         shape.rect(-72, -66, 144, 14, SCREEN, 3)
         for x, y, tint in KNOBS:
@@ -121,7 +120,7 @@ class Cockpit(Panel):
         Shape().disc(0, 0, 50, (0.30, 0.32, 0.37, 1.0), 40).disc(0, 0, 48, SCREEN, 40).node(hub)
         self.gear = Label(hub, 0, -13, 56, "", face="bold", align="center")
         self.speed = Label(hub, 0, 22, 23, "", face="figures", align="center")
-        Label(hub, 0, 38, 10, "KM/H", style.MUTED, align="center")
+        Label(hub, 0, 38, 11, "KM/H", style.MUTED, align="center")
 
     # ---------------------------------------------------------------- what they show
 

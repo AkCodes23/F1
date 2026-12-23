@@ -20,6 +20,7 @@ from f1sim.car.race_car import CORRECTED
 from f1sim.race.control import GREEN, ControlParams
 from f1sim.race.field import mixed_field
 from f1sim.race.full_race import full_race
+from f1sim.race.grid import CARS as MOST_CARS
 from f1sim.race.models import ModelDrivers
 from f1sim.race.red_flag import race_control
 from f1sim.race.saving import Saving
@@ -35,7 +36,7 @@ from f1sim.sim.weather import Sky, Weather
 from f1sim.sim.wheels import Wheels
 
 from .field import Entrant, trained_field
-from .liveries import LIVERIES, line_up
+from .liveries import line_up
 from .pages import COMPOUND_NAMES
 from .session import KEEP_SAMPLES, KeyboardControl, Session
 from .timing import clock
@@ -102,8 +103,8 @@ class RaceSession(Session):
         self._further = player
         self.player = len(self.field) if player else None
         cars = len(self.field) + player
-        if cars > 2 * len(LIVERIES):
-            raise ValueError(f"at most {2 * len(LIVERIES)} cars, with yours")
+        if cars > MOST_CARS:
+            raise ValueError(f"at most {MOST_CARS} cars, with yours")
         self._badges = line_up(cars)
         self._open(track, cars, car)
 
@@ -113,30 +114,34 @@ class RaceSession(Session):
         self.labels = [entrant.name + (" (rules)" if entrant.policy and not policy else "")
                        for entrant, policy in zip(self.field, policies)] + ["Your car"] * self._further
         self._names = [label.replace(" (rules)", "") for label in self.labels]
-        self.race = full_race(track, n_cars, self.laps, car, self.weather, self.seed)
-        _apply_realism(self.race.sim, self.split_yaw, self.dirty_air_heating)
+        self.race, self.control, self.drivers = self._start(track, n_cars, car, policies + [None] * self._further)
+        saving = self.drivers.saving
         self._unit = next(e for e in self.race.sim.effects if isinstance(e, PowerUnit))
         self._battery = self._unit.mode(0)[1]  # how the car's own driver uses it
         sky = next(e for e in self.race.sim.effects if isinstance(e, Sky))
         self.forecast = Forecast(sky, sky.weather if any(isinstance(e, RoadHeat) for e in self.race.sim.effects) else None)
-        saving = Saving(self.race)
-        # Short model fields skip safety cars; full 8+ car grids run full flags, VSC, safety car, and red flags
-        self.control = race_control(self.race, ControlParams(neutralise=not self._models or len(self.field) >= 8))
-        policies += [None] * self._further
-        if self.player is not None:
-            self.race.pits.own_call[self.player] = True
-        pace = np.array([entrant.pace for entrant in self.field] + [1.0] * self._further) if self._models else None
         self.sim = self.race.sim
         self.gaps = TimeGaps(self.race.distance, self.laps * self.sim.tracks[0].length)
         self._started = self.race.order.position.copy()
         self._logged, self._began = 0, datetime.now().strftime("%Y-%m-%d_%H%M%S")
-        driver_opts = {"aggressive": True} if self.aggressive else {}
-        self.drivers = ModelDrivers(self.race, self.control, policies, saving=saving, pace=pace, fast=True, **driver_opts)
         self.keys = KeyboardControl()
         self.telemetry = Telemetry(self.sim, KEEP_SAMPLES, self.log, self._names,
                                    (*race_channels(self.race), *self.control.channels(), *saving.channels(),
                                     *_mguh_direct_channels(self.sim)))
         self._opened_at = self.race.t  # below zero while the lights of a start are still to come
+
+    def _start(self, track: str, n_cars: int, car: str, policies: list) -> tuple:
+        """(race, control, drivers) of a new race; season_race.py starts the race of a weekend here."""
+        race = full_race(track, n_cars, self.laps, car, self.weather, self.seed)
+        _apply_realism(race.sim, self.split_yaw, self.dirty_air_heating)
+        saving = Saving(race)
+        # Short model fields skip safety cars; full 8+ car grids run full flags, VSC, safety car, and red flags
+        control = race_control(race, ControlParams(neutralise=not self._models or len(self.field) >= 8))
+        if self.player is not None:
+            race.pits.own_call[self.player] = True
+        pace = np.array([entrant.pace for entrant in self.field] + [1.0] * self._further) if self._models else None
+        driver_opts = {"aggressive": True} if self.aggressive else {}
+        return race, control, ModelDrivers(race, control, policies, saving=saving, pace=pace, fast=True, **driver_opts)
 
     def _same_car(self) -> str:
         return self._car  # the name: its wings are chosen again for each circuit
@@ -313,7 +318,7 @@ def main() -> None:
     args.car = args.car or (CAR if args.drive or (args.cars and not args.mixed) else field[0].car)
     if not CARS[args.car].dynamic:
         parser.error(f"a race needs the {CAR} car")
-    most = 2 * len(LIVERIES) - args.drive
+    most = MOST_CARS - args.drive
     if args.cars is not None and not 1 <= args.cars <= most or args.laps < 1:
         parser.error(f"--cars must be between 1 and {most}, --laps at least 1")
     check_track(parser, args)
