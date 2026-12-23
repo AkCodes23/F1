@@ -31,6 +31,7 @@ from f1sim.race.time_gaps import TimeGaps
 from f1sim.sim.climate import RoadHeat
 from f1sim.sim.cooling import Cooling
 from f1sim.sim.forecast import Forecast
+from f1sim.sim.motor_2026 import Motor2026
 from f1sim.sim.power_unit import PowerUnit
 from f1sim.sim.telemetry import Channel, Telemetry
 from f1sim.sim.weather import Sky, Weather
@@ -202,8 +203,8 @@ class RaceSession(Session):
         return asked if self._mine == 1.0 else driver + self._mine * (asked - driver)
 
     def next_battery_mode(self) -> str | None:
-        """The player's next choice of how to use the battery; None while nobody drives."""
-        if self.player is None:
+        """The player's next choice of how to use the battery; None while nobody drives, and in the car of 2026, whose motor has no modes."""
+        if self.player is None or any(isinstance(e, Motor2026) for e in self.sim.effects):
             return None
         self.drivers.boost.leave(self.player, by_hand=True)
         now = self._unit.mode(self.player)[1]

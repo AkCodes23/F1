@@ -27,7 +27,7 @@ def field(metres: list[float], charge: list[float], laps_to_go: int = 20):
 def spends(race, use, chasing=None) -> np.ndarray:
     """J each car may spend on a lap that it starts with the charge it has now."""
     charge, budget = race.sim.condition.state.charge, race.sim.effects[0].budget
-    budget._charge = charge.copy()
+    budget._charge, budget.level = charge.copy(), charge.copy()
     use.update(np.zeros(race.sim.n_cars, dtype=bool) if chasing is None else chasing)
     budget.update(np.zeros(race.sim.n_cars, dtype=int), np.zeros(race.sim.n_cars), charge)
     return budget.joules

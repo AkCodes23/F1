@@ -6,7 +6,7 @@
   * the store fills under braking and, up to the 7 MJ of the rules, in bends: there the engine makes more than the tyres can take and
     turns the motor with the rest, for the price of its fuel [P];
   * if that is not enough, where help is worth least, at the ends of the straights, the engine recharges the store at
-    full throttle for a few seconds;
+    full throttle for a few seconds, unless the car has more in store than its driver wants to keep;
   * the wings open wherever a straight lasts over 3 s, for every car.
 How much of the store to keep, and when to attack with `override`, is the driver's choice (race/battery.py). The effect takes the place of PowerUnit's ERS modes,
 whose plans assume 120 kW: leave PowerUnit in "auto".
@@ -80,7 +80,8 @@ class Motor2026(Effect):
             cost, clip, income[i] = ideal_lap(track, sim.car, p, zones)[3]
             sim._drs[i], sim._drs[i, : len(zones)] = False, zones
             self._cost[i, : len(cost)], self._clip[i, : len(clip)] = cost, clip
-        self.budget = Budget(income[sim.track_id], np.full(n, p.store_capacity), np.full(n, p.deploy_limit))
+        self._income = income[sim.track_id]
+        self.budget = Budget(self._income, np.full(n, p.store_capacity), np.full(n, p.deploy_limit))
         self.motor_w, self.clip_w, self.spare_w = np.zeros((3, n))    # W: drives, taken at full throttle, taken in bends
 
     def renew(self, sim, c: int) -> None:
@@ -96,7 +97,8 @@ class Motor2026(Effect):
         self.motor_w = np.clip(2 * actions[:, 1] - 1, 0, 1) * share * sim.condition.outputs.ers_available
         p = sim.condition.car_params[0]
         room = np.minimum(p.store_capacity - state.charge, p.harvest_limit - state.harvested)
-        asks = self._clip[at] & ~self.override & (actions[:, 1] >= FULL)
+        short = self.budget.joules <= self._income        # a car with charge to spare does not brake itself to win more
+        asks = self._clip[at] & short & ~self.override & (actions[:, 1] >= FULL)
         most = ELECTRIC_W * np.clip(room / p.ers_taper, 0, 1)
         self.clip_w = sim.wearing.divert(cond, np.where(asks, most, 0.0))
         part = (actions[:, 1] > 0) & (actions[:, 1] < FULL) & (share == 0)      # the wheels get what they asked for

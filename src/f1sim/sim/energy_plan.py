@@ -86,10 +86,12 @@ class Budget:
         self._spent, self._charge = np.zeros(len(income)), capacity.copy()
         self._kept: np.ndarray | None = None        # share of the store, once a driver aims at one
         self._haste = np.full(len(income), CORRECTION)
+        self._sum, self._steps = np.zeros((2, len(income)))   # of the charge in this lap
+        self.level = capacity.copy()                # J: mean charge of the last lap, carried on to its end
         self._used = np.ones(len(income))           # share of its joules that a car finds the full throttle to spend
 
     def aim(self, kept: np.ndarray, haste: np.ndarray) -> None:
-        """For every car: the share of the store to keep, and the share of the distance to it that one lap makes up."""
+        """For every car: the share of the store to keep on average (0: none at the line), and the share of the distance to it that one lap makes up."""
         self._kept, self._haste = kept, haste
 
     def update(self, laps: np.ndarray, deployed: np.ndarray, charge: np.ndarray) -> None:
@@ -104,12 +106,19 @@ class Budget:
             else:
                 used = np.clip(self._spent / np.maximum(self.joules, 1.0), LEAST_USED, 1.0)
                 self._used = np.where(crossed, 0.5 * (self._used + used), self._used)
+            level = self._sum / np.maximum(self._steps, 1) + 0.5 * (charge - self._charge)
+            self.level = np.where(crossed, np.clip(level, 0.0, self._capacity), self.level)
             self._charge = np.where(crossed, charge, self._charge)
+            self._sum[crossed] = self._steps[crossed] = 0.0
+        self._sum += charge
+        self._steps += 1
         if self._kept is not None:
-            wanted = self._income + self._haste * (self._charge - self._kept * self._capacity)
+            now = np.where(self._kept > 0, self.level, self._charge)   # to end empty, what counts is what is there at the line
+            wanted = self._income + self._haste * (now - self._kept * self._capacity)
             self.joules = np.clip(wanted, 0.0, self._most) / self._used
         self._laps, self._spent = laps.copy(), deployed.copy()
 
     def renew(self, c: int, charge: float) -> None:
         self._laps[c], self._spent[c], self._charge[c], self._used[c] = 0, 0.0, charge, 1.0
+        self.level[c], self._sum[c], self._steps[c] = charge, 0.0, 0.0
         self._income[c] = self.joules[c] = self._base_income[c]

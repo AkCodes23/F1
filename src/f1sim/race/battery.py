@@ -21,6 +21,7 @@ ATTACK_S, DEFEND_S = 1.5, 0.6   # s to a rival in front, and to one behind, from
 APART = 1.4                # times that distance and it is over [E]
 HASTE, SPENDING, FILLING = 0.4, 0.5, 0.2   # share of the distance to the aim that a lap makes up. A lap with little battery
                            # loses more than a lap with much of it wins, so filling goes slowly [E]
+QUICKER_2026 = 2.5         # times that haste in 2026: a lap spends more than the whole store [E]
 LAST_LAPS = 3              # over these the battery is emptied [E]
 
 
@@ -39,11 +40,15 @@ class BatteryUse:
         if budget is None:
             return
         condition = self._race.sim.condition
-        charge = condition.state.charge / np.array([p.store_capacity for p in condition.car_params])
+        store = np.array([p.store_capacity for p in condition.car_params])
+        charge = condition.state.charge / store
+        level = charge if self._motor is None else budget.level / store   # in 2026 the charge swings by half the store in every lap
         self.fighting = self._closeness() < np.where(self.fighting, APART, 1.0)
-        self.filling = self.fighting & np.where(self.filling, charge < FILLED, charge < RESERVE)
+        self.filling = self.fighting & np.where(self.filling, level < FILLED, level < RESERVE)
         kept = np.where(self.fighting, np.where(self.filling, FILLED + OVERSHOOT, RESERVE - OVERSHOOT), FREE_AIR)
         haste = np.where(self.fighting, np.where(self.filling, FILLING, SPENDING), HASTE)
+        if self._motor is not None:
+            haste = np.minimum(QUICKER_2026 * haste, 1.0)
         to_go = self._race.laps - self._race.laps_done
         last = to_go <= LAST_LAPS
         budget.aim(np.where(last, 0.0, kept), np.where(last, 1 / np.maximum(to_go, 1), haste))
