@@ -58,6 +58,32 @@ Whoever changes the car must run `tools/fit_tyre_roads.py` and then `tools/make_
 - More or less engine power: the pull on straights gives 618 kW on the fit and 632 kW on the check circuits; the car has 625.
 - A rear wing that bends at high speed: above 310 km/h the car already pulls slightly too hard.
 
+## Slow corners: a known limit (2026-12-23)
+
+Measured again against up to 14 cars per circuit, 182 corners, ours read at the samples of each car, median over the cars [M]. The error is real, not a matter of one lap: the 14 cars differ
+by 2 to 3% among themselves.
+
+| Slowest speed of the real cars | Corners | Ours, mean (mean size) | Time over 120 m, mean (size) |
+|---|---|---|---|
+| below 85 km/h | 27 | +9.3% (12.1) | -2.9% (7.3) |
+| 85 to 130 km/h | 68 | +6.7% (10.2) | -3.9% (7.3) |
+| 130 to 190 km/h | 54 | +6.0% (8.4) | -4.3% (6.6) |
+| 190 to 250 km/h | 33 | +3.1% (5.8) | -3.5% (5.7) |
+
+On the 90 corners below 190 km/h with measured widths the error follows neither the angle of the bend, its tightest radius, a bend before or after, nor the braking before it (rank correlation
+at most 0.14, driving out -0.22). Two ideas were tried on whole ideal laps, corners below 190 km/h, and both failed: it does not come down where it is largest.
+
+| Mean error (mean size), lap | Sakhir | Monza | Austin | Melbourne |
+|---|---|---|---|---|
+| as it is | +16% (16), 85.7 s | +5% (5), 79.1 s | +4% (5), 90.9 s | +14% (17), 71.8 s |
+| turning the nose costs 10 times as much | +17% (17), 85.7 s | +2% (2), 79.7 s | +5% (6), 91.2 s | +10% (14), 72.2 s |
+| 50 times as much | +13% (14), 86.3 s | 0% (2), 80.4 s | +4% (7), 92.0 s | +7% (11), 72.9 s |
+| line kept 0.5 m further inside | +14% (14), 86.1 s | -2% (2), 80.2 s | +3% (5), 91.4 s | +10% (16), 72.6 s |
+| line kept 1 m further inside | +10% (12), 86.9 s | -7% (7), 81.3 s | +1% (4), 92.1 s | +7% (14), 73.7 s |
+
+What helps Sakhir makes Monza wrong. So the car stays as it is. Worst with measured widths: Melbourne 4,163 m (+36%), Sakhir 2,742 and 2,276 m; with estimated widths Baku 3,770 m (+85%),
+Singapore 3,058 m and Monaco 2,126 m, where the road edges are the first thing to check.
+
 ## Slow corners in Sakhir: not the road (2026-12-23)
 
 Question: does a wrong road make our car 5 to 27% too fast in the six slow corners there? Checked with the car that brakes with 0.74, against the median of the cars' best laps, a new racing line for

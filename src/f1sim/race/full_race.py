@@ -14,7 +14,7 @@ from f1sim.car.setup import Setup
 from f1sim.sim.climate import RoadHeat, circuit_weather
 from f1sim.sim.cooling import Cooling
 from f1sim.sim.engine_age import EngineAge
-from f1sim.sim.full import all_effects
+from f1sim.sim.full import IN_RACES, all_effects
 from f1sim.sim.garage import Garage
 from f1sim.sim.power_unit import PowerUnit
 from f1sim.sim.team_cars import TeamCars
@@ -59,7 +59,7 @@ def full_race(track: str, cars: int, laps: int, car: str = CORRECTED, weather: W
     usual = replace(weather if usual_day else Weather(), altitude=weather.altitude).density  # the air the wings were chosen for
     if realism.team_cars and car != CORRECTED:
         raise ValueError(f"the teams' cars are measured against {CORRECTED!r}, not {car!r}")
-    effects = all_effects(weather, seed, corrected, lock_ups=realism.lock_ups, rules_2026=car == NEXT)
+    effects = all_effects(weather, seed, corrected, lock_ups=realism.lock_ups, rules_2026=car == NEXT, **(IN_RACES if corrected else {}))
     if realism.team_cars:  # after the tyres of the circuit, and after Garage, which checks its set-ups against the car of the simulation
         effects.insert(1 + next(i for i, e in enumerate(effects) if isinstance(e, Garage)), TeamCars(field_cars(cars)))
     if usual_day:

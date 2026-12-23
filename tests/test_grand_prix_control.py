@@ -2,7 +2,6 @@
 import sys
 
 from f1sim.race.control import GREEN
-from f1sim.race.full_race import full_race
 from f1sim.race.models import ModelDrivers
 from f1sim.sim.cooling import Cooling
 from f1sim.sim.wheels import Wheels
@@ -38,48 +37,14 @@ def test_the_session_shows_a_page_for_race_control_and_one_for_damage():
     assert {"Race control", "Damage"} <= {page.title for page in pages(session.telemetry.channels)}
 
 
-def test_default_race_session_uses_16_cars_with_realism_flags_off():
+def test_default_race_session_uses_16_cars_and_the_effects_of_races():
     session = RaceSession("Spielberg")
     wheels = next(e for e in session.sim.effects if isinstance(e, Wheels))
     cooling = next(e for e in session.sim.effects if isinstance(e, Cooling))
     assert session.sim.n_cars == 16
     assert session.race.wake_shift > 0
-    assert wheels.params.split_yaw is False
-    assert cooling.params.dirty_air_temp == 0.0
-
-
-def test_race_session_opt_in_realism_flags_keep_full_race_defaults():
-    session = RaceSession("Spielberg", cars=2, laps=1, split_yaw=True, dirty_air_heating=True)
-    wheels = next(e for e in session.sim.effects if isinstance(e, Wheels))
-    cooling = next(e for e in session.sim.effects if isinstance(e, Cooling))
     assert wheels.params.split_yaw is True
-    assert cooling.params.dirty_air_temp == 35.0
-    session.step()
-    session.restart()
-    wheels_after = next(e for e in session.sim.effects if isinstance(e, Wheels))
-    cooling_after = next(e for e in session.sim.effects if isinstance(e, Cooling))
-    assert wheels_after.params.split_yaw is True
-    assert cooling_after.params.dirty_air_temp == 35.0
-    base = full_race("Spielberg", cars=2, laps=1)
-    assert next(e for e in base.sim.effects if isinstance(e, Wheels)).params.split_yaw is False
-    assert next(e for e in base.sim.effects if isinstance(e, Cooling)).params.dirty_air_temp == 0.0
-
-
-def test_cli_forwards_split_yaw_and_dirty_air_heating(monkeypatch):
-    seen = {}
-
-    def fake_run(args, session, title, hint):
-        seen["session"] = session
-
-    monkeypatch.setattr(launch, "run", fake_run)
-    monkeypatch.setattr(sys, "argv", [
-        "grand_prix", "--track", "Spielberg", "--cars", "2", "--laps", "1",
-        "--split-yaw", "--dirty-air-heating",
-    ])
-    grand_prix.main()
-    session = seen["session"]
-    assert next(e for e in session.sim.effects if isinstance(e, Wheels)).params.split_yaw is True
-    assert next(e for e in session.sim.effects if isinstance(e, Cooling)).params.dirty_air_temp == 35.0
+    assert cooling.params.dirty_air_temp > 0
 
 
 def test_large_model_field_enables_race_control_neutralisation():

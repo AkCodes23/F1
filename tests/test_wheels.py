@@ -157,7 +157,8 @@ def test_split_mu_braking_yaws_toward_higher_grip_and_accelerating_toward_lower_
     assert yaw_for(0.0, FORCE["brake_front_w"], 5e5) == 0.0
     assert yaw_for(-6.5, FORCE["brake_front_w"], 5e5, split_yaw=False) == 0.0
     assert yaw_for(-6.5, FORCE["brake_front_w"], 5e5) > 1000.0  # right on grass: braking pulls left
-    assert yaw_for(-6.5, FORCE["engine_w"], 5e5) < -1000.0      # right on grass: throttle pulls right
+    assert yaw_for(-6.5, FORCE["engine_w"], 6.2e5) < -500.0     # right on grass: throttle pulls right
+    assert yaw_for(-6.5, FORCE["brake_front_w"], 1e5) == 0.0    # a light touch: neither tyre slides, so both brake alike
 
 
 def test_all_effects_keeps_split_yaw_and_dirty_air_heating_off_by_default():

@@ -27,6 +27,9 @@ from .wheels import WheelParams, Wheels
 # Share of the slipstream's drag saving that the brake ducts lose as air. A 2025 car keeps 0.65 of its downforce 10 m behind another
 # [R, race/wake.py], so its nose meets air of 0.8 of the speed; that cools 0.84 as well, where 0.18 of the drag is saved [E]
 BRAKE_WAKE = 0.9
+# What full_race.py adds for the corrected cars; the simulator that drivers are trained in has none of it (rl/racing_sim.py). Without
+# `body_roll`: kerbs then cost the driver's lap of Spielberg 0.4 to 0.7 s [M], and no public data says that they should
+IN_RACES = dict(split_yaw=True, dirty_air_heating=True, fuel_tank=True, sided_damage=True, dirty_air_brakes=True)
 
 
 def all_effects(
@@ -45,7 +48,7 @@ def all_effects(
     """New effects for one BatchSim or Race with wearing=True. `corrected` adds the ones made for the corrected car
     (the circuit's 2025 tyres, engine power over rpm, engine braking, air in a slide, what lies beside the road, turbo, flat spots,
     single brake discs, bumps, thin air that cools less), which the trained drivers have never met.
-    The others are opt-in and off by default: `split_yaw`, `dirty_air_heating`, `body_roll` (a kerb lifts one side, body_roll.py),
+    The others are off unless asked for; races ask for them (IN_RACES; `lock_ups` by Realism): `split_yaw`, `dirty_air_heating`, `body_roll` (a kerb lifts one side, body_roll.py),
     `fuel_tank` (fuel moves the weight, fuel_tank.py), `sided_damage` (a broken side pulls, damage.py), `lock_ups` (a pedal pressed
     too hard locks a wheel, for drivers with race/pedal_feel.py) and `dirty_air_brakes` (the wake brings the brake ducts less air).
     `rules_2026`, with `corrected`: for the car "f1-2026", whose motor and store are Motor2026; it has no turbo model yet."""

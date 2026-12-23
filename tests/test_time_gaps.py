@@ -71,7 +71,8 @@ def test_the_heading_is_clicked_through_three_views_and_every_view_shows_the_car
         seen.append(view)
         assert "AHEAD" in COLUMNS[view]
         view = NEXT_COLUMNS[view]
-    assert sorted(seen) == sorted(COLUMNS) and view == "gaps"
+    assert sorted(seen) == sorted(set(COLUMNS) - {"grid"}) # that one shows by itself before the start
+    assert view == "gaps"
     row = rows_of(Some(tower=lambda: [Some(
         car=0, place=2, number=1, code="AAA", name="A", gap="+9.0 s", tyre="soft", stops=0, status="racing", ahead="+0.812",
         closing=-0.3, last="1:10.000", best="1:09.000", age=4, gained=1, fastest=False, personal_best=False, drs=True)]))[0]

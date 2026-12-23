@@ -46,8 +46,8 @@ uv run python -m f1sim.viewer.grand_prix --track Spielberg --mixed --aggressive 
 # Pure rule-based field with rain, standing water, and wind
 uv run python -m f1sim.viewer.grand_prix --track Silverstone --cars 16 --laps 10 --rain 6 --water 1.2 --wind 5
 
-# Turn on opt-in realism flags and add a car you control at the back
-uv run python -m f1sim.viewer.grand_prix --track Sakhir --cars 15 --laps 10 --split-yaw --dirty-air-heating --drive
+# Add a car you control at the back
+uv run python -m f1sim.viewer.grand_prix --track Sakhir --cars 15 --laps 10 --drive
 
 # Save full 20 Hz CSV/JSONL telemetry and a binary replay at the same time
 uv run python -m f1sim.viewer.grand_prix --track Spielberg --cars 16 --laps 5 --log out/spielberg_log --record out/spielberg.f1replay

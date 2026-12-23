@@ -174,21 +174,28 @@ def tyre_ratio(out, share_left, d_surface, d_core, d_wear, wear_then, driven, su
 
 
 @njit(cache=True)
-def add_split_yaw(cond, grip, force, v, track_width):
-    """Add yaw torque (N m) from left/right ground-grip asymmetry under braking or throttle [P]."""
-    half = 0.5 * track_width
+def _pulls_apart(along, across, axle, mu, left, right):
+    """N that the right tyre of an axle pushes forwards more than the left one. Brakes and an open differential push both alike [P] until
+    one of them slides; what it cannot hold goes to the other, as the axle as a whole does what the car's model says.
+    `along`, `across`: N on the axle; `left`, `right`: grip of the ground under each tyre."""
+    if left == right or left + right <= 0:
+        return 0.0
+    turning = min(across / (mu * axle * (left + right) / 2), 0.98)  # share of the grip that cornering takes from both
+    weak = min(abs(along) / 2, mu * axle / 2 * min(left, right) * np.sqrt(1 - turning**2))
+    apart = abs(along) - 2 * weak
+    return np.sign(along) * (apart if right > left else -apart)
+
+
+@njit(cache=True)
+def add_split_yaw(cond, grip, force, v, b):
+    """Adds the yaw torque (N m) of a car that brakes or drives with better ground on one side."""
     for c in range(len(cond)):
-        speed = max(abs(v[c]), 1.0)
-        fx_front = -force[c, BRAKE_FRONT_W] / speed
-        fx_rear = (force[c, ENGINE_W] - force[c, BRAKE_REAR_W]) / speed
-        gl_f, gr_f = grip[c, FL], grip[c, FR]
-        gl_r, gr_r = grip[c, RL], grip[c, RR]
-        torque = 0.0
-        if gl_f + gr_f > 1e-6:
-            torque += half * fx_front * (gr_f - gl_f) / (gl_f + gr_f)
-        if gl_r + gr_r > 1e-6:
-            torque += half * fx_rear * (gr_r - gl_r) / (gl_r + gr_r)
-        cond[c, YAW_PUSH] += torque
+        speed, whole = max(abs(v[c]), 1.0), b.mass + cond[c, EXTRA_MASS]
+        front, rear = max(force[c, LOAD_FRONT], MIN_AXLE_LOAD), max(force[c, LOAD_REAR], MIN_AXLE_LOAD)
+        across = whole * abs(force[c, AY]) / (front + rear)
+        apart = _pulls_apart(-force[c, BRAKE_FRONT_W] / speed, across * front, front, b.mu[0], grip[c, FL], grip[c, FR])
+        apart += _pulls_apart((force[c, ENGINE_W] - force[c, BRAKE_REAR_W]) / speed, across * rear, rear, b.mu[1], grip[c, RL], grip[c, RR])
+        cond[c, YAW_PUSH] += b.track_width / 2 * apart
 
 
 @njit(cache=True)
@@ -276,7 +283,7 @@ class Wheels(Effect):
                     self.params.body_roll, self.lean, self._edge, self._rolled, self.tilt, sim.v, self._roll)
         work_in(cond, self._factor, self._ratio if sim.condition is None else self._tyres(sim))
         if self.params.split_yaw:
-            add_split_yaw(cond, grip, sim.force, sim.v, self._build.track_width)
+            add_split_yaw(cond, grip, sim.force, sim.v, self._build)
 
     def _tyres(self, sim) -> np.ndarray:
         s = sim.condition.state

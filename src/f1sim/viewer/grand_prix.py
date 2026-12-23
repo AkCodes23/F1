@@ -8,7 +8,6 @@ stops goes to out/pit_stops.
 """
 from __future__ import annotations
 
-from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple, Sequence
@@ -29,13 +28,11 @@ from f1sim.race.stop_log import write_stops
 from f1sim.race.telemetry import race_channels
 from f1sim.race.time_gaps import TimeGaps
 from f1sim.sim.climate import RoadHeat
-from f1sim.sim.cooling import Cooling
 from f1sim.sim.forecast import Forecast
 from f1sim.sim.motor_2026 import Motor2026
 from f1sim.sim.power_unit import PowerUnit
 from f1sim.sim.telemetry import Channel, Telemetry
 from f1sim.sim.weather import Sky, Weather
-from f1sim.sim.wheels import Wheels
 
 from .driving_help import FADE_S, STANDARD, Hands, after
 from .field import Entrant, trained_field
@@ -48,16 +45,6 @@ CAR = CORRECTED         # corrected against real laps; "f1-2025" is the one that
 
 ROLLING_MPS = 5.0       # a car taken over while it is faster than this keeps its driver until the person presses a key
 BATTERY_MODES = ("race", "deploy", "harvest")  # that a player chooses from
-DIRTY_AIR_TEMP_C = 35.0  # intake-air rise in full wake [E], matching sim/full.py
-
-
-def _apply_realism(sim, split_yaw: bool, dirty_air_heating: bool) -> None:
-    """Enable opt-in Wheels/Cooling realism flags on this session without changing full_race defaults."""
-    for effect in sim.effects:
-        if split_yaw and isinstance(effect, Wheels):
-            effect.params = replace(effect.params, split_yaw=True)
-        elif dirty_air_heating and isinstance(effect, Cooling):
-            effect.params = replace(effect.params, dirty_air_temp=DIRTY_AIR_TEMP_C)
 
 
 def _mguh_direct_channels(sim) -> tuple[Channel, ...]:
@@ -99,9 +86,8 @@ class RaceSession(Session):
 
     def __init__(self, track: str, cars: int = 16, laps: int = 10, weather: Weather | None = None, seed: int = 0,
                  log: Path | None = None, car: str = CAR, field: Sequence[Entrant] | None = None, player: bool = False,
-                 split_yaw: bool = False, dirty_air_heating: bool = False, aggressive: bool = False):
+                 aggressive: bool = False):
         self.laps, self.weather, self.seed, self.log = laps, weather, seed, log
-        self.split_yaw, self.dirty_air_heating = split_yaw, dirty_air_heating
         self.aggressive = aggressive
         self.field = tuple(field) if field else tuple(Entrant(f"Rules {k}") for k in range(1, cars + 1))
         self._models = field is not None
@@ -138,7 +124,6 @@ class RaceSession(Session):
     def _start(self, track: str, n_cars: int, car: str, policies: list) -> tuple:
         """(race, control, drivers) of a new race; season_race.py starts the race of a weekend here."""
         race = full_race(track, n_cars, self.laps, car, self.weather, self.seed)
-        _apply_realism(race.sim, self.split_yaw, self.dirty_air_heating)
         saving = Saving(race)
         # Short model fields skip safety cars; full 8+ car grids run full flags, VSC, safety car, and red flags
         control = race_control(race, ControlParams(neutralise=not self._models or len(self.field) >= 8))
@@ -357,8 +342,6 @@ def main() -> None:
     parser.add_argument("--water", type=float, default=0.0, metavar="MM", help="mm of water on the road at the start")
     parser.add_argument("--wind", type=float, default=0.0, metavar="MPS", help="m/s")
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--split-yaw", action="store_true", help="enable asymmetric left/right grip yaw torque")
-    parser.add_argument("--dirty-air-heating", action="store_true", help="enable dirty-air intake heating")
     parser.add_argument("--mixed", action="store_true", help="fill the grid with different trained algorithms")
     parser.add_argument("--aggressive", action="store_true", help="pass aggressive=True to ModelDrivers")
     parser.add_argument("--season", type=Path, nargs="?", const=SEASON_FILE, metavar="FILE",
@@ -380,8 +363,7 @@ def main() -> None:
     asked = args.rain or args.water or args.wind
     weather = Weather(rain=args.rain, water=args.water, wind=args.wind, gusts=0.2 * args.wind) if asked else None  # the circuit's
     session = RaceSession(args.track, args.cars or 0, args.laps, weather, args.seed, args.log, args.car, field,
-                          args.drive, split_yaw=args.split_yaw, dirty_air_heating=args.dirty_air_heating,
-                          aggressive=args.aggressive)
+                          args.drive, aggressive=args.aggressive)
     session.stop_log = Path("out/pit_stops")
     run(args, session, "Race: ",
          "Tab: switch car    T: telemetry    P: next page    G: drive this car    R: next race    Esc: quit")

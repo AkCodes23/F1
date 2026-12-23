@@ -5,7 +5,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 | Line | About | State |
 | --- | --- | --- |
 | [0.3.x](#03x-reinforcement-learning-planned) | Reinforcement learning: how the drivers learn | Planned, nothing done yet |
-| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.7` |
+| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.8` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Only `0.2.0` is a published release. The numbers after it mark upgrades on `main`.
@@ -29,6 +29,20 @@ Still to come in this line:
 - Fix the practice step of the rule-based driver (see the known gaps of 0.2.0) and measure every circuit again.
 - More car engineering: aerodynamics, brakes and power unit.
 - The opt-in car physics of `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
+
+### [0.2.8] - 2026-12-23: five more effects in races
+
+#### Added
+- Races of `f1-2025-calibrated` and `f1-2026` have five effects that were finished but off: grip that differs left and right turns the car, hot air from the car ahead reaches the engine, brakes cool less behind another car, fuel moves the weight, and damage on one side pulls. Their sizes are estimates. A clean lap changes by 0.05 s at most.
+- Slow corners measured against up to 14 real cars per circuit, and two explanations tried and rejected ([docs/CALIBRATION.md](docs/CALIBRATION.md)). The car takes them 7 to 9% too fast below 130 km/h, which stays a known limit.
+
+#### Fixed
+- Grip that differs left and right turned the car at the lightest touch of a pedal. Now it does so only once a tyre slides.
+
+#### Removed
+- `--split-yaw` and `--dirty-air-heating` of the race window: races have both.
+
+Body roll over kerbs and wheels that lock stay off; [docs/FEATURES.md](docs/FEATURES.md) says why.
 
 ### [0.2.7] - 2026-12-23: real corner exits in the realism report
 

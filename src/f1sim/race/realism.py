@@ -14,7 +14,7 @@ class Realism:
     form: bool = False          # laps that differ, small mistakes, fatigue (form.py)
     team_orders: bool = False   # cars of one team do not fight (team_orders.py)
     radio: bool = False         # lines for the window (radio.py)
-    lock_ups: bool = False      # a foot that errs, and wheels that lock when it does (pedal_feel.py) [E], in no preset
+    lock_ups: bool = False      # a foot that errs, and wheels that lock when it does (pedal_feel.py) [E], in no preset: attackers do not allow for it and touch
     team_cars: bool = False     # the cars and drivers of the eight teams differ as in 2025 (car/team_cars.py); needs the corrected car
     formation_lap: bool = False # a driven lap before the lights, so tyres and brakes are as warm as it leaves them (procedure.py)
     rolling_restart: bool = False   # the leader sets the pace after the safety car, and DRS waits a lap (procedure.py)

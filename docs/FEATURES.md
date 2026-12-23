@@ -306,7 +306,7 @@ The unified codebase combines PR #8 (`FRONT_SHIFT = 0.29`, `0.31 kg/km` fuel, `m
 | Red-flag damage pit-call spam | `race/pitstops.py` (`closed`), `race/red_flag.py` | Closes `PitStops.before_step()` during `RED` and reopens on green or restart so damaged cars are not re-logged every step. | [R] |
 | `wet_grip` warnings | `sim/weather.py` (`grip_in_water`) | Removed nested division by speed (`over = max(depth * s * s / (CLEARS_MM[tread] * FLOAT_SPEED * FLOAT_SPEED) - 1, 0.0)`). Produces zero Numba RuntimeWarnings. | [P] |
 | Linux checkpoint loading on Windows | `rl/evaluate.py` (`load_policy`) | Passes inference-only `custom_objects` (`_zero_schedule`) to non-`ParallelAgent` SB3 `.load()` calls. Eliminates `PosixPath` warnings across 6 live checkpoints. | [M] |
-| 3D viewer opt-in flags and telemetry | `viewer/grand_prix.py`, `viewer/pages.py` | Adds `--split-yaw` and `--dirty-air-heating` (default off; `full_race` defaults unchanged), keeps `cars=16`, and displays `MGU-H direct` (`mguh_direct_power`) on the Engine page. | [P] / [E] |
+| 3D viewer opt-in flags and telemetry | `viewer/grand_prix.py`, `viewer/pages.py` | Added `--split-yaw` and `--dirty-air-heating` (gone in 0.2.8: races have both), keeps `cars=16`, and displays `MGU-H direct` (`mguh_direct_power`) on the Engine page. | [P] / [E] |
 
 Measured throughput (64 cars, Spielberg, 50 warmup, 3x400 steps): default `all_effects(corrected=True)` median is 138,050.6 car-steps/s (`[128564.8, 138050.6, 142115.2]`). Opt-in `split_yaw=True, dirty_air_heating=True` median is 139,595.2 car-steps/s (`[123527.0, 144216.5, 139595.2]`).
 
@@ -421,7 +421,8 @@ On for `f1-2025-calibrated` (`all_effects(corrected=True)`), because real laps c
   circuits (real 539, from 3 samples). Mean error over all spans 40.8 -> 22.4 kW and 32.9 -> 25.5 kW (`tools/check_power.py`). In the
   first 2 s the car still has 15 to 40 kW too much. The motor works as much a lap as before (Spielberg 3.4 MJ), less of it from the store.
 
-Off by default, because no public data can check them: `all_effects(fuel_tank=True, sided_damage=True, body_roll=True)`.
+No public data can check them. In a bare simulator they are off: `all_effects(fuel_tank=True, sided_damage=True, body_roll=True)`. Races have the first
+two since 0.2.8, see "Five more effects in races".
 - **Fuel tank** (`sim/fuel_tank.py`): 110 kg move the centre of mass 24 mm back and add 1% to the moment of inertia [P] from an estimated place [E].
 - **Uneven damage** (`sim/damage.py`): the side that was hit breaks first; the car leans off it and pulls towards it [E].
 - **Roll over kerbs** (`sim/body_roll.py`): a kerb under one side lifts that side; heights come from `track/kerbs.py` through RunOff. Leans up to
@@ -461,6 +462,27 @@ Budapest, the next 2 MJ 0.55, 0 and 0.1 s. A lap without battery loses more than
 Cars that reached Monza's first chicane level after such a pass brushed wheels at its apex in 3 of 5 two-car trials: at the edge of the road
 one car cannot give way any further. The other car now gives what it cannot (`race/room.py`, `beside`): 0 of 6 trials touch.
 
+## Five more effects in races (0.2.8)
+
+Races of `f1-2025-calibrated` and `f1-2026` (`race/full_race.py`, list `IN_RACES` in `sim/full.py`) now have effects that were finished but off: split grip that turns
+the car, hot air from the car ahead into the engine, less brake cooling behind another car, fuel that moves the weight, and damage on one side that pulls.
+All sizes are [E]. Not in the simulator that models are trained in, `f1` or `f1-2025`.
+
+**Split grip was corrected first** (`_pulls_apart` in `sim/wheels.py`). It shared the push of an axle by the grip under each tyre and so turned the car at the lightest touch of a pedal with one wheel on
+grass. Brakes and an open differential push both sides alike until one tyre slides [P]; only what that one cannot hold goes to the other. With the old formula a lap with keys alone ended at
+Spielberg after 6% of the way, with the new one it is driven to the end.
+
+One car alone, laps 2 to 4 at Monza and Spielberg [M]: each effect changes a lap by 0.05 s at most.
+
+Races of 16 cars over 5 laps with the fastest cars at the back, 21 pairs with and without the five at Spielberg, Monza and Suzuka [M]: 3 contacts against 9, 2 cars out in
+both, and the same finishing times. So few contacts prove no gain, only that nothing got worse.
+
+Two finished effects stay off:
+
+- **Body roll over kerbs.** The rule driver laps Spielberg 0.1 to 0.4 s slower with it, and 0.3 to 0.8 s slower after practising with it: he keeps off the kerbs of the fast right-hand bends 6 to 10.
+  Nothing public says that real cars lose so much there, so the push of a kerb has to be measured first.
+- **Wheels that lock** (`Realism.lock_ups`). In 2 of 3 passes at Monza the attacker touched the other car, in none without it: rule drivers do not allow for their own braking errors when they attack.
+
 ## Brakes, thin air and side wind (2026-12-23, after 0.2.0)
 
 On for `f1-2025-calibrated`. `f1-2026` takes only the braking force; `f1` and `f1-2025` keep every bit.
@@ -480,7 +502,7 @@ Tyres do not feel the thin air: their wear was fitted to races in the air of eac
 | How fast each circuit uses up tyres, from 20 dry races instead of 12 | `car/compounds.py` (`measured`), `realism/tyres.py`, `tools/fit_tyre_roads.py` | on for `f1-2025-calibrated` | [M] losses, [F] one factor per circuit |
 | Pit wall plans in the usual weather of each circuit | `tools/make_tyre_plans.py`, `race/tyre_plans.py` | on | from the simulated tyres |
 | Temperature of each brake disc, channels `brake_temp_fl` to `rr` | `sim/discs.py`, `sim/brake_use.py` | on; changes nothing else | [P] shares, [E] ducts |
-| Brake ducts `Discs.fit`, less air behind another car | `all_effects(dirty_air_brakes=True)` | off | [E] |
+| Brake ducts `Discs.fit`, less air behind another car | `all_effects(dirty_air_brakes=True)` | on in races since 0.2.8 | [E] |
 | Wheels that lock, drivers whose foot errs | `Realism(lock_ups=True)`, `sim/flat_spots.py`, `race/pedal_feel.py` | off | [P] when, [E] sizes |
 
 The discs of one axle stay within 2 C of each other in a clean race: both calipers press equally, and a gap opens only past the limit of a tyre.
