@@ -115,7 +115,15 @@ class DynamicCar:
         return self._tables["corner"]
 
     def _at(self, name: str, v):
+        if isinstance(v, float):  # a race asks for one car hundreds of times in a step: the sum of np.interp, without its overhead
+            table = self._lists[name]
+            k = min(int(v), TABLE_TOP) if v > 0.0 else 0
+            return table[k] if k >= TABLE_TOP or v <= 0.0 else (table[k + 1] - table[k]) * (v - k) + table[k]
         return np.interp(v, self._tables["v"], self._tables[name])
+
+    @cached_property
+    def _lists(self) -> dict[str, list[float]]:
+        return {name: table.tolist() for name, table in self._tables.items()}
 
     def grip(self, v):
         """Steady cornering limit, m/s^2."""

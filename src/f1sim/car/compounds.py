@@ -12,16 +12,23 @@ Marks: [R] published, [F] fitted to published figures or to measured race laps, 
       The eight circuits from Shanghai on rest on web pages instead: nominations [R] from formula1.com ("What tyres will the teams
       and drivers have for the 2025 ... Grand Prix?") and Pirelli's previews; pressures as said beside each entry.
       Where a pressure was changed during the weekend, the last one counts.
-  grip steps [F] to the gaps that Pirelli gave after practice (sources in tools/check_tyres.py), but the C1's to races: in Sakhir,
+  grip steps [F] to the gaps that Pirelli gave after practice (sources in realism/tyres.py), but the C1's to races: in Sakhir,
       Suzuka and Catalunya it was 0.05 to 0.1 s a lap slower than the next tyre measured. Practice said 0.9 s; both cannot hold.
-  wear, ageing, road [F] to the seconds lost per lap of age in 12 dry races of 2024 and 2025 (RACES in tools/check_tyres.py, which
-      lists what still misses). Friction and temperature of the simulated tyres explain next to nothing of the differences between
-      circuits, so each measured circuit has one factor, held near its class of abrasion by the fit. It stands for all that the
-      road, the set-up and the drivers of that race did to the tyres, not for a measured roughness.
-      On a circuit that was never measured expect an error of 0.015 s a lap or more, and 0.09 on one like Sakhir.
-  abrasion: three classes read from the wording of Pirelli's previews [E], the step between them [F].
-One ideal temperature for all six is the simplest choice [E]: with softer rubber working 1.5 C or 3 C colder per step the
-published gaps fitted as well.
+      In a race every softer tyre gains less than in practice (22 gaps [M], RACE_PACE there: 0.22 s a step, simulated 0.34). Steps
+      between the two came nearer to the races (0.23 for 0.28 s) but lost the practice gaps (7 misses for 3) and chose no better
+      strategies, so they were left: one grip per tyre cannot give both.
+  wear, ageing, road [F] to the seconds lost per lap of age in 20 dry races of 2023 to 2025 (RACES in realism/tyres.py;
+      tools/check_tyres.py lists what still misses). How compounds differ is one law, fitted to 12 of them; it held in the 8 added
+      later (loss a third higher per step, 1.34 real and 1.30 simulated).
+      Nothing known beforehand explains the differences between circuits: not friction, temperature or lap length of the simulated tyres, not
+      the wording of Pirelli's previews, not its abrasion rating from 1 to 5 (docs/CALIBRATION.md, "Tyre life"). So each circuit has a
+      factor of its own from tools/fit_tyre_roads.py. It stands for all that the road, the set-up and the drivers of that race
+      did to the tyres, not for a measured roughness. Where no race was measured (Melbourne, Silverstone, Spa) expect an error of 0.02 s a lap,
+      and 0.09 on a road like Sakhir's.
+  abrasion: three classes read from the wording of Pirelli's previews [E], the step between them [F]. Only those three circuits rest on it.
+One ideal temperature for all six is the simplest choice [E]. Pirelli last published working ranges for the tyres of 2019: C1 110-140 C,
+C2 110-135, C3 105-135, C4 90-120, C5 85-115 [R, pitpass.com/63916]. Moving the ideals apart like the middles of those ranges, fully or by
+60%, made the pace gaps between circuits worse (scatter 0.33 and 0.16 for 0.10 s) and the losses no better; by 30% changed nothing.
 """
 from __future__ import annotations
 
@@ -35,7 +42,7 @@ C1, C2, C3, C4, C5, C6 = range(1, 7)
 
 @dataclass(frozen=True)
 class Slick:
-    grip: float        # share of the C3's [F]; C2 rests on one circuit, C6 on a general remark
+    grip: float        # share of the C3's [F]; C6 rests on a general remark
     wear: float        # wear per joule, 1 is worn out by WEAR_ENERGY on normal asphalt [F]
     grain: float       # how easily it grains, share of the C3's [E]
     ageing: float      # 1/s of thermal degradation at its ideal temperature on normal asphalt [F]
@@ -76,40 +83,40 @@ class Circuit:
 
 CIRCUITS = MappingProxyType({
     "Melbourne": Circuit((C5, C4, C3), NORMAL, (25.5, 22.0), (28.0, 24.5)),
-    "Suzuka": Circuit((C3, C2, C1), NORMAL, (24.5, 23.5), (26.5, 25.5), 0.91),
-    "Sakhir": Circuit((C3, C2, C1), ROUGH, (23.0, 21.0), (24.5, 22.5), 1.72),
-    "Jeddah": Circuit((C5, C4, C3), SMOOTH, (25.5, 21.5), (28.0, 24.0), 1.17),
-    "Monaco": Circuit((C6, C5, C4), SMOOTH, (20.0, 19.0), (21.5, 20.5), 1.05),
-    "Catalunya": Circuit((C3, C2, C1), ROUGH, (26.0, 22.0), (28.0, 24.0), 0.76),
-    "Montreal": Circuit((C6, C5, C4), SMOOTH, (23.5, 20.5), (25.0, 22.0), 1.03),
-    "Spielberg": Circuit((C5, C4, C3), ROUGH, (22.5, 20.0), (25.0, 22.5), 1.31),
+    "Suzuka": Circuit((C3, C2, C1), NORMAL, (24.5, 23.5), (26.5, 25.5), 0.818),
+    "Sakhir": Circuit((C3, C2, C1), ROUGH, (23.0, 21.0), (24.5, 22.5), 1.558),
+    "Jeddah": Circuit((C5, C4, C3), SMOOTH, (25.5, 21.5), (28.0, 24.0), 1.235),
+    "Monaco": Circuit((C6, C5, C4), SMOOTH, (20.0, 19.0), (21.5, 20.5), 0.771),
+    "Catalunya": Circuit((C3, C2, C1), ROUGH, (26.0, 22.0), (28.0, 24.0), 0.771),
+    "Montreal": Circuit((C6, C5, C4), SMOOTH, (23.5, 20.5), (25.0, 22.0), 0.995),
+    "Spielberg": Circuit((C5, C4, C3), ROUGH, (22.5, 20.0), (25.0, 22.5), 1.310),
     "Silverstone": Circuit((C4, C3, C2), NORMAL, (26.5, 23.5), (28.5, 25.5)),
     "Spa": Circuit((C4, C3, C1), NORMAL, (26.5, 24.5), (28.5, 26.5)),
-    "Budapest": Circuit((C5, C4, C3), NORMAL, (22.0, 20.0), (24.0, 22.0), 0.80),
-    "Monza": Circuit((C5, C4, C3), SMOOTH, (25.5, 23.5), (27.5, 25.5), 1.14),
-    "Baku": Circuit((C6, C5, C4), SMOOTH, (27.0, 26.0), (28.5, 27.5)),
-    "Singapore": Circuit((C5, C4, C3), NORMAL, (22.0, 20.0), (23.5, 21.5), 0.78),
-    "Austin": Circuit((C4, C3, C1), NORMAL, (24.0, 22.0), (26.5, 24.5), 0.63),
-    "YasMarina": Circuit((C5, C4, C3), NORMAL, (23.5, 21.5), (26.0, 24.0), 1.19),
+    "Budapest": Circuit((C5, C4, C3), NORMAL, (22.0, 20.0), (24.0, 22.0), 0.712),
+    "Monza": Circuit((C5, C4, C3), SMOOTH, (25.5, 23.5), (27.5, 25.5), 1.200),
+    "Baku": Circuit((C6, C5, C4), SMOOTH, (27.0, 26.0), (28.5, 27.5), 0.983),
+    "Singapore": Circuit((C5, C4, C3), NORMAL, (22.0, 20.0), (23.5, 21.5), 0.829),
+    "Austin": Circuit((C4, C3, C1), NORMAL, (24.0, 22.0), (26.5, 24.5), 0.548),
+    "YasMarina": Circuit((C5, C4, C3), NORMAL, (23.5, 21.5), (26.0, 24.0), 1.269),
     # Start [R, read from a copy of the FIA notes, issue B, and racefans.net]; they were 1 psi lower until Friday.
     # Resurfaced in 2024, "smoother than most others"
-    "Shanghai": Circuit((C4, C3, C2), SMOOTH, (27.5, 24.0), (28.5, 25.5)),
+    "Shanghai": Circuit((C4, C3, C2), SMOOTH, (27.5, 24.0), (28.5, 25.5), 1.199),
     # Pressures [E] of Spielberg, the other thin air with these wings. "Very smooth"
-    "MexicoCity": Circuit((C5, C4, C2), SMOOTH, (22.5, 20.0), (25.0, 22.5)),
+    "MexicoCity": Circuit((C5, C4, C2), SMOOTH, (22.5, 20.0), (25.0, 22.5), 1.779),
     # Start from a forum post on Pirelli's graphic, not checked against it; running [E]. Resurfaced in 2024, "very smooth"
-    "SaoPaulo": Circuit((C4, C3, C2), SMOOTH, (25.0, 23.0), (27.0, 25.0)),
+    "SaoPaulo": Circuit((C4, C3, C2), SMOOTH, (25.0, 23.0), (27.0, 25.0), 2.832),
     # Pressures [E] of Montreal, the same three tyres at low loads. "Less abrasive than average"
-    "Imola": Circuit((C6, C5, C4), SMOOTH, (23.5, 20.5), (25.0, 22.0)),
+    "Imola": Circuit((C6, C5, C4), SMOOTH, (23.5, 20.5), (25.0, 22.0), 1.719),
     # Start [R, the-race.com]; 28 and 23.5 until Friday; running [E]. No wording on the asphalt of 2023, so NORMAL.
     # Pirelli allowed no set more than 25 laps here in 2025 [R, formula1.com]: the race of 57 laps needed two stops. Not simulated
-    "Lusail": Circuit((C3, C2, C1), NORMAL, (29.0, 24.5), (30.0, 25.5)),
+    "Lusail": Circuit((C3, C2, C1), NORMAL, (29.0, 24.5), (30.0, 25.5), 0.226),
     # Pressures [E] of Jeddah, the same three tyres on a smooth, fast road. "Very smooth"
-    "Miami": Circuit((C5, C4, C3), SMOOTH, (25.5, 21.5), (28.0, 24.0)),
+    "Miami": Circuit((C5, C4, C3), SMOOTH, (25.5, 21.5), (28.0, 24.0), 1.996),
     # Start from a forum post that read Pirelli's graphic, not checked against it; running [E]: little rise in the cold.
     # "Quite smooth" (Pirelli before the race of 2023)
     "LasVegas": Circuit((C5, C4, C3), SMOOTH, (28.0, 26.0), (29.5, 27.5)),
     # Pressures [E] of Suzuka, as much downforce and load. Roughness "average"
-    "Zandvoort": Circuit((C4, C3, C2), NORMAL, (24.5, 23.5), (26.5, 25.5)),
+    "Zandvoort": Circuit((C4, C3, C2), NORMAL, (24.5, 23.5), (26.5, 25.5), 0.686),
 })
 
 
@@ -124,14 +131,18 @@ def compounds_at(name: str) -> tuple[str, str, str]:
     return tuple(f"C{number}" for number in _circuit(name).slicks)
 
 
-def for_circuit(name: str, base: ConditionParams = ConditionParams()) -> ConditionParams:
+def for_circuit(name: str, base: ConditionParams = ConditionParams(), slicks: tuple[int, int, int] | None = None,
+                road: float | None = None) -> ConditionParams:
     """`base` with the tyres and the asphalt of a circuit. Engine, weather and the two wet tyres stay those of `base`.
+    `slicks`: other soft, medium and hard than those of 2025, as (C5, C4, C3); for races of earlier years.
+    `road`: another factor for the asphalt than Circuit.road, for tools/fit_tyre_roads.py.
 
     Grip is a share of the medium's, whichever compound that is: the grip of the car was measured on what each circuit got,
     and the wet tyres were fitted against a medium of 1.
     """
     circuit = _circuit(name)
-    rubber = [SLICKS[number - 1] for number in circuit.slicks]
+    road = circuit.road if road is None else road
+    rubber = [SLICKS[number - 1] for number in slicks or circuit.slicks]
     longer = WEAR_ENERGY[0] / base.wear_energy[0]  # wear counts in this unit for all five tyres; the wet ones must not gain by it
 
     def slots(field: str, values) -> tuple[float, ...]:
@@ -141,9 +152,9 @@ def for_circuit(name: str, base: ConditionParams = ConditionParams()) -> Conditi
         base,
         compound_grip=slots("compound_grip", (tyre.grip / rubber[1].grip for tyre in rubber)),
         ideal_temp=slots("ideal_temp", (IDEAL_TEMP for _ in rubber)),
-        wear_rate=(*(tyre.wear * circuit.road for tyre in rubber), *(rate * longer for rate in base.wear_rate[len(rubber):])),
+        wear_rate=(*(tyre.wear * road for tyre in rubber), *(rate * longer for rate in base.wear_rate[len(rubber):])),
         grain_rate=slots("grain_rate", (tyre.grain for tyre in rubber)),
-        ageing_rate=slots("ageing_rate", (tyre.ageing * circuit.road for tyre in rubber)),
+        ageing_rate=slots("ageing_rate", (tyre.ageing * road for tyre in rubber)),
         ageing_doubling=AGEING_DOUBLING,
         grain_growth=GRAIN_GROWTH_2025,
         grain_start=GRAIN_START_2025,

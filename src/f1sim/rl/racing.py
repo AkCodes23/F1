@@ -15,32 +15,25 @@ How much of this counts, and how many cars drive alone at first, grows during tr
 """
 from __future__ import annotations
 
-from dataclasses import replace
-
 import gymnasium as gym
 import numpy as np
 
-from f1sim.car.race_car import CORRECTED, race_car
+from f1sim.car.race_car import CORRECTED
 from f1sim.race.contact import resolve_contacts
 from f1sim.race.cockpit import Cockpit, action_size, extra_size
 from f1sim.race.grid import starting_grid
 from f1sim.race.sections import Sections
 from f1sim.race.sights import look, sight_size
 from f1sim.race.wake import ERAS, wake_effect
-from f1sim.sim.batch import BatchSim
-from f1sim.sim.damage import Damage
 from f1sim.sim.dynamics import COND
-from f1sim.sim.expert import plan_for
-from f1sim.sim.full import all_effects
 from f1sim.sim.limits import lost
-from f1sim.sim.power_unit import PowerUnit
-from f1sim.sim.weather import Sky, Weather
-from f1sim.track.facts import FACTS
+from f1sim.sim.weather import Sky
 
 from .env import (CRASH_PENALTY, EPISODE_STEPS, PROGRESS_REWARD, STALL_METRES, STALL_STEPS, STEER_CHANGE_COST,
                   F1VecEnv)
 from .extras import Days, Flags
 from .passing import Passes
+from .racing_sim import line_offsets, race_sim, wrapped
 from .rules import RuleDriver
 from .stages import racing_rewards, solo_share
 
@@ -91,7 +84,7 @@ class RacingEpisodes:
                  race_focus: bool = False):
         if n_cars % racers:
             raise ValueError(f"{n_cars} cars cannot be split into races of {racers}")
-        self.sim = sim = _race_sim(track, n_cars, car, int(rng.integers(2**31)))
+        self.sim = sim = race_sim(track, n_cars, car, int(rng.integers(2**31)))
         self.rng, self.episode_steps, self.racers = rng, episode_steps, racers
         self.randomise, self.race_focus = randomise, race_focus
         self._grip_scale, self._drag_scale = np.ones(n_cars), np.ones(n_cars)
@@ -99,7 +92,7 @@ class RacingEpisodes:
         self.race, self.present = np.arange(n_cars) // racers, np.ones(n_cars, dtype=bool)
         self._length = np.full(n_cars, sim.tracks[0].length)
         self.sections, self._row = Sections(n_cars, [sim.tracks[0].length], 2), np.zeros(n_cars, dtype=np.int64)
-        self._line = _line_offsets(track, sim)
+        self._line = line_offsets(track, sim)
         self.steps, self.stalled = np.zeros((2, n_cars), dtype=np.int64)
         self.last_steer, self.last_pedal = np.zeros(n_cars), np.zeros(n_cars)
         self.clock = rng.integers(0, episode_steps // 2, n_cars // racers)  # races do not all end at once
@@ -207,7 +200,7 @@ class RacingEpisodes:
         for _ in range(TRIES if len(mates) else 0):
             mate = rng.choice(mates)
             s = (self.sim.s[mate] + rng.choice([-1, 1]) * rng.uniform(*near_m)) % length
-            if (np.abs(_wrapped(self.sim.s[mates] - s, length)) > CLEAR_M).all():
+            if (np.abs(wrapped(self.sim.s[mates] - s, length)) > CLEAR_M).all():
                 return float(s), mate
         if self.crashes.sum() >= 1.0 and rng.random() < PRACTICE:
             there = rng.choice(len(self.crashes), p=self.crashes / self.crashes.sum()) * BIN_M
@@ -275,7 +268,7 @@ class RacingEpisodes:
     def _gaps(self) -> np.ndarray:
         """m along the road from each car to the others of its race, (races, me, other)."""
         s = self.sim.s.reshape(-1, self.racers)
-        return _wrapped(s[:, None, :] - s[:, :, None], self._length[0])
+        return wrapped(s[:, None, :] - s[:, :, None], self._length[0])
 
     def _surround(self, gaps: np.ndarray) -> None:
         sim = self.sim
@@ -400,25 +393,3 @@ class RacingVecEnv(F1VecEnv):
         if (anew := np.flatnonzero(ended[mine])).size:  # the others see who joined one step later
             obs[anew] = field.observe(mine[anew])
         return obs, rewards[mine], ended[mine], infos
-
-
-def _wrapped(gap, length: float):
-    return (gap + length / 2) % length - length / 2
-
-
-def _race_sim(track: str, n_cars: int, car: str, seed: int) -> BatchSim:
-    """The simulation of race/full_race.py, without chance failures: a driver cannot learn anything from those."""
-    weather = replace(Weather(), altitude=FACTS[track].altitude_m)
-    effects = [e for e in all_effects(weather, seed, car == CORRECTED) if not isinstance(e, Damage)]
-    sim = BatchSim([track], n_cars, race_car(car, track, weather.density), wearing=True, effects=effects)
-    sim.free_drive = True
-    if car == CORRECTED:
-        next(e for e in sim.effects if isinstance(e, PowerUnit)).set_mode(slice(None), ers="race")
-    return sim
-
-
-def _line_offsets(track: str, sim: BatchSim) -> np.ndarray:
-    """m left of the centreline of the racing line, at every station of the road."""
-    line = plan_for(track, sim.car, fast=True).line
-    order = np.argsort(line.station_s)
-    return np.interp(sim.tracks[0].s, line.station_s[order], line.offset[order], period=sim.tracks[0].length)

@@ -10,8 +10,11 @@
 Luck: each failure waits for a pre-drawn amount of risk, and every car has its own generator. So a step draws nothing
 unless something breaks, and what happens to one car never changes the luck of another.
 
-Give it before Ride, which reads the downforce of each axle. Left out: debris, damage that gets worse by itself, damage
-that differs left and right, and cooling lost with the nose.
+With `sided` (off by default) the side that was hit breaks first, see UNEVEN: the same damage as a whole, but the car leans
+off its broken side, holds better in bends to one side than to the other, and pulls.
+
+Give it before Ride, which reads the downforce of each axle. Left out: debris, damage that gets worse by itself, and cooling
+lost with the nose.
 
 [R] 2022 season: 440 starts, 38 ended by a mechanical cause, 1 in 12 (cause counts at api.jolpi.ca/ergast/f1/2022/status).
 Of those 26 engine with its fuel, oil and water, 5 gearbox or differential, 4 hydraulics, 0 brakes, 3 other. It was
@@ -24,6 +27,8 @@ from dataclasses import dataclass, fields
 
 import numpy as np
 from numba import njit
+
+from f1sim.car.dynamic import AIR_DENSITY
 
 from .cooling import Cooling
 from .dynamics import COND
@@ -40,6 +45,7 @@ RISKS = len(MODES) + len(CORNERS)          # columns of the risks: the four syst
 GRIP_FRONT, GRIP_REAR, POWER, DRAG = COND["grip_front"], COND["grip_rear"], COND["power"], COND["drag"]
 LIFT_FRONT, LIFT_REAR = COND["lift_front"], COND["lift_rear"]
 BRAKE_FRONT, BRAKE_REAR = COND["brake_front"], COND["brake_rear"]
+SIDE_PUSH, YAW_PUSH = COND["side_push"], COND["yaw_push"]
 SAME_CONTACT_S = 1.0                     # touches closer together than this are one contact [E]
 SHARES = ("stops", "limp_power", "limp_gearbox", "limp_hydraulics", "limp_brakes", "nose_worth")
 LOSSES = ("nose_loss", "floor_loss", "hit_drag", "suspension_loss")
@@ -76,6 +82,11 @@ class DamageParams:
     hit_puncture: float = 0.03       # risk for each tyre at the end that was hit, per m/s above `hit_puncture_from` [E]
     hit_puncture_from: float = 5.0   # m/s [E]
     puncture_s: float = 6.0          # s in which two thirds of the gas is gone [E]
+    # Left and right
+    sided: bool = False              # damage that differs left and right
+    wing_arm: float = 0.5            # m from the middle of the car to the middle of half a front wing, 2 m wide [E]
+    floor_arm: float = 0.4           # m, the same for half a floor and rear wing [E]
+    camber_pull: float = 0.06        # N to the inside per N on a tyre: 3.5 degrees of camber, thrust of 1 per rad [E]
 
     def __post_init__(self) -> None:
         for f in fields(self):
@@ -111,6 +122,36 @@ def weaken(cond, nose, floor, suspension, failed, stopped, limp, p):
         brakes = limp_brakes if failed[c, BRAKES] else 1.0
         cond[c, BRAKE_FRONT] *= brakes
         cond[c, BRAKE_REAR] *= brakes
+
+
+# UNEVEN: the left half has lost nose + nose_side of what it had, the right half nose - nose_side, so together it is `nose` again.
+@njit(cache=True)
+def pull_aside(cond, tilt, nose_side, floor_side, v, lift_area, aero_front, drag_area, track_width, cg_to_front, p):
+    """The broken side presses less [P]: the wheels on the other side carry more of the axle (Wheels.tilt), which costs grip in
+    bends that load them anyway. Cambered front tyres push inwards as they are loaded, so the more loaded one wins, and what
+    hangs off the broken side drags: both turn the car towards the broken side."""
+    nose_loss, floor_loss, hit_drag, wing_arm, floor_arm, camber = p
+    for c in range(len(v)):
+        press = 0.5 * AIR_DENSITY * v[c] ** 2
+        front = press * lift_area * aero_front * cond[c, LIFT_FRONT] * nose_loss * nose_side[c]   # N, right half above left
+        rear = press * lift_area * (1 - aero_front) * cond[c, LIFT_REAR] * floor_loss * floor_side[c]
+        tilt[c, 0], tilt[c, 1] = front * wing_arm / track_width, rear * floor_arm / track_width
+        push = camber * 2 * tilt[c, 0]
+        cond[c, SIDE_PUSH] += push
+        cond[c, YAW_PUSH] += push * cg_to_front
+        cond[c, YAW_PUSH] += press * drag_area * hit_drag * (wing_arm * nose_side[c] + floor_arm * floor_side[c])
+
+
+def struck_side(before: tuple, after: tuple, front: np.ndarray, mass, inertia: float, half_length: float,
+                half_width: float) -> np.ndarray:
+    """Where a car was hit, from -1 (its right edge) to 1 (left): from the change of its speeds (forward, left, turning) [P]."""
+    ahead, left, turn = (np.asarray(b, dtype=float) - np.asarray(a, dtype=float) for a, b in zip(before, after))
+    lever = np.where(front, half_length, -half_length)
+    along, across = mass * ahead, mass * left
+    # inertia x turn = lever x across - side x along, solved for the side
+    straight = (lever * across - inertia * turn) * along / np.maximum(along**2, 1e-6)
+    glancing = np.abs(across) > np.abs(along)      # pushed sideways: it was hit on the side it moves away from
+    return np.clip(np.where(glancing, -np.sign(across), straight / half_width), -1.0, 1.0)
 
 
 @njit(cache=True)
@@ -174,6 +215,8 @@ class Damage(Effect):
         self._wheels, self._pressures, self._cooling = find(Wheels), find(Pressures), find(Cooling)
         self._luck = [np.random.default_rng(s) for s in np.random.SeedSequence(self.seed).spawn(n)]
         self.nose, self.floor = np.zeros(n), np.zeros(n)       # 0 whole .. 1 all broken
+        self.nose_side, self.floor_side = np.zeros(n), np.zeros(n)  # how much more is broken on the left, over two; `sided` only
+        self._tilt = np.zeros((n, 2)) if self._wheels is None else self._wheels.tilt
         self.suspension = np.ones((n, len(CORNERS)))             # 1 new .. 0 broken
         self.failed = np.zeros((n, len(MODES)), dtype=bool)    # systems that have failed, whether or not the car goes on
         self.stopped = np.zeros(n, dtype=bool)
@@ -186,6 +229,7 @@ class Damage(Effect):
         self._limp = np.array([p.limp_power, p.limp_gearbox, 1.0, p.limp_hydraulics])
 
     def renew(self, sim, c: int) -> None:
+        self.nose_side[c] = self.floor_side[c] = 0.0
         self.nose[c] = self.floor[c] = self._risk[c] = self._hardest[c] = self._apart[c] = 0.0
         self.suspension[c], self.failed[c], self.stopped[c], self.cause[c] = 1.0, False, False, 0
         self._limit[c] = self._luck[c].exponential(size=RISKS)
@@ -196,8 +240,9 @@ class Damage(Effect):
 
     # ---------------------------------------------------------------- what others report
 
-    def hit(self, cars: np.ndarray, severity: np.ndarray, front: np.ndarray) -> None:
-        """Contact: indices of the cars, closing speed (m/s) and whether each was hit at its front, one of each per car."""
+    def hit(self, cars: np.ndarray, severity: np.ndarray, front: np.ndarray, side: np.ndarray | None = None) -> None:
+        """Contact: indices of the cars, closing speed (m/s) and whether each was hit at its front, one of each per car.
+        `side`: where across the car, -1 right .. 1 left (struck_side); only counts with `sided`."""
         cars, severity, front = np.asarray(cars), np.asarray(severity, dtype=float), np.asarray(front, dtype=bool)
         if not cars.shape == severity.shape == front.shape or cars.ndim != 1:
             raise ValueError("hit needs one severity and one side for every car")
@@ -211,10 +256,20 @@ class Damage(Effect):
         np.maximum.at(hardest, (cars, np.where(front, 0, 1)), severity)
         broken = self._broken_by(hardest) - self._broken_by(self._hardest)  # what this step adds to the same contact
         self.nose, self.floor = np.minimum(self.nose + broken[:, 0], 1.0), np.minimum(self.floor + broken[:, 1], 1.0)
+        if self.params.sided and side is not None:
+            self._lean(cars, np.asarray(side, dtype=float), broken)
         cut = self._cut_by(hardest) - self._cut_by(self._hardest)
         self._risk[:, len(MODES):] += cut[:, [0, 0, 1, 1]]
         self._hardest = hardest
         self._apart[cars] = 0.0
+
+    def _lean(self, cars: np.ndarray, side: np.ndarray, broken: np.ndarray) -> None:
+        """The side that was hit takes more of what broke, as far as there is anything left to break there."""
+        where = np.zeros(len(self.nose))
+        where[cars] = np.clip(np.nan_to_num(side), -1, 1)
+        for kind, uneven, new in ((self.nose, self.nose_side, broken[:, 0]), (self.floor, self.floor_side, broken[:, 1])):
+            most = np.minimum(kind, 1 - kind)
+            uneven[:] = np.clip(uneven + where * new, -most, most)
 
     def _broken_by(self, severity: np.ndarray) -> np.ndarray:
         p = self.params
@@ -228,13 +283,20 @@ class Damage(Effect):
         """A pit stop replaces a nose that is worth it. Returns the extra seconds; everything else stays as it is."""
         if self.nose[c] < self.params.nose_worth or self.nose[c] == 0:
             return 0.0
-        self.nose[c] = 0.0
+        self.nose[c] = self.nose_side[c] = 0.0
         return self.params.nose_change_s
 
     # ---------------------------------------------------------------- every step
 
     def before(self, sim, cond: np.ndarray, actions: np.ndarray) -> None:
+        if self.params.sided:
+            self._pull(sim, cond)
         weaken(cond, self.nose, self.floor, self.suspension, self.failed, self.stopped, self._limp, self._losses)
+
+    def _pull(self, sim, cond: np.ndarray) -> None:
+        p, car = self.params, sim.car
+        pull_aside(cond, self._tilt, self.nose_side, self.floor_side, sim.v, car.lift_area, car.aero_front, car.drag_area,
+                   car.track_width, car.cg_to_front, (p.nose_loss, p.floor_loss, p.hit_drag, p.wing_arm, p.floor_arm, p.camber_pull))
 
     def after(self, sim, actions: np.ndarray, active: np.ndarray) -> None:
         driving = active & ~self.stopped

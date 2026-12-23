@@ -28,7 +28,6 @@ standing restart, low visibility (20 car lengths), passing the safety car itself
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
 from operator import attrgetter
 
 import numpy as np
@@ -36,51 +35,12 @@ import numpy as np
 from f1sim.sim.batch import cached_profile
 from f1sim.sim.dynamics import FORCE
 
-from .drivers import NEARLY_M, RaceDrivers
+from .control_params import FULL, GREEN, NOTHING, QUEUE_M, RESTART, SAFETY_CAR, SC_ENDING, VIRTUAL, VSC, VSC_ENDING, ControlParams
+from .drivers import RaceDrivers
 from .grid import CAR_LENGTH_M
+from .path_choice import NEARLY_M
 from .penalties import Penalties, Stewards, control_channels
 from .pitlane import pit_lane
-
-GREEN, VSC, VSC_ENDING, SAFETY_CAR, SC_ENDING, RESTART = range(6)
-NOTHING, VIRTUAL, FULL = range(3)  # what an incident brings out
-QUEUE_M = 10 * CAR_LENGTH_M        # [R] B5.13.2b
-
-
-@dataclass(frozen=True)
-class ControlParams:
-    """All [E] except vsc_ending_s [R]. Shares are of the speed of the ideal lap."""
-    sectors: int = 20
-    yellow_share: float = 0.9
-    double_share: float = 0.6
-    vsc_share: float = 0.7         # a lap about 40% longer; also until a car has crossed the safety car line twice
-    catch_share: float = 0.85      # after that, until the car has joined the queue
-    sc_share: float = 0.62         # the safety car with the leader behind it...
-    sc_wait_share: float = 0.35    # ...and before
-    slow_mps: float = 5.0          # slower than this a car is in trouble...
-    slow_s: float = 1.0            # ...after this long
-    wide_m: float = 3.0            # so is a car with its middle this far outside the white line
-    near_m: float = 4.0            # a wreck up to here is "on or near the track": safety car
-    vsc_within_m: float = 20.0     # up to here virtual safety car, further away only a yellow flag
-    react_s: float = 3.0           # from a stopped car to the decision
-    recover_sc_s: float = 90.0     # marshals at work
-    recover_vsc_s: float = 45.0
-    warn_m: float = 150.0          # an incident this soon after a sector starts is also flagged in the one before
-    vsc_ending_s: float = 12.0
-    longest_wait_s: float = 300.0  # for stragglers to join the queue
-    blue_s: float = 1.2
-    neutralise: bool = True        # False: yellow flags only, never a virtual or full safety car
-
-    def __post_init__(self):
-        values = {f.name: getattr(self, f.name) for f in fields(self) if f.name != "neutralise"}
-        if not all(np.isfinite(v) and v > 0 for v in values.values()) or self.sectors != int(self.sectors):
-            raise ValueError("all values must be above zero, and the sectors a whole number")
-        if any(v > 1 for name, v in values.items() if name.endswith("share")):
-            raise ValueError("shares of the ideal speed cannot be above 1")
-        if not 10 <= self.vsc_ending_s <= 15:
-            raise ValueError("vsc_ending_s must be 10 to 15 s")
-        if not self.sc_wait_share <= self.sc_share < self.vsc_share or self.near_m > self.vsc_within_m:
-            raise ValueError("the safety car must be slower than the cars, and near_m not above vsc_within_m")
-
 
 FOLLOW_M, FOLLOW_S, FOLLOW_MOST_M = 8.0, 0.6, 40.0  # gap wanted in the queue, nose to tail [E]
 CLOSE_M, CLOSE_S = 4.0, 0.3  # the same under a local yellow flag and at the restart [E]
@@ -105,6 +65,7 @@ class RaceControl:
         self._ideal_accel = self.ideal * (np.roll(self.ideal, -1) - np.roll(self.ideal, 1)) / (2 * step)
         self._sector_m = self._lap / params.sectors
         self._starts = np.searchsorted(sim.tracks[0].s, self._sector_m * np.arange(params.sectors))
+        self._closing = CATCH_BRAKING                    # m/s^2 planned to slow down behind a car
         self.yellow_share = np.array([np.inf, params.yellow_share, params.double_share])
         self.flags, self.flag_age = np.zeros(params.sectors, dtype=np.int64), np.zeros(params.sectors)
         self._in_s, self._out_s = _ways(sim.tracks[0])
@@ -307,7 +268,7 @@ class RaceControl:
         elif self.state in (SAFETY_CAR, SC_ENDING):
             self.neutral_share = np.where(self.timed, p.vsc_share, p.catch_share)
         if self.race.pits is not None:
-            sc_pit = np.where(self.timed, p.sc_share, p.catch_share) if self.state in (SAFETY_CAR, SC_ENDING) else self.neutral_share
+            sc_pit = np.where(self.timed, p.vsc_share, p.sc_share) if self.state in (SAFETY_CAR, SC_ENDING) else self.neutral_share
             self.race.pits.neutral_share = np.where(np.isfinite(sc_pit), sc_pit, 1.0)
         share = np.minimum(self.neutral_share, self.yellow_share[self.flags[self.sector]])
         self.speed_limit = share * self.ideal[sim.near]
@@ -356,10 +317,14 @@ class RaceControl:
             gap, speed, accel = (np.where(leads, a, b) for a, b in ((self._to_sc, gap), (self._sc_v, speed), (0.0, accel)))
         v = np.maximum(sim.v, 0.0)
         queue = self.state not in (GREEN, RESTART)
-        wanted = np.minimum(FOLLOW_M + FOLLOW_S * v, FOLLOW_MOST_M) if queue else CLOSE_M + CLOSE_S * v
+        wanted = self._queue_gap(v, speed) if queue else CLOSE_M + CLOSE_S * v
         spare = gap - CAR_LENGTH_M - wanted
-        keeps = np.where(spare > 0, np.sqrt(speed**2 + 2 * CATCH_BRAKING * np.maximum(spare, 0.0)), speed + KEEP_GAP * spare)
+        keeps = np.where(spare > 0, np.sqrt(speed**2 + 2 * self._closing * np.maximum(spare, 0.0)), speed + KEEP_GAP * spare)
         return np.where(self.no_passing | self.exempt, np.maximum(keeps, 0.0), np.inf), accel, gap
+
+    def _queue_gap(self, v: np.ndarray, front_v: np.ndarray) -> np.ndarray:
+        """Metres wanted between a car at `v` and the one in front of it."""
+        return np.minimum(FOLLOW_M + FOLLOW_S * v, FOLLOW_MOST_M)
 
     def give(self, c: int, kind: str, reason: str) -> None:
         self.penalties.give(c, kind, reason)

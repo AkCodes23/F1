@@ -18,8 +18,10 @@ from f1sim.car.condition_params import HARD, MEDIUM, SOFT
 from f1sim.sim.batch import cached_profile
 from f1sim.sim.weather import Sky
 
+from .pit_exit import PitExit
 from .pitlane import LANE_TO_BOX_M, _smooth, pit_lane
-from .strategy import Decision, Situation, StintModel, best_plan, decide
+from .rejoin import PitWall
+from .strategy import SUITS_BETTER, Decision, Situation, StintModel, best_plan, decide
 from .teams import team_of
 
 STAND_S = 2.5            # s in the box [E], a normal modern stop
@@ -33,7 +35,6 @@ ASK_M = 500.0            # this far before the entry the decision is taken [E]
 LATE_M = 200.0           # a damaged car can still be called in this far before it [E]
 BOX_TURN_M = 14.0        # m before and after the box in which the car moves over [E]
 QUEUE_M = 8.0            # m between noses in the lane
-CLEAR_AHEAD_M, CLEAR_BEHIND_M, CLEAR_SIDE_M = 8.0, 12.0, 3.0  # a car this near keeps another one in the lane
 EXIT_LOOK_M, EXIT_SHARE, EXIT_BRAKING = 300.0, 0.9, 12.0  # m, share of the ideal speed, m/s^2 [E]
 LOST_OUTSIDE_S = 1.5     # s lost on the way in and out besides the lane itself [E]
 TREND_LAPS = 2           # laps over which the change of the water is judged [E]
@@ -69,6 +70,8 @@ class PitStops:
         self._fitted_at, self._asked = np.zeros(n), np.zeros(n, dtype=bool)
         self._join = np.zeros((n, 3))  # from the lane to where the car left the road; fades out along the entry
         self._sky = next((e for e in sim.effects if isinstance(e, Sky)), None)
+        self.wall = PitWall(self)
+        self.exit = PitExit(self)
 
     def choose_start_tyres(self, laps: int) -> list[int]:
         """Compound per car: the one the best plan starts on, and the next best for some."""
@@ -82,7 +85,8 @@ class PitStops:
         plans = {}
         for kind in choices:
             try:
-                plan = best_plan(self.model, laps, self.pit_loss, compound=kind, used=used, water=water, at_once=False)
+                plan = best_plan(self.model, laps, self.pit_loss, compound=kind, used=used, water=water, at_once=False,
+                                 max_laps=self.wall.max_age)
                 plans[kind] = round(plan.time, 6)  # two plans may differ only in their order
             except ValueError:  # this tyre cannot start a legal race of this length
                 continue
@@ -104,6 +108,9 @@ class PitStops:
         driving = ~self.own_call & race.running & ~self.inside & np.isnan(race.finish_time) & (race.distance > 0)  # not on the grid
         for c in np.flatnonzero(near & ~self._asked & driving):
             call = self._strategist(self.situation(c), self.model)
+            if call.pit and self.wall.been_in(c) and call.reason != SUITS_BETTER and np.isfinite(call.gain):
+                call = Decision(None, call.gain, "it has stopped in this slow-down already", getattr(call, "to_come", 0))
+            self.wall.noted(c, call)
             if call.pit:
                 self.calls[c] = call.compound
                 self.log.append((int(c), int(round(self._laps_at_exit(c))), call))
@@ -138,6 +145,7 @@ class PitStops:
     def after_step(self, before: np.ndarray) -> None:
         """`before`: race distance of each car before this step. Takes over, moves and releases cars."""
         race, sim, lane = self.race, self.race.sim, self.lane
+        self.wall.update(race.distance - before)
         entry = lane.entry_s + np.floor((race.distance - lane.entry_s) / self._lap) * self._lap
         arrived = (self.calls >= 0) & ~self.inside & (before < entry) & (race.distance >= entry) & race.running
         for c in np.flatnonzero(arrived):
@@ -153,15 +161,17 @@ class PitStops:
         at_exit = self._laps_at_exit(c)
         compounds = race.sim.condition.state.compound
         other = (int(compounds[ahead[0]]), self._age(ahead[0])) if len(ahead) else None
-        later = self.pit_loss if self.boxes is None else self.pit_loss + self.boxes.crew_loss(c)
-        loss = later if self.boxes is None else max(0.0, self.pit_loss + self.boxes.extra_loss(c))
-        share = float(self.neutral_share[c])
-        if share < 1.0:
-            loss = max(0.0, loss - self.road_time * (1.0 / max(share, 0.2) - 1.0))  # [P] neutralised bypass discount
-        return Situation(int(compounds[c]), self._age(c), max(0, race.laps - int(round(at_exit))), loss,
-                         self.used[c], float(order.gap_ahead_s[c]),
+        left = max(0, race.laps - int(round(at_exit)))
+        usual, extra = self.pit_loss, 0.0
+        if self.boxes:
+            usual += self.boxes.crew_loss(c)
+            extra = self.boxes.extra_loss(c) - self.boxes.crew_loss(c)
+        now, later = self.wall.costs(c, max(usual, 0.0), extra, left)
+        return Situation(int(compounds[c]), self._age(c), left, now, self.used[c], float(order.gap_ahead_s[c]),
                          float(order.gap_ahead_s[behind[0]]) if len(behind) else np.inf, other, self._water(), self._trend(),
-                         can_fit=None if self.boxes is None else self.boxes.can_fit(c), pit_loss_later=later)
+                         can_fit=None if self.boxes is None else self.boxes.can_fit(c), pit_loss_later=later,
+                         sets=None if self.boxes is None else self.boxes.sets_left(c), max_age=self.wall.max_age,
+                         spared=float(self.wall.spared[c]), slow_laps=self.wall.slow_laps(float(self.neutral_share[c])))
 
     def _laps_at_exit(self, c: int) -> float:
         rest = (self.lane.exit_s - self.race.sim.s[c]) % self._lap
@@ -242,7 +252,7 @@ class PitStops:
             new = min(new, box)
         new = min(new, max(d, self._queue_end(c, d)))
         if new >= lane.length:
-            if self._blocked(c):
+            if self.exit.blocked(c):
                 new = d
             else:
                 self._leave(c, v)
@@ -269,7 +279,7 @@ class PitStops:
         if self.boxes:
             allowed += self.boxes.over[c]
         if d > lane.limit_end:
-            allowed = min(allowed, self._exit_speed(c, d))
+            allowed = min(allowed, self._exit_speed(c, d), self.exit.speed(d, v))
         if not self._served[c]:
             allowed = min(allowed, np.sqrt(2 * BOX_BRAKING * max(box - d, 0.0)) + 0.5)  # creeps the last centimetres
         pulling = BOX_PULLING if d < lane.limit_end else PULLING
@@ -319,6 +329,7 @@ class PitStops:
         condition.pit_stop(c, int(self.calls[c]))
         self._served[c], self._fitted_at[c] = True, round(self._laps_at_exit(c))
         self.stops[c] += 1
+        self.wall.served(c)
 
     def _pose(self, c: int, d: float) -> tuple[float, float, float]:
         lane = self.lane
@@ -327,16 +338,6 @@ class PitStops:
         left = float(_smooth(1 - d / lane.fade))
         dx, dy, turn = left * self._join[c]
         return x - over * np.sin(heading) + dx, y + over * np.cos(heading) + dy, heading + turn
-
-    def _blocked(self, c: int) -> bool:
-        sim, lane = self.race.sim, self.lane
-        ahead = (sim.s - lane.exit_s + self._lap / 2) % self._lap - self._lap / 2
-        x, y, _ = lane.pose_at(lane.length)
-        here = sim.tracks[0].project(float(x), float(y), hint_s=lane.exit_s).lateral
-        near = (ahead < CLEAR_AHEAD_M) & (ahead > -CLEAR_BEHIND_M) & (np.abs(sim.lateral - here) < CLEAR_SIDE_M)
-        near &= ~self.race.absent
-        near[c] = False
-        return bool(near.any())
 
     def _leave(self, c: int, v: float) -> None:
         sim = self.race.sim

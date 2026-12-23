@@ -255,3 +255,14 @@ def test_telemetry_reports_the_body():
     assert 20 < row["ride_height_front"] < 34 < row["ride_height_rear"] < 60
     assert 0 < row["pitch"] < 1 and abs(row["roll"]) < 0.1
     assert 40 < row["aero_balance"] < 48 and row["plank_load"] == 0
+
+
+def test_a_car_with_more_downforce_rides_as_high_because_its_springs_are_stiffer():
+    from f1sim.car.params import CARS
+    heights = []
+    for name in ("f1-2025", "f1-2025-calibrated"):
+        ride = Ride()
+        sim = BatchSim(["Monza"], 1, CARS[name], effects=[ride])
+        sim.place(0, 100.0, 0.0, 85.0, 0.0)
+        heights.append(ride.height[0].copy())
+    assert heights[1] == pytest.approx(heights[0], abs=1e-3)

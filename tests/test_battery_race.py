@@ -17,20 +17,23 @@ def test_cars_of_a_race_on_the_corrected_car_manage_their_battery_and_trained_on
 
 def test_the_battery_lasts_and_the_motor_still_helps_after_many_laps():
     session = RaceSession("Spielberg", cars=1, laps=9)
-    race, state, at_line, used = session.race, session.sim.condition.state, [], []
+    race, state, at_line, used, motor = session.race, session.sim.condition.state, [], [], [0.0]
     capacity, lap, peak = session.sim.condition.car_params[0].store_capacity, 0, 0.0
     while not race.finished and race.t < 900:
         peak = max(peak, float(state.deployed[0]))
         session.step()
+        motor[-1] += max(session.sim.condition.outputs.ers_drive_power[0], 0) * session.sim.dt / 1e6
         if race.laps_done[0] > lap:
             lap = race.laps_done[0]
             at_line.append(state.charge[0] / capacity)
             used.append(peak / 1e6)
             peak = 0.0
+            motor.append(0.0)
     assert len(at_line) == 9
     assert all(0.35 < share < 0.95 for share in at_line[2:])  # the first stop, on lap 2 or 3, leaves it nearly full
     assert at_line[-1] == pytest.approx(at_line[-3], abs=0.08)  # it has settled
-    assert all(1.5 < mj <= 4.0 for mj in used[2:])
+    assert all(0.8 < mj <= 4.0 for mj in used[2:])  # out of the store; the MGU-H feeds the motor besides
+    assert all(2.5 < mj < 5.0 for mj in motor[2:9])
 
 
 def test_a_player_can_choose_how_the_battery_is_used_and_the_driver_takes_it_back():

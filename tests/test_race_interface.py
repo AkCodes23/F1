@@ -6,6 +6,7 @@ import pytest
 
 from f1sim.viewer import cameras
 from f1sim.viewer.car_mesh import build_car_parts
+from f1sim.viewer.tv_cameras import looking
 from f1sim.viewer.timing import (Row, announcement, lap_text, next_car, rows_of, where_text, slipstream_mark, step_towards)
 
 LEVEL = (10.0, 20.0, 3.0, 0.7, 0.0, 0.0)  # x, y, height, heading, climb, lean
@@ -107,7 +108,7 @@ def test_a_click_picks_the_nearest_car_under_it_and_none_beside_or_behind():
 
 def test_the_trackside_camera_looks_at_the_car():
     spot = np.array([40.0, 12.0, -15.0])
-    shot = cameras.trackside(LEVEL, spot)
+    shot = looking(spot, np.array([10.0, 3.6, 20.0]), 30.0)
     seen, _ = cameras.on_screen(np.array([[10.0, 3.6, 20.0]]), shot, 16 / 9)
     assert np.allclose(seen[0, :2], 0, atol=1e-6) and shot.position == tuple(spot)
 

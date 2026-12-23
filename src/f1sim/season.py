@@ -1,7 +1,8 @@
 """A whole season, one weekend at a time:
 
     python -m f1sim.season new --file seasons/first.json --laps 5        the trained models and the rules
-    python -m f1sim.season new --file seasons/rules.json --cars 22       rule-based drivers, two to a team
+    python -m f1sim.season new --file seasons/rules.json --cars 16       rule-based drivers, two to a team
+    python -m f1sim.season new --file seasons/teams.json --teams         the eight teams, each with its own car (docs/TEAMS.md)
     python -m f1sim.season next --file seasons/first.json                qualifying and race of the next round
     python -m f1sim.season new --file seasons/parts.json --parts         counts and wears the parts of the power units
     python -m f1sim.season standings --file seasons/first.json
@@ -19,11 +20,14 @@ from f1sim.race.components import Parts, Use, load_parts, parts_file, save_parts
 from f1sim.race.points import RaceResult, Standing
 from f1sim.race.season import Round, RoundResult, Season, load, save
 from f1sim.race.sessions import FULL_FIELD, YEAR, RealSimulator, Simulator, field_of, new_entries, run_weekend
+from f1sim.race.team_weekend import TeamSimulator
 
 DEFAULT_LAPS = 5
 
 
 def open_real(season: Season) -> Simulator:
+    if season.teams:
+        return TeamSimulator([entry.name for entry in season.entries])
     return RealSimulator(field_of(season.entries, season.seed))
 
 
@@ -55,6 +59,8 @@ def _parser() -> argparse.ArgumentParser:
                                  help="of each race" if name == "new" else "for this round only")
         if name == "new":
             command.add_argument("--cars", type=_count(2, FULL_FIELD), help="rule-based drivers instead of the trained models")
+            command.add_argument("--teams", action="store_true",
+                                 help="16 drivers in the cars of eight teams, with practice, set-ups and a qualifying on a shared road")
             command.add_argument("--parts", action="store_true", help="limits, wear and grid penalties of power units")
             command.add_argument("--seed", type=_count(0), default=0)
     return parser
@@ -72,7 +78,9 @@ def _count(least: int, most: int | None = None) -> Callable[[str], int]:
 def _new(args) -> None:
     if args.file.exists():
         raise ValueError(f"{args.file} exists already; choose another name")
-    season = Season(YEAR, args.laps, args.seed, new_entries(args.cars))
+    if args.teams and args.cars not in (None, FULL_FIELD):
+        raise ValueError(f"the teams have {FULL_FIELD} cars")
+    season = Season(YEAR, args.laps, args.seed, new_entries(FULL_FIELD if args.teams else args.cars), teams=args.teams)
     if args.parts:
         save_parts(Parts(len(season.entries)), parts_file(args.file))
     save(season, args.file)
@@ -84,30 +92,36 @@ def _next(args, open_simulator: Callable[[Season], Simulator]) -> None:
     event = season.next_round
     if event is None:
         raise ValueError("the season is over; see the standings")
-    simulator, parts = open_simulator(season), None
-    lost: dict[int, int] = {}
-    if parts_file(args.file).exists():
-        parts = load_parts(parts_file(args.file), [r.number for r in season.rounds])
-        lost = _fit_parts(season, simulator, parts, event)
+    simulator = open_simulator(season)
+    parts, lost = fit_parts(args.file, season, simulator, event)
     done = run_weekend(simulator, event, season.team_of, args.laps or season.laps, season.seed,
                        say=lambda text: print(text, flush=True), year=season.year, penalties=lost)
-    if load(args.file) != season:  # a weekend takes minutes
-        raise ValueError(f"{args.file} changed in the meantime, so this weekend was not saved")
-    season = season.record(done)
-    if parts is not None:  # first: what the season does not have is dropped when it is read
-        save_parts(parts.record(Use(event.number, event.sprint, simulator.stress, simulator.failed)), parts_file(args.file))
-    save(season, args.file)
+    season = keep_round(args.file, season, done, simulator, parts)
     _print_round(season, event, done)
     _print_standings(season)
 
 
-def _fit_parts(season: Season, simulator: Simulator, parts: Parts, event: Round) -> dict[int, int]:
-    """Puts the engines of this weekend in the cars. Returns the grid places lost."""
+def keep_round(path: Path, season: Season, done: RoundResult, simulator: Simulator, parts: Parts | None) -> Season:
+    """The season with this round, which is also in its file now."""
+    if load(path) != season:  # a weekend takes minutes
+        raise ValueError(f"{path} changed in the meantime, so this weekend was not saved")
+    event, season = season.next_round, season.record(done)
+    if parts is not None:  # first: what the season does not have is dropped when it is read
+        save_parts(parts.record(Use(event.number, event.sprint, simulator.stress, simulator.failed)), parts_file(path))
+    save(season, path)
+    return season
+
+
+def fit_parts(path: Path, season: Season, simulator: Simulator, event: Round) -> tuple[Parts | None, dict[int, int]]:
+    """Puts the engines of this weekend in the cars, if the season counts parts. Returns the parts and the grid places lost."""
+    if not parts_file(path).exists():
+        return None, {}
+    parts = load_parts(parts_file(path), [r.number for r in season.rounds])
     fitted, lost = parts.before(event.number, event.sprint)
     simulator.engine_wear = tuple(f.engine_wear for f in fitted)
     for car, places in lost.items():
         print(f"{season.entries[car].name}: {places} places back on the grid for new parts")
-    return lost
+    return parts, lost
 
 
 def _print_round(season: Season, event: Round, done: RoundResult) -> None:

@@ -4,7 +4,7 @@
     python -m f1sim.calibrate --car f1-2025 Monza Spa
     python -m f1sim.calibrate --tyres                  which tyre grip the fit circuits ask for (some minutes)
 
-A real driver lies between the two: the ideal lap has no driver error, our driver keeps more in hand than a real one.
+A real driver in qualifying is about where ours is, 1% slower than the ideal lap, so the tyres are fitted to that.
 Results per group of circuits as in validate_car. Docs: docs/CALIBRATION.md.
 """
 from __future__ import annotations
@@ -18,6 +18,7 @@ from scipy.optimize import brentq, minimize_scalar
 
 from f1sim.car.dynamic import COMBINED_CAP, DynamicCar
 from f1sim.car.params import CARS
+from f1sim.car.wings import at_circuit
 from f1sim.sim.expert import ExpertDriver
 from f1sim.track.road import circuits, load_road
 from f1sim.validate import FITTED_ON
@@ -25,14 +26,14 @@ from f1sim.validate_car import ideal_on, measure, real_of, summarise
 from f1sim.validate_traces import Trace, drive, flying_lap
 
 CAR = "f1-2025-calibrated"
-# How far a real driver is from our driver (0) towards the ideal lap (1). From the trained drivers fasttd3, apprentice and
-# flashsac with "f1-2025" at Spielberg: one circuit and another car, so this is the weakest link of the grip fit [M]
-SHARES = {"slow": 0.20, "medium": 0.88, "fast": 0.63}
-TYRES = (0.75, 0.85, 1.0)          # shares of the tyre grip of "f1-2025" that are tried
+# A real qualifying lap against the ideal lap of the same car, in corner speed and time [E]: our driver, who practises every corner,
+# is 0.5 to 1.7% slower than it on seven circuits, mean 1.2% (docs/CALIBRATION.md). A driver between the two moves the grip by under 1%
+DRIVER_LOSS = 0.01
+TYRES = (0.70, 0.74, 0.78)         # shares of the tyre grip of "f1-2025" that are tried
 OUTLIER = 0.05                     # corners that are farther off than this (as a share) count less
 STRAIGHT_KMH = 240.0               # a top of the speed trace counts as the end of a straight from here
 TOP_WINDOW_M, TOP_REACH_M, BRAKE_REACH_M, STEP_M = 200.0, 80.0, 120.0, 2.0
-WORKERS = 6
+WORKERS = 2
 
 
 def straights(real: Trace, ours: Trace, length: float) -> dict[str, list[tuple[float, float]]]:
@@ -73,13 +74,19 @@ def with_tyres(share: float, start: DynamicCar = CARS[CAR]) -> DynamicCar:
     return replace(car, brake_grip=same("brake_grip", "stop", COMBINED_CAP), traction=same("traction", "launch", 1.0))
 
 
-def misses(found: dict[str, dict]) -> np.ndarray:
-    """log(ours / real) of the time through every corner, for a driver as far from the ideal lap as SHARES says."""
+def misses(found: dict[str, list[tuple[float, float]]]) -> np.ndarray:
+    """log(ours / real) of the slowest speed and of the time in every corner of an ideal lap, for a driver who loses DRIVER_LOSS to it.
+    A speed that is too high and a time that is too short both count as too much grip, so all curves rise the same way."""
     out = []
-    for band, share in SHARES.items():
-        ideal, driven = (np.array(found[kind][f"seconds, {band} corners"]).reshape(-1, 2) for kind in ("ideal", "driven"))
-        out.append(share * np.log(ideal[:, 1] / ideal[:, 0]) + (1 - share) * np.log(driven[:, 1] / driven[:, 0]))
+    for what, sign in (("slowest km/h", 1), ("seconds", -1)):
+        pairs = np.array([p for band in ("slow", "medium", "fast") for p in found[f"{what}, {band} corners"]]).reshape(-1, 2)
+        out.append(sign * np.log(pairs[:, 1] / pairs[:, 0]) - DRIVER_LOSS)
     return np.concatenate(out)
+
+
+def ideal_misses(circuit: str, share: float) -> np.ndarray:
+    """`misses` of the car with this share of tyre grip and the wings of the circuit, on its own fastest line."""
+    return misses(measure(circuit, at_circuit(with_tyres(share), circuit), 0.0))
 
 
 def best_share(tried: np.ndarray, missed: np.ndarray) -> float:
@@ -92,9 +99,9 @@ def best_share(tried: np.ndarray, missed: np.ndarray) -> float:
 
 
 def print_tyres(names) -> None:
-    jobs = [(c, with_tyres(share)) for c in names for share in TYRES]
+    jobs = [(c, share) for c in names for share in TYRES]
     with ProcessPoolExecutor(WORKERS) as pool:
-        rows = [misses(found) for found in pool.map(both_laps, *zip(*jobs))]
+        rows = list(pool.map(ideal_misses, *zip(*jobs)))
     per = {c: np.stack(rows[i * len(TYRES):(i + 1) * len(TYRES)], axis=1) for i, c in enumerate(names)}
     tried = np.array(TYRES)
     print(f"share of the tyre grip of f1-2025: {best_share(tried, np.concatenate(list(per.values()))):.3f}")

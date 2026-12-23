@@ -6,6 +6,7 @@ from dataclasses import dataclass, astuple
 import numpy as np
 
 from .dynamic import GRAVITY, DynamicCar
+from .rules_2026 import from_2025
 
 
 @dataclass(frozen=True)
@@ -54,9 +55,17 @@ CARS: dict[str, CarParams | DynamicCar] = {
     "f1-2025": DynamicCar(),
     # The same car with tyres, brakes, power, drag, flap and traction measured again (docs/CALIBRATION.md). A car of its own:
     # drivers trained with "f1-2025" and their results belong to that one.
-    "f1-2025-calibrated": DynamicCar(mu_front=2.06, mu_rear=2.24, power=625e3, drag_area=1.40, drs_drag=0.78, traction=0.85,
-                                      brake_grip=0.774),
+    # Published are the downforce and how the tyre's friction falls with load; one number, the friction itself, was then fitted to corners
+    # of four circuits (docs/CALIBRATION.md, "Grip and downforce of 2026-12-23"):
+    #   lift_area [R] mean of two: 7.5 m2, downforce equals the 795 kg at about 150 km/h (mercedesamgf1.com, "Feature: downforce in
+    #     Formula One, explained"), and 8.25 m2, lift coefficient about 5.5 on 1.5 m2 for a car of 2025 (P. Symonds, autosport.com 10742951)
+    #   mu_load [R] 1.80 at 2000 N and 1.45 at 6000 N (Limebeer and others, ora.ox.ac.uk db0437cc, table 3). Its friction would be 1.71 here
+    #   mu [F] 1.75 and 1.90, 0.85 of the old ones, 0.83 to 0.87 without one of the circuits
+    #   brake_grip, traction [M] the same force as before the change, on average from 108 to 288 km/h
+    "f1-2025-calibrated": DynamicCar(mu_front=1.75, mu_rear=1.90, mu_load=8.75e-5, lift_area=7.9, power=625e3, drag_area=1.40,
+                                      drs_drag=0.78, traction=0.92, brake_grip=0.80),
 }
+CARS["f1-2026"] = from_2025(CARS["f1-2025-calibrated"])  # the rules of 2026, see rules_2026.py
 
 
 class HillsAlong:
@@ -67,11 +76,11 @@ class HillsAlong:
         self.slope, self.crest, self.bank = at(road.slope), at(road.crest), at(road.bank)
 
 
-def speed_profile(track, car, flap=None, hills=None) -> tuple[np.ndarray, np.ndarray, float]:
+def speed_profile(track, car, flap=None, hills=None, motor=None) -> tuple[np.ndarray, np.ndarray, float]:
     """Fastest possible (speed, acceleration, lap time) along a Track's centreline or along a racing Line.
 
     For the dynamic car only: `flap` is where DRS is open, one bool per station, and `hills` has slope,
-    crest and bank per station (a Road, or HillsAlong a line).
+    crest and bank per station (a Road, or HillsAlong a line). `motor`, for a Car2026: see its `speeding_up`.
     """
     k = np.abs(track.curvature)
     n = len(k)
@@ -87,6 +96,8 @@ def speed_profile(track, car, flap=None, hills=None) -> tuple[np.ndarray, np.nda
         v = np.minimum(120.0, 0.5 * (v + np.sqrt(grip(every, v) / np.maximum(k, 1e-6))))
 
     def push(i):
+        if motor is not None:
+            return car.speeding_up(v[i], spare(i), flap is not None and flap[i], motor[i]) - slope[i]
         return (car.speeding_up(v[i], spare(i), flap[i]) if flap is not None else car.speeding_up(v[i], spare(i))) - slope[i]
 
     def spare(i):

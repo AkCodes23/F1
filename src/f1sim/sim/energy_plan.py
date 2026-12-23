@@ -16,12 +16,14 @@ BRAKING = -2.0               # m/s^2 in the speed profile: below this the car br
 CORNERING = 0.8              # share of the cornering grip in use above which full throttle is not possible [E]
 KEPT_CHARGE = 0.6            # charge at the line that a race aims for: room to defend and room to recover [E]
 CORRECTION = 0.4             # share of the distance to it that one lap makes up [E]
+FADE_J = 0.8e6               # J of the plan over which the battery fades out, instead of a cut from full to nothing [E]
 INCOME_SMOOTH = 0.5          # exponential smoothing weight on per-lap measured income to damp full-store clipping [E]
 
 
 class LapPlan(NamedTuple):
     cost: np.ndarray  # J of battery spent once every better place has been used; infinite where the motor is no use
     income: float     # J that a lap gives back, as far as can be told beforehand
+    braked: float = 0.0  # the part of it that comes from the brakes, all there is if the turbine always feeds the motor
 
 
 def lap_plan(track, car, speed: np.ndarray, p: ConditionParams) -> LapPlan:
@@ -49,13 +51,24 @@ def lap_plan(track, car, speed: np.ndarray, p: ConditionParams) -> LapPlan:
     best = np.argsort(-value)
     cost = np.empty(len(s))
     cost[best] = np.cumsum(seconds[best]) * p.mguk_power / p.mguk_efficiency * battery
-    return LapPlan(np.where(value > 0, cost, np.inf), income)
+    return LapPlan(np.where(value > 0, cost, np.inf), income, min(p.deploy_limit, recovered))
 
 
 def deployment_plan(track, car, speed: np.ndarray, p: ConditionParams) -> np.ndarray:
     """True at the stations where the motor should help, until they use up what a lap gives back."""
     plan = lap_plan(track, car, speed, p)
     return plan.cost <= plan.income
+
+
+def fading_share(cost: np.ndarray, joules: np.ndarray, direct: np.ndarray) -> np.ndarray:
+    """Share of the motor (0..1) at places of the plan. `direct`: the share that the turbine gives for nothing.
+
+    The rules cap the motor at 120 kW and the battery at 4 MJ a lap [R]; how a team spreads them is its own choice. Real
+    race laps lose 60 to 90 kW late on long straights, not the 105 kW of the whole motor [M] (tools/check_power.py): the
+    battery fades out while the MGU-H goes on feeding the motor. Without such a feed (`direct` 0) the old cut remains."""
+    planned = np.isfinite(cost)
+    battery = np.clip((joules - np.where(planned, cost, np.inf)) / FADE_J + 0.5, 0.0, 1.0)
+    return np.where(direct > 0, np.where(planned, direct + (1 - direct) * battery, 0.0), cost <= joules)
 
 
 class Budget:

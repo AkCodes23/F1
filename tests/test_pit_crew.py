@@ -22,7 +22,7 @@ def stop(race, *cars, gap_m=40.0, seconds=60.0):
     race.cleared[[c for c in range(race.sim.n_cars) if c not in cars]] = True   # nobody stands at the exit
     for k, c in enumerate(cars):
         pits.calls[c] = HARD
-        pits._take(c, pits.lane.limit_start + 150.0 - k * gap_m)
+        pits._take(c, min(pits.lane.limit_start + 150.0, pits.lane.box_d.min() - 60.0) - k * gap_m)   # a lane from a map has early boxes
         race.sim.v[c] = pits.lane.speed_limit
     for _ in range(int(seconds / race.sim.dt)):
         for c in sorted(np.flatnonzero(pits.inside), key=lambda c: -pits._d[c]):
@@ -130,7 +130,7 @@ def test_the_second_car_of_a_team_waits_and_the_pit_wall_knows_it_before():
 def test_a_stop_is_cheaper_behind_the_safety_car():
     race = full_race("Spielberg", 1, 9, realism=CREW)
     green = race.pits.situation(0).pit_loss
-    race.pits.boxes.road_share = 0.62
+    race.pits.neutral_share[:] = 0.62
     assert 5 < green - race.pits.situation(0).pit_loss < 14
 
 
@@ -159,10 +159,10 @@ def test_no_tyre_is_fitted_that_the_team_has_no_set_of_any_more():
 def test_the_cost_of_a_full_lane_counts_for_a_stop_now_and_not_for_a_later_one():
     race = full_race("Spielberg", 8, 9, seed=3, realism=CREW)
     pits, alone = race.pits, race.pits.situation(7)
-    assert alone.pit_loss == pytest.approx(alone.pit_loss_later)
+    assert alone.pit_loss == pytest.approx(alone.pit_loss_later[0])
     pits.calls[:3] = HARD
     full = pits.situation(7)
-    assert full.pit_loss == pytest.approx(alone.pit_loss + 3 * CROWD_S) and full.pit_loss_later == pytest.approx(alone.pit_loss_later)
+    assert full.pit_loss == pytest.approx(alone.pit_loss + 3 * CROWD_S) and full.pit_loss_later[0] == pytest.approx(alone.pit_loss_later[0])
 
 
 def test_a_stop_costs_more_while_the_lane_is_full():

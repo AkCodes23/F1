@@ -19,6 +19,7 @@ STEPS_M = (4.0, 14.0)    # the ground bends here (terrain.VERGES), so the bands 
 LEAST_M = 0.4            # a narrower piece is not drawn
 PROBE_M = 0.5            # steps in which the room beside the road is measured
 MOST_LIFT_M = 0.5        # of a piece out of which the ground would stick
+SKIRT_M = 0.5            # how far the sides of a piece reach into the ground
 ASTRAY_M = 0.5           # a point this much nearer to the road than it was placed lies beside another piece of it
 
 # Places in a quad where it is compared with the pits, as shares of its corners: those, the middle of each edge, the middle
@@ -57,6 +58,15 @@ def settled(mesh: MeshData, height) -> MeshData:
     sunk = height(spots[:, :, [0, 2]].reshape(-1, 2)).reshape(spots.shape[:2]) - spots[:, :, 1]
     lift = np.clip(sunk.max(axis=1) + LIFT_M, 0, MOST_LIFT_M)
     return MeshData((vertices + [0, 1, 0] * lift[:, None, None]).reshape(-1, 3), mesh.triangles, mesh.colors)
+
+
+def skirted(mesh: MeshData) -> MeshData:
+    """The same pieces with their sides down into the ground, so that no grass shows between two that lie at different
+    heights."""
+    top = mesh.vertices.reshape(-1, 4, 3)
+    after = np.roll(top, -1, axis=1)
+    sides = np.stack([top, after, after - [0, SKIRT_M, 0], top - [0, SKIRT_M, 0]], axis=2).reshape(-1, 4, 3)
+    return merge([mesh, quads(sides, np.repeat(mesh.colors[::4, :3], 4, axis=0))])
 
 
 def _room(track, edge, out, reach: float) -> np.ndarray:

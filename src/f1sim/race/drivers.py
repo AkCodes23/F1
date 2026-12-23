@@ -6,59 +6,58 @@ Rules, not learning. They go round a wreck, spare a damaged car, and park one th
 """
 from __future__ import annotations
 
+from bisect import bisect_left
+from dataclasses import replace
+
 import numpy as np
 
 from f1sim.car.params import CARS
 from f1sim.sim.dynamics import FORCE
 from f1sim.sim.airflow import Airflow
 from f1sim.sim.expert import ExpertDriver
+from f1sim.sim.hands import LOOSE_REAR, felt_brakes, heavy
+from f1sim.sim.limit_plan import edges
+from f1sim.sim.practice import World
 from f1sim.sim.weather import Sky
 
-from .braking import BrakingRoom
-from .easing import EDGE_ROOM_M, Easing, keep_on_road
+from .braking import BrakingRoom, slowest
+from .closing import Closing
+from .easing import EDGE_ROOM_M, Easing, Held, keep_on_road
 from .lessons import Lessons
-from .overtaking import (AGGRESSIVE, BEFORE_BRAKING_S, FIRST_LAP_S, HELPED_MPS, LEAVE_ROOM_S, STANDARD,
-                         TOW_LASTS_S, Boost, Corners, DrivingStyle, Trail, attack, follow, threatened)
+from .overtaking import AGGRESSIVE, FIRST_LAP_S, STANDARD, Boost, Corners, DrivingStyle, Trail, follow
+from .path_choice import IN_WAY_M, PathChoice
 from .paths import GRIP_LEVELS, LEFT, LINE, RIGHT, STEP_M, WET_LEVELS, paths_for
 from .race import Race
+from .room import beside, within_reach
 from .saving import Saving, metres_to_braking
 from .wake import _decay
 from .wind_sense import grip_in_wind
 
-OVERLAP_M, NEARLY_M = 6.0, 11.0        # along the road: beside, and beside if it is also on other ground
 CALM_BEND, CALM_BRAKE = 0.5, 8.0       # share of grip in a bend and m/s^2 of braking up to which a path is changed
-IN_WAY_M = 2.3             # closer sideways than this, a car ahead blocks the way
-PASS_WITHIN_S = 0.8        # s behind: near enough to think of a pass (race/overtaking.py says when)
 STEADY_MPS, STEADY_GRIP = 60.0, 0.85   # changing path takes no care with the throttle above both [E]
-CLOSING = 1.0              # ...and this much faster (m/s), or stuck behind a slower driver
-FASTER = 0.015             # share of grip by which a driver must be better to try without closing yet
-MOVE_S = 0.7               # s that a car needs to be out of the one ahead's way [E]
+# share of `commits_s` up to which the driver of the corrected car still dives. With all of it (0.26 s, 22 m at 83 m/s) it was not
+# beside the other in the corner, only on a worse line: 13 tries in 4 laps at Spielberg, none good, though 2 s a lap faster [E]
+COMMITS = 0.46
 CLEAR_S = 1.5              # s to the car ahead from which a lap time is a driver's own [E]
 SLIDE = 0.14               # sideways speed as a share of the speed (8 degrees): the car got away [E]
-SETTLED_S = 1.0            # s before a braking point by which a move has to have begun [E]
-MEET_BEFORE_S = 1.5        # ...from this long before a braking point: elsewhere there is time to sort it out [E]
-MEET_S = np.linspace(0.2, 1.4, 5)      # s ahead at which a driver checks that its path stays clear of another car's [E]
-STRAIGHT, STRAIGHT_S = 0.004, 1.0      # 1/m: a pass starts only if the road bends less for this long
+OUTSIDE_M = 0.5           # m past the line from which a car is on its way back, not one that keeps to the road [E]
 SEE_S = 3.0
 GAP_M, GAP_S = 2.0, 0.15   # nose to tail when following
 KEEP_GAP, KEEP_SPEED = 1.5, 2.5        # 1/s^2 and 1/s: how firmly gap and speed difference are corrected
 TIGHT_M = 1.0              # nearer than this, beyond GAP_M, the distance counts and not the time
 SURE_BRAKES = 0.6          # share of full braking a driver counts on behind another car
 WET_JUDGED_AT = 60.0       # m/s: the speed for which a driver judges a wet road
-HEAVY_JUDGED_AT = 60.0     # m/s: the same for a car heavy with fuel
 TRUST_PER_S = 0.02         # grip a driver dares to add each second as the road improves
+EDGE_SEEN_S, EDGE_LOOKS = 1.5, 10   # s ahead that a driver beside his path looks at the edge, and in how many places [E]
+JOINING_CARE, JOINED_M = 0.80, 1.0      # share of the grip used until this near the line: from the pits a bend is tighter [E]
 PIT_BRAKING = 15.0         # m/s^2: brake for the pit lane when this much is needed
-PIT_SIDE_M = 400.0         # m before the pit entry from which a car that was called in keeps to the side of the lane [E]
 STOP_SHORT_M = 14.0        # room to steer round a stranded car when stopping behind it
 CREEP = 4.0                # m/s past it
 PARK = -4.0                # m/s^2 for a car that has broken down
-WEAKEST_BRAKES = 0.3       # share of the braking torque below which the foot no longer presses harder [E]
 PACE_MEAN, PACE_SPREAD = 0.97, 0.015   # drivers' share of the expert's grip
-LOOSE_REAR = 1.0           # a rear with less grip than the front counts this much lower again: the car turns unstable
-                           # there, and with the brakes eased in a slide it cannot slow (Spielberg s 2700, worn softs) [E]
 
 
-class RaceDrivers:
+class RaceDrivers(PathChoice):
     """Drives the whole field. `pace` is the share of the expert's grip each driver uses, by default mixed. `fast`: on the
     racing line of least lap time (track/fast_line.py)."""
 
@@ -69,22 +68,28 @@ class RaceDrivers:
         n = race.sim.n_cars
         self._sky = next((e for e in race.sim.effects if isinstance(e, Sky)), None)
         self._levels = GRIP_LEVELS if self._sky is None and race.damage is None else WET_LEVELS
-        self.paths = paths_for(race.sim.names[0], race.sim.car, self._levels, fast)
+        self.paths = paths_for(race.sim.names[0], race.sim.car, self._levels, fast, World.of(race.sim))
         self.felt = np.ones(n)  # share of the usual grip each driver counts on in this weather
         self.expert = ExpertDriver(race.sim, levels=self.paths.plans)
+        self._dives = replace(self._style, commits_s=COMMITS * self._style.commits_s) if self.expert.hands else self._style
         self.expert.releases_brakes = any(isinstance(e, Airflow) for e in race.sim.effects)
         drawn = np.random.default_rng(race.seed).normal(PACE_MEAN, self._style.pace_spread, n).clip(0.92, 1.0)
         self.pace = drawn if pace is None else np.asarray(pace, dtype=float)
         self._easing = Easing(n)
+        self._first_lap = race.laps_done < 1
         self._in_lane = np.zeros(n, dtype=bool)  # in the pit lane a step ago
+        self._joining = np.zeros(n, dtype=bool)  # out of it, and not on the line yet
+        self._kept, self._held = edges(race.sim.roads[0], race.sim.car, race.sim.runoff is not None) if self.expert.hands else None, Held(n)
         self._shift = self._shifts() if self.expert.releases_brakes else None
         self._trail = Trail(n, self.paths.length)
         self._corners = Corners(self.expert.plans[LINE], self.expert._bend[LINE, :self.expert._n[LINE]], self.paths.length)
         old = race.sim.car is CARS["f1-2025"]  # trained drivers and their results belong to it: unchanged
         self._room = None if old else BrakingRoom(race, self.expert, self._corners, GAP_S)
+        self._closing = None if old else Closing(self)
         self.lessons = Lessons(n, self._corners.starts, self.paths.length) if len(self._corners.starts) > 1 else None
         self._defends = np.zeros(n, dtype=np.int64)  # the path a car took to defend, until the corner is behind it
         self._boost, self._chasing = Boost(race.sim, self._style), np.zeros(n, dtype=bool)
+        self._stranded, self._parking = np.zeros(n, dtype=bool), np.zeros(n, dtype=bool)
         self._attacks = np.zeros(n, dtype=bool)  # out of the slipstream beside a slower car
         self._luck, self._alert = np.random.default_rng([race.seed, 1]), np.ones(n, dtype=bool)
         middle = 0.5 * (race.sim.left - race.sim.right)
@@ -100,7 +105,7 @@ class RaceDrivers:
         length = self.paths.length
         ahead = (sim.s[None, :] - sim.s[:, None] + length / 2) % length - length / 2  # [me, other]
         there = ~race.absent
-        self._stranded, self._parking = race.stranded, race.trouble.broken_down
+        self._stranded, self._parking, self._first_lap = race.stranded, race.trouble.broken_down, race.laps_done < 1
         expert.trust[:] = self._feel()
         if self.lessons:
             self.lessons.update(race.t, sim.s, self._undisturbed(ahead), self._sliding())
@@ -119,11 +124,14 @@ class RaceDrivers:
         for c in np.flatnonzero(race.running):
             others = np.flatnonzero(there & (np.abs(ahead[c]) < max(SEE_S * sim.v[c], 30.0)))
             others = others[others != c]
-            expert.path[c] = self._choose(c, others, ahead[c])
+            expert.path[c] = within_reach(self, c, self._choose(c, others, ahead[c]), others)
             expert.most_accel[c] = min(self._follow(c, others, ahead[c]), self._pit_entry(c), self._lift(c),
-                                       PARK if self._parking[c] else np.inf)
+                                       PARK if self._parking[c] else np.inf,
+                                       np.inf if self._closing is None else self._closing.nurses(c))
             grip[c] *= self._air(c, others, ahead[c]) * (self._style.dare if self._chasing[c] or self._attacks[c] else 1.0)
         self._boost.use(self._chasing)
+        self._joining &= np.abs(expert.offset) > JOINED_M
+        grip = np.where(self._joining, grip * JOINING_CARE, grip)
         expert.brakes = self._brakes()
         moved = (expert.path != path) | self._rejoining()
         if moved.any():
@@ -159,19 +167,15 @@ class RaceDrivers:
             rear = out.grip_rear
             if self.expert.releases_brakes:  # the corrected car, after the training round of 2026-12-21
                 rear = rear - LOOSE_REAR * np.maximum(out.grip_front - rear, 0.0)
-            now = now * np.minimum(out.grip_front, rear) * _heavy(sim)
+            now = now * np.minimum(out.grip_front, rear) * heavy(sim)
         if self.race.damage is not None:
             now = now * self.race.trouble.grip()
         self.felt = np.minimum(np.minimum(now, 1.0), self.felt + TRUST_PER_S * sim.dt)
         return self.felt
 
     def _brakes(self) -> np.ndarray:
-        """Share of their torque that the discs give: cold ones bite badly, and a driver presses harder then."""
-        condition, front = self.race.sim.condition, self.race.sim.car.brake_front
-        if condition is None or not self.expert.releases_brakes:
-            return np.ones(self.race.sim.n_cars)
-        out = condition.outputs
-        return np.maximum(front * out.brake_front + (1 - front) * out.brake_rear, WEAKEST_BRAKES)
+        sim = self.race.sim
+        return np.ones(sim.n_cars) if sim.condition is None or not self.expert.releases_brakes else felt_brakes(sim)
 
     def _rejoining(self) -> np.ndarray:
         """Cars that have just left the pit lane, beside their path: they move over to it as to a new one."""
@@ -179,6 +183,7 @@ class RaceDrivers:
             return np.zeros(self.race.sim.n_cars, dtype=bool)
         left = self._in_lane & ~self.race.pits.inside
         self._in_lane = self.race.pits.inside.copy()
+        self._joining = (self._joining | left) & ~self._in_lane
         return left
 
     def _keep_on_road(self, v: np.ndarray) -> None:
@@ -190,8 +195,27 @@ class RaceDrivers:
         shift, slope, bend = self._shift[:, expert.path, (sim.s / STEP_M).astype(int) % self._shift.shape[2]]
         expert.aside = expert.aside + np.array([shift, slope * v, bend * v**2])
         path = self.paths.lateral(expert.path, sim.s)
+        if self._kept is not None:
+            left, right = (k[sim.near] for k in self._kept)
+            low, high = np.minimum(right - sim.right - path, shift), np.maximum(sim.left - left - path, shift)
+            soon_low, soon_high = self._soon(v)
+            low, high = np.maximum(low, np.minimum(soon_low, 0.0)), np.minimum(high, np.maximum(soon_high, 0.0))
+            outside = np.maximum(sim.lateral - sim.left, -sim.lateral - sim.right) > OUTSIDE_M   # comes back by `Easing` alone
+            wanted = np.where(outside, expert.aside[0], np.clip(expert.aside[0] + beside(self), low, high))
+            self._held.forget(sim.held)
+            expert.aside[:2] += self._held.step(expert.aside[0], wanted, wanted, sim.dt)
+            return
         expert.aside[0] = np.clip(expert.aside[0], np.minimum(EDGE_ROOM_M - sim.right - path, shift),
                                   np.maximum(sim.left - EDGE_ROOM_M - path, shift))
+
+    def _soon(self, v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The narrowest (least, most) m beside its path that each car finds within EDGE_SEEN_S: where a path crosses the road to
+        an apex, the edge comes nearer faster than a car beside it may be moved (a car that rejoins from the pits)."""
+        n, expert = self._bounds.shape[2], self.expert
+        first = (self.race.sim.s / STEP_M).astype(int)
+        places = (first[:, None] + np.linspace(0, EDGE_SEEN_S, EDGE_LOOKS)[None] * v[:, None] / STEP_M).astype(int) % n
+        low, high = self._bounds[:, expert.path[:, None], places]
+        return low.max(axis=1), high.min(axis=1)
 
     def _shifts(self) -> np.ndarray:
         """(3, paths, stations every STEP_M): `keep_on_road` for each path."""
@@ -201,7 +225,10 @@ class RaceDrivers:
         left, right = (np.interp(at, track.s, w, period=track.length) for w in (track.w_left, track.w_right))
         near = np.round(at / track.length * len(track.s)).astype(int) % len(track.s)
         places = [self.paths.lateral(path, at) for path in (LINE, LEFT, RIGHT)]
-        return np.stack([keep_on_road(place, left, right, kerb[near], STEP_M) for place in places], axis=1)
+        kept = None if self._kept is None else [k[near] for k in self._kept]
+        if kept is not None:
+            self._bounds = np.stack([np.stack([kept[1] - right - place, left - kept[0] - place]) for place in places], axis=1)
+        return np.stack([keep_on_road(place, left, right, kerb[near], STEP_M, kept) for place in places], axis=1)
 
     def _windy(self) -> np.ndarray | float:
         """Share of the grip each car may count on over the next corner, with the wind there."""
@@ -235,133 +262,17 @@ class RaceDrivers:
         needed = (v**2 - allowed**2) / (2 * max(gap, 1.0))
         return -needed if needed > PIT_BRAKING else np.inf
 
-    def _choose(self, c: int, others: np.ndarray, ahead: np.ndarray) -> int:
-        """The path to take now. It only changes while the tyres have grip to spare, as before a braking zone."""
-        wanted = self._wanted(c, others, ahead)
-        return wanted if self._calm[c] else self.expert.path[c]
-
-    def _for_pits(self, c: int) -> bool:
-        """Called in and near the entry: on the far side of the road the lane would sweep it across the track."""
-        return self.race.pits is not None and self.race.pits.speed_cap(c)[0] < PIT_SIDE_M
-
-    def _wanted(self, c: int, others: np.ndarray, ahead: np.ndarray) -> int:
-        sim, path = self.race.sim, self.expert.path
-        now = path[c]
-        beside = [o for o in others if not self._stranded[o] and (abs(ahead[o]) < OVERLAP_M
-                  or abs(ahead[o]) < NEARLY_M and abs(sim.lateral[o] - sim.lateral[c]) > IN_WAY_M and not self._in_line(c, o))]
-        if beside:
-            left = sum(sim.lateral[o] > sim.lateral[c] for o in beside)
-            return RIGHT if left == len(beside) else LEFT if left == 0 else now
-        if self._parking[c]:
-            return LEFT if sim.lateral[c] > 0.5 * (sim.left[c] - sim.right[c]) else RIGHT
-        if self._for_pits(c):
-            return LEFT if self.race.pits.lane.side > 0 else RIGHT
-        wrecks = [o for o in others if self._stranded[o] and ahead[o] > -OVERLAP_M]
-        if wrecks:  # one after the other: there may be no path that is clear of all
-            nearest = min(ahead[o] for o in wrecks)
-            return self._round(now, [o for o in wrecks if ahead[o] < nearest + OVERLAP_M])
-        st = self._style
-        front = [o for o in others if 0 < ahead[o] < max(25.0, st.pass_within_s * sim.v[c])
-                 and abs(sim.lateral[o] - self.paths.lateral(LINE, sim.s[o])) < IN_WAY_M]
-        if not front:
-            return self._guard(c, others, ahead)
-        leader = min(front, key=lambda o: ahead[o])
-        faster = (sim.v[c] - sim.v[leader] > st.closing or self.pace[c] - self.pace[leader] > st.faster
-                  or sim.v[leader] < 0.5 * sim.v[c])
-        if not faster:
-            return self._guard(c, others, ahead)
-        to_braking, turn = self._corners.ahead_of(sim.s[c])
-        closing = sim.v[c] - sim.v[leader]
-        self._chasing[c] = ahead[leader] < st.boost_s * sim.v[c] and to_braking > BEFORE_BRAKING_S[0] * sim.v[c]
-        gains = closing > 0
-        helped = sim.drs[c] or self._boost.on[c]
-        if helped:  # held back by the car ahead it does not show yet
-            closing = max(closing, HELPED_MPS)
-        later = max(self.pace[c] - self.pace[leader], 0.0) * self._corners.braking_m(sim.s[c])  # more grip brakes later
-        go = attack(ahead[leader], sim.v[c], closing, to_braking, sim.car.length, now != LINE, later,
-                    np.inf if helped else TOW_LASTS_S, style=st)
-        if now == LINE and to_braking < SETTLED_S * sim.v[c]:  # too late to be settled on another path when braking
-            return LINE
-        side = self._side(c, leader, to_braking, turn) if go and now == LINE else now
-        if not go or side == LINE or now == LINE and not (gains and self._straight(c)):
-            return LINE
-        self._attacks[c] = True
-        return now if now != LINE else side
-
-    def _side(self, c: int, leader: int, to_braking: float, turn: float) -> int:
-        """Where to pass: on the inside of the next corner, else outside, and only where the leader's path leaves room all
-        the way to the braking point. LINE: wait, in the slipstream."""
-        sim = self.race.sim
-        places = sim.s[leader] + np.linspace(MOVE_S * sim.v[c], max(to_braking, MOVE_S * sim.v[c]), 6)
-        its = self.paths.lateral(self.expert.path[leader], places)
-        inside, outside = (LEFT, RIGHT) if turn > 0 else (RIGHT, LEFT)
-        for path in (inside, outside):
-            if (np.abs(self.paths.lateral(path, places) - its) > IN_WAY_M).all():
-                return path
-        return LINE
-
-    def _guard(self, c: int, others: np.ndarray, ahead: np.ndarray) -> int:
-        """The racing line, or the inside of the next corner when a faster car is about to attack: one move, then keep to it."""
-        sim = self.race.sim
-        to_braking, turn = self._corners.ahead_of(sim.s[c])
-        if self._defends[c]:
-            if to_braking < BEFORE_BRAKING_S[1] * sim.v[c] or not self._calm[c]:
-                return self._defends[c]
-            self._defends[c] = LINE
-        st = self._style
-        beside = [o for o in others if self._attacked[o] and 0 < -ahead[o] < st.alongside_s * sim.v[c]]
-        if beside and 0.5 * SETTLED_S * sim.v[c] < to_braking < LEAVE_ROOM_S * sim.v[c] and self._calm[c]:
-            self._defends[c] = RIGHT if self.expert.path[max(beside, key=lambda o: ahead[o])] == LEFT else LEFT
-            return self._defends[c]
-        chasers = [o for o in others if ahead[o] < 0
-                   and threatened(-ahead[o], sim.v[c], sim.v[o] - sim.v[c], to_braking, style=st)]
-        if to_braking < BEFORE_BRAKING_S[0] * sim.v[c]:  # one decision for each corner
-            self._alert[c] = True
-        if chasers and self._alert[c] and self._may_defend(c) and self._straight(c):
-            self._alert[c] = False
-            if self._luck.random() < st.defends:
-                self._defends[c] = LEFT if turn > 0 else RIGHT
-        return self._defends[c]
-
-    def _may_defend(self, c: int) -> bool:
-        return True
-
-    def _meet(self, c: int, o: int) -> bool:
-        """Whether the paths of two cars come together shortly, as they do where a corner starts."""
-        sim, path = self.race.sim, self.expert.path
-        soon = self._corners.ahead_of(sim.s[c])[0] < MEET_BEFORE_S * sim.v[c]
-        if self._stranded[o] or path[c] == path[o] or not soon:
-            return False
-        places = sim.s[o] + MEET_S * max(sim.v[c], 0.0)
-        return bool((np.abs(self.paths.lateral(path[c], places) - self.paths.lateral(path[o], places)) < IN_WAY_M).any())
-
-    def _in_line(self, c: int, o: int) -> bool:
-        """Both on the racing line, one behind the other: in a hairpin that too puts them on different ground."""
-        sim = self.race.sim
-        return all(abs(sim.lateral[k] - self.paths.lateral(LINE, sim.s[k])) < IN_WAY_M for k in (c, o))
-
-    def _round(self, now: int, wrecks: list[int]) -> int:
-        """The path that keeps furthest from stranded cars; the present one if it is clear of them."""
-        room = {path: min(abs(self.race.sim.lateral[o] - self.paths.lateral(path, self.race.sim.s[o])) for o in wrecks)
-                for path in (LINE, LEFT, RIGHT)}
-        return now if room[now] > IN_WAY_M else max(room, key=room.get)
-
-    def _straight(self, c: int, seconds: float = STRAIGHT_S) -> bool:
-        expert = self.expert
-        steps = int(seconds * max(self.race.sim.v[c], 0.0) / expert._gap[LINE]) + 1
-        here = np.searchsorted(expert.plans[LINE].line.station_s, self.race.sim.s[c])
-        return bool(np.abs(expert._bend[LINE, (here + np.arange(steps)) % expert._n[LINE]]).max() < STRAIGHT)
-
     def _follow(self, c: int, others: np.ndarray, ahead: np.ndarray) -> float:
         """Highest acceleration that keeps a safe gap to every car in this car's way."""
         sim, path = self.race.sim, self.expert.path[c]
-        near = (self._style.chase_s if self._chasing[c] else self._style.follow_s) + FIRST_LAP_S * (self.race.laps_done[c] < 1)
+        near = (self._style.chase_s if self._chasing[c] else self._style.follow_s) + FIRST_LAP_S * self._first_lap[c]
         v, brakes = sim.v[c], SURE_BRAKES * float(sim.car._at("stop", max(sim.v[c], 1.0)))
         most = np.inf
         for o in others:
             now = abs(sim.lateral[o] - sim.lateral[c]) < IN_WAY_M
             later = abs(sim.lateral[o] - self.paths.lateral(path, sim.s[o])) < IN_WAY_M or self._meet(c, o)
             gap = ahead[o] - sim.car.length - GAP_M
+            later = later or self._closing is not None and self._closing.meets(c, o, gap)
             if ahead[o] <= 0 or not now and (gap < 0 or not later):
                 continue
             if self._stranded[o]:
@@ -392,18 +303,11 @@ class RaceDrivers:
         front = [ahead[o] for o in others if ahead[o] > sim.car.length]
         if not front:
             return 1.0
-        here = np.searchsorted(expert.plans[LINE].line.station_s, sim.s[c])
+        here, planned = bisect_left(expert.stations[LINE], sim.s[c]), expert._speeds[0][LINE]
         steps = int(2.0 * max(sim.v[c], 0.0) / expert._gap[LINE]) + 1
-        slowest = expert._speeds[0][LINE, (here + np.arange(steps)) % expert._n[LINE]].min()
-        gap = max(min(front) * min(slowest / max(sim.v[c], 1.0), 1.0), sim.car.length)
+        slow = slowest(planned, planned, 0.0, here, steps, expert._n[LINE])
+        gap = max(min(front) * min(slow / max(sim.v[c], 1.0), 1.0), sim.car.length)
         start, rate = self._dirty
         lost = start * np.exp(-rate * gap)
-        lift = 0.5 * 1.2 * sim.car.lift_area * slowest**2
+        lift = 0.5 * 1.2 * sim.car.lift_area * slow**2
         return 1.0 - lost * lift / (lift + 9.81 * sim.car.mass)
-
-
-def _heavy(sim) -> np.ndarray:
-    """Cornering grip left with the fuel on board: weight loads the tyres as much as it has to be turned, but the
-    downforce has to turn more mass."""
-    down = 0.5 * 1.2 * sim.car.lift_area * HEAVY_JUDGED_AT**2
-    return (9.81 + down / sim.mass) / (9.81 + down / sim.car.mass)

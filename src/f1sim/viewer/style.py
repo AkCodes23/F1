@@ -13,7 +13,7 @@ RADIUS = 7.0
 
 # Colours are (red, green, blue, opacity), 0..1
 INK = (0.035, 0.045, 0.065, 0.80)     # behind text
-INK_SOLID = (0.035, 0.045, 0.065, 0.95)
+INK_SOLID = (0.035, 0.045, 0.065, 0.975)
 DARK_TEXT = (0.05, 0.06, 0.08, 1.0)   # on a light or bright ground
 PAPER = (0.97, 0.97, 0.95, 1.0)       # text, and the ground of whatever is selected
 MUTED = (0.70, 0.74, 0.80, 1.0)       # captions

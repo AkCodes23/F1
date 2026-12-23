@@ -47,7 +47,7 @@ uv run python -m f1sim.viewer.grand_prix --track Spielberg --mixed --aggressive 
 uv run python -m f1sim.viewer.grand_prix --track Silverstone --cars 16 --laps 10 --rain 6 --water 1.2 --wind 5
 
 # Turn on opt-in realism flags and add a car you control at the back
-uv run python -m f1sim.viewer.grand_prix --track Sakhir --cars 16 --laps 10 --split-yaw --dirty-air-heating --drive
+uv run python -m f1sim.viewer.grand_prix --track Sakhir --cars 15 --laps 10 --split-yaw --dirty-air-heating --drive
 
 # Save full 20 Hz CSV/JSONL telemetry and a binary replay at the same time
 uv run python -m f1sim.viewer.grand_prix --track Spielberg --cars 16 --laps 5 --log out/spielberg_log --record out/spielberg.f1replay
@@ -64,28 +64,45 @@ uv run f1sim-season new --file seasons/first.json --cars 16
 uv run f1sim-season next --file seasons/first.json
 ```
 
+The race window drives the same season: practice, sprint and qualifying are run in the background, you watch (or drive, with `G`) the Grand Prix, and its result goes into the file. `Y` shows the calendar and the standings, `R` goes on to the next round.
+
+```bash
+uv run python -m f1sim.viewer.grand_prix --season                       # seasons/season.json, begun if it is not there
+uv run python -m f1sim.viewer.grand_prix --season seasons/first.json
+```
+
 ## Viewer controls
 
 ### Race and live viewers
+
+`H` lists every key that works in the open window; that list is made from the table that handles the keys (`viewer/keys.py`), so trust it over this one.
 
 | Key | Action |
 | --- | --- |
 | `Tab` | Switch the followed car |
 | `Left click` on a car | Jump into its onboard camera |
-| `C` | Cycle camera view (chase, onboard, trackside) |
+| `C` | Cycle camera view (chase, television, helicopter, onboard) |
+| `Q` | Picture quality: low, medium, high (`--quality` sets it at the start) |
 | `T` | Toggle the pit-wall telemetry panel |
 | `P` | Next telemetry page |
 | `1` to `0` | Jump directly to a telemetry page tab |
 | `G` | Take over the followed car or hand it back |
-| `V` | Cycle weather presets |
+| `V` | Choose the weather |
 | `E` | Cycle battery deployment mode while driving (`race`, `deploy`, `harvest`) |
 | `K` | Replay the most recent pit stop |
 | `M` | Open the circuit menu (pauses simulation) |
 | `,` / `.` | Previous or next circuit |
 | `-` / `+` | Slow down or speed up playback |
 | `R` | Restart the current race with a new random seed |
-| `H` | Toggle the key-bindings overlay |
-| `Esc` | Quit |
+| `B` | Call for new tyres while driving, or take it back |
+| `L` | Racing line and braking points |
+| `I` | Steering wheel and pedals, or the short panel |
+| `O` | Track map |
+| `Y` | Season: calendar, drivers and teams |
+| `N` | Sound off or on |
+| `[` / `]` | Softer or louder (kept in `~/.f1sim/viewer.json`) |
+| `H` | List of every key |
+| `Esc` | Close what is open, or quit |
 
 ### Circuit flythrough (`f1sim-view`)
 

@@ -14,7 +14,8 @@ ERS modes
   balanced  deploy where a joule saves most time, and per lap only about what a lap gives back
   deploy    deploy whenever the throttle asks, to defend or overtake; the battery empties within about a lap
   off       neither (a failed motor)
-  race      like balanced, but each car spends what its own last lap gave back and steers its charge to a set level
+  race      like balanced, but each car spends what its own last lap gave back and steers its charge to a set level; the
+            battery fades out along a straight and the MGU-H, where it may, feeds the motor to the end of it
 Why a plan, and how it is made: sim/energy_plan.py.
 
 Engine modes: a rule brought in at the 2020 Italian GP keeps the combustion engine in one mode from qualifying to the
@@ -40,7 +41,7 @@ from f1sim.car.condition_params import ConditionParams
 
 from .dynamics import COND, FORCE
 from .effects import Effect
-from .energy_plan import Budget, deployment_plan, lap_plan  # noqa: F401  (the second one is used from here elsewhere)
+from .energy_plan import Budget, deployment_plan, fading_share, lap_plan  # noqa: F401  (the second one is used from here elsewhere)
 from .telemetry import Channel
 from .wearing import DEPLOY_FROM, DRIVELINE, matched_engine
 
@@ -235,7 +236,9 @@ class PowerUnit(Effect):
         share = np.where(self.ers == BALANCED, share * self._plan[sim.track_id, sim.near], share)
         book = self._book(sim)
         self._budget.update(sim.laps, book.deployed, book.charge)
-        return np.where(self.ers == RACE, share * (self._cost[sim.track_id, sim.near] <= self._budget.joules), share)
+        lim = self._limits
+        direct = np.minimum(lim.mguh_direct * lim.mguh_power * lim.mguk_efficiency / lim.mguk_power, 1.0)
+        return np.where(self.ers == RACE, share * fading_share(self._cost[sim.track_id, sim.near], self._budget.joules, direct), share)
 
     def _book(self, sim):
         return sim.condition.state if sim.wearing else self.store
@@ -309,7 +312,8 @@ class PowerUnit(Effect):
             row[: len(plan.cost)] = plan.cost
         income = np.array([plan.income for plan in plans])
         self._plan = self._cost <= income[:, None]
-        self._budget = Budget(income[sim.track_id], self._limits.store_capacity, self._limits.deploy_limit)
+        braked = np.array([plan.braked for plan in plans])  # with a direct feed the rest never sees the battery
+        self._budget = Budget(np.where(self._limits.mguh_direct > 0, braked[sim.track_id], income[sim.track_id]), self._limits.store_capacity, self._limits.deploy_limit)
 
     # ---------------------------------------------------------------- telemetry
 

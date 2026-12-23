@@ -22,10 +22,10 @@ Pages hide themselves automatically when the active car model lacks their trigge
 | --- | --- | --- | --- | --- |
 | `Overview` | Overview | `gear` | Speed, throttle and brake, steering, long and lat G | Gear, RPM, power, downforce, axle grip used, slip, body slip, tyres, fuel, battery |
 | `Tyres` | Tyres | `compound` | Front and rear surface temp, core temp, wear, grip used | Compound, laps and km on set, graining, sliding heat, axle load and slip |
-| `Wheels` | Wheels | `tyre_load_fl` | Left and right front/rear surface temp and load | Four-corner temp, wear, psi, load, kerb strike, roll split, flat spots, shake |
+| `Wheels` | Wheels | `tyre_load_fl` | Left and right front/rear surface temp and load | Four-corner temp, wear, psi, load, kerb strike, roll split, flat spots, shake, locked wheels |
 | `Damage` | Damage | `damage_nose` | Nose and floor damage, front and rear suspension | Broken shares, last failure type, broken-down flag, four-corner suspension |
-| `Brakes` | Brakes | `axle_brake_temp_front` | Disc temp, brake power, pedal, front disc share | Disc temps, bite left, bias set, current front share, ERS harvest, braking G |
-| `Engine` | Engine and battery | `ers_charge` | Battery %, MGU-K kW, wheel power kW, RPM | Engine and ERS modes, MJ used and recovered, turbine and MGU-H direct kW, fuel, coolant, turbo |
+| `Brakes` | Brakes | `axle_brake_temp_front` | Disc temp, brake power, pedal, front disc share | Disc temps per axle and per wheel, cooling ducts, bite left, bias set, current front share, ERS harvest, braking G |
+| `Engine` | Engine and battery | `ers_charge` | Battery %, MGU-K kW, wheel power kW, RPM | Engine and ERS modes, MJ used and recovered, turbine and MGU-H direct kW, fuel, fuel flow and its limit, power at this rpm, radiator openings, coolant, turbo |
 | `Aero` | Car and aero | `downforce` | Downforce, drag, aero balance, ride height F/R | Lift-to-drag, DRS state and flap %, yaw loss, wing changes, pitch, roll, plank load |
 | `Weather` | Track and weather | `rain` | Track grip, water depth, head/crosswind, side push | Air and road temps, rain rate, clouds, wind angle, local grip |
 | `Race` | Race | `position` | Gap ahead, gap behind, slipstream and dirty air, speed | Place, gaps, laps left, DRS allowed, passes, contacts, stops, saving modes |
@@ -45,7 +45,7 @@ Pass `--log <folder>` to `grand_prix`, `f1sim-drive`, `f1sim-watch`, or `RaceSes
 
 | File | Format | Contents |
 | --- | --- | --- |
-| `channels.json` | JSON | Car labels, metadata for all 158 modelled channels (`unit`, `group`, `about`), and all 13 `not_modelled` channels. |
+| `channels.json` | JSON | Car labels, metadata for all 166 modelled channels (`unit`, `group`, `about`), and all 9 `not_modelled` channels. |
 | `car1.csv` to `carN.csv` | CSV | One row per active physics step at 20 Hz. Blank cells represent `NaN` (for example, brake share while off the brakes). |
 | `events.jsonl` | JSON Lines | Discrete race events (`lap`, `off track`) with stint, simulation time, track distance, speed, and sector splits. |
 | `out/pit_stops/` | Text/CSV table | Written automatically by `grand_prix` with every pit stop made during the race. |
@@ -119,8 +119,10 @@ Raw OpenF1 telemetry stays out of the repository. Fetch it locally to run corner
 uv run python tools/fetch_real_laps.py
 
 # Check corner speeds, braking points, and traces against real data
-uv run python -m f1sim.validate_corners
-uv run python -m f1sim.validate_traces
+uv run python -m f1sim.validate_corners --car f1-2025-calibrated
+
+# Every error of the calibrated car on all circuits, with a limit for each
+uv run python -m f1sim.realism
 
 # Log and replay deterministic full-distance race incidents
 uv run python tools/race_event_log.py Monza 53 1
@@ -129,7 +131,7 @@ uv run python tools/race_trace.py Spielberg 71 2 3519 3523.6 0,4
 
 OpenF1 places cars on one fixed curve per circuit (see [CALIBRATION.md](CALIBRATION.md)), so use it for speeds, gears, pedals, and lap times rather than lateral driving lines or road widths.
 
-## Full modelled channel catalog (158 channels)
+## Full modelled channel catalog (166 channels)
 
 Recorded on `f1-2025-calibrated` in a full race with all default effects active. Channels marked `IDLE` (`ers_deploy`, `turbine_power`, `fuel_flow`, `grip_used`) read `0.0` while a car is carried through the pit lane.
 
@@ -193,7 +195,7 @@ Recorded on `f1-2025-calibrated` in a full race with all default effects active.
 | `power` | W/kg | + engine, - brakes, per kg of car. |
 | `engine_power` | kW | At the rear wheels, engine and electric motor together. |
 
-### Engine (7)
+### Engine (8)
 
 | Channel | Unit | Meaning |
 | --- | --- | --- |
@@ -204,6 +206,7 @@ Recorded on `f1-2025-calibrated` in a full race with all default effects active.
 | `engine_protection` | % | Power left by the engine's heat protection. |
 | `engine_braking` | kW | Power the closed engine takes from the rear wheels. |
 | `turbo_boost` | % | Boost there, of what full throttle needs. |
+| `engine_share` | % | Power of the engine at full throttle over that at 11,100 rpm. |
 
 ### Aero (9)
 
@@ -219,7 +222,7 @@ Recorded on `f1-2025-calibrated` in a full race with all default effects active.
 | `air_angle` | deg | Between the nose and the air that meets it, + coming from the right. |
 | `side_force` | kN | Push of the wind, + to the left. |
 
-### Brakes (8)
+### Brakes (12)
 
 | Channel | Unit | Meaning |
 | --- | --- | --- |
@@ -228,6 +231,10 @@ Recorded on `f1-2025-calibrated` in a full race with all default effects active.
 | `brake_power_rear` | kW | Heat going into the brakes, rear axle. |
 | `axle_brake_temp_front` | C | Disc temperature, front axle. |
 | `axle_brake_temp_rear` | C | Disc temperature, rear axle. |
+| `brake_temp_fl` | C | Disc temperature, front left. |
+| `brake_temp_fr` | C | Disc temperature, front right. |
+| `brake_temp_rl` | C | Disc temperature, rear left. |
+| `brake_temp_rr` | C | Disc temperature, rear right. |
 | `axle_brake_bite_front` | % | Braking left by the disc temperature, front axle. |
 | `axle_brake_bite_rear` | % | Braking left by the disc temperature, rear axle. |
 | `brake_bias` | % | Share of braking asked of the front axle. |
@@ -312,14 +319,15 @@ Recorded on `f1-2025-calibrated` in a full race with all default effects active.
 | `ers_harvest` | kW | Recovered from the rear axle in braking. |
 | `mguh_direct_power` | kW | From the exhaust turbine straight to the motor. |
 
-### Fuel (2)
+### Fuel (3)
 
 | Channel | Unit | Meaning |
 | --- | --- | --- |
 | `fuel_mass` | kg | Fuel on board. |
 | `fuel_flow` | kg/h | Fuel flow. |
+| `fuel_limit` | kg/h | Most fuel that the rules allow at this engine speed. |
 
-### Set-up (5)
+### Set-up (7)
 
 | Channel | Unit | Meaning |
 | --- | --- | --- |
@@ -328,6 +336,8 @@ Recorded on `f1-2025-calibrated` in a full race with all default effects active.
 | `setup_grip` | % | Cornering grip of this set-up against the standard one. |
 | `cooling_opening` | - | Bodywork openings, -1 closed to 1 open. |
 | `roll_front` | % | Share of the sideways weight transfer taken by the front axle. |
+| `brake_duct_front` | - | Front brake ducts, -1 taped up to 1 open. |
+| `brake_duct_rear` | - | Rear brake ducts, -1 taped up to 1 open. |
 
 ### Weather (9)
 
@@ -381,7 +391,7 @@ Recorded on `f1-2025-calibrated` in a full race with all default effects active.
 | `fuel_saving` | % | How early the driver lifts to save fuel. |
 | `tyre_saving` | % | How gently the driver corners to save tyres. |
 
-## Placeholder channels declared as not modelled (13)
+## Placeholder channels declared as not modelled (9)
 
 These entries appear under `not_modelled` in `channels.json` on `f1-2025-calibrated`. No values are fabricated for them.
 
@@ -392,10 +402,6 @@ These entries appear under `not_modelled` in `channels.json` on `f1-2025-calibra
 | `tyre_slip_fr` | tyres | deg | Slip angle, front right. |
 | `tyre_slip_rl` | tyres | deg | Slip angle, rear left. |
 | `tyre_slip_rr` | tyres | deg | Slip angle, rear right. |
-| `brake_temp_fl` | brakes | C | Disc temperature, front left. |
-| `brake_temp_fr` | brakes | C | Disc temperature, front right. |
-| `brake_temp_rl` | brakes | C | Disc temperature, rear left. |
-| `brake_temp_rr` | brakes | C | Disc temperature, rear right. |
 | `ride_height_fl` | chassis | mm | Floor to road, front left. |
 | `ride_height_fr` | chassis | mm | Floor to road, front right. |
 | `ride_height_rl` | chassis | mm | Floor to road, rear left. |

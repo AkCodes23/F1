@@ -113,7 +113,7 @@ class Shape:
         """A convex one."""
         points = np.asarray(points, dtype=float)
         n, i = len(points), np.arange(1, len(points) - 1)
-        self._add(points, np.tile(tint, (n, 1)), np.column_stack([np.zeros(n - 2, dtype=int), i, i + 1]))
+        self.add(points, np.tile(tint, (n, 1)), np.column_stack([np.zeros(n - 2, dtype=int), i, i + 1]))
         return self
 
     def rect(self, x, y, w, h, tint, radius: float = 0.0) -> "Shape":
@@ -128,14 +128,24 @@ class Shape:
         circle = np.column_stack([np.cos(a), np.sin(a)])
         i, j = np.arange(sides), (np.arange(sides) + 1) % sides
         faces = np.vstack([np.column_stack([i, j, i + sides]), np.column_stack([j, j + sides, i + sides])])
-        self._add(np.vstack([circle * outer, circle * inner]) + (x, y), np.tile(tint, (2 * sides, 1)), faces)
+        self.add(np.vstack([circle * outer, circle * inner]) + (x, y), np.tile(tint, (2 * sides, 1)), faces)
+        return self
+
+    def arc(self, x, y, outer, inner, start: float, end: float, tint, sides: int = 16) -> "Shape":
+        """A piece of a ring. Degrees clockwise from the top."""
+        a = np.radians(np.linspace(start, end, sides + 1))
+        circle = np.column_stack([np.sin(a), -np.cos(a)])
+        i = np.arange(sides)[:, None]
+        self.add(np.vstack([circle * outer, circle * inner]) + (x, y), np.tile(tint, (2 * sides + 2, 1)),
+                 np.vstack([i + (0, 1, sides + 1), i + (1, sides + 2, sides + 1)]))
         return self
 
     def disc(self, x, y, radius, tint, sides: int = 24) -> "Shape":
         a = np.linspace(0, 2 * np.pi, sides, endpoint=False)
         return self.polygon(np.column_stack([x + radius * np.cos(a), y + radius * np.sin(a)]), tint)
 
-    def _add(self, points, colours, faces) -> None:
+    def add(self, points, colours, faces) -> None:
+        """(N, 2) points, (N, 4) colours, and the corners of triangles."""
         self._points.append(points)
         self._colours.append(colours)
         self._faces.append(faces + self._count)

@@ -1,10 +1,10 @@
 # F1 RL Sim
 
-> **Version 0.1.0 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism effects, cloud RL training, and public APIs are still evolving. Expect breaking changes before 1.0.
+> **Version 0.2.0 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism, cloud RL training and the public API are still changing. Expect breaking changes before 1.0.
 
 ![Two unbranded open-wheel Formula 1 cars racing wheel to wheel on an alpine mountain circuit at golden hour](docs/images/hero-banner.jpg)
 
-F1 RL Sim is a headless Formula 1 physics and reinforcement-learning simulator with a separate Ursina 3D viewer. You can train driving agents across real-scale circuits at over 138,000 car-steps per second, drop them into 16-car races with pit stops and race control, and inspect every physics channel live on a pit-wall telemetry panel or in 20 Hz CSV logs.
+F1 RL Sim is a headless Formula 1 physics and reinforcement-learning simulator with a separate Ursina 3D viewer. You can train driving agents across real-scale circuits at more than 100,000 car-steps per second, drop them into 16-car races with pit stops and race control, and inspect every physics channel live on a pit-wall telemetry panel or in 20 Hz CSV logs.
 
 The simulation core depends only on NumPy, SciPy, Numba, and Gymnasium. The 3D viewer reads state across a strict one-way boundary, so training and batch evaluation never pay rendering overhead.
 
@@ -22,7 +22,7 @@ Real 30 fps capture from the Ursina 3D viewer at Spielberg with 16 cars running 
 
 ### In-sim pit-wall telemetry
 
-Every physics effect registers its own telemetry channels. In a full race on `f1-2025-calibrated`, the simulator exposes 158 live channels across 18 groups (motion, driver inputs, aero, brakes, four-corner tyres, ERS, power unit, cooling, weather, damage, and race state). Thirteen unmodelled channels stay explicitly blank under `not_modelled` in `channels.json` rather than showing invented values.
+Every physics effect registers its own telemetry channels. In a full race on `f1-2025-calibrated`, the simulator exposes more than 160 live channels across 18 groups (motion, driver inputs, aero, brakes, four-corner tyres, ERS, power unit, cooling, weather, damage, and race state). Channels that nothing computes yet stay explicitly blank under `not_modelled` in `channels.json` rather than showing invented values.
 
 ![Overview telemetry page showing speed, throttle and brake, steering, G traces, and G-G circle at 285 km/h on Spielberg](docs/images/telemetry-overview.jpg)
 
@@ -32,29 +32,29 @@ Every physics effect registers its own telemetry channels. In a full race on `f1
 
 ### Logged flying lap analysis
 
-Below is a real 20 Hz flying lap read straight from `car1.csv` at Spielberg (`69.850 s`, `301.8 km/h` top speed, `-4.24 g` peak braking, `4.93 g` peak lateral load, `23.3 kN` max downforce, and `2.29 MJ` ERS deployed). See [docs/TELEMETRY.md](docs/TELEMETRY.md) for the full 158-channel catalog, sample CSV and JSONL output, the binary `.f1replay` layout, and the Python API.
+Below is a 20 Hz flying lap of the simulator (version 0.1.0; later drivers and tyres are quicker), read straight from `car1.csv` at Spielberg (`69.850 s`, `301.8 km/h` top speed, `-4.24 g` peak braking, `4.93 g` peak lateral load, `23.3 kN` max downforce, and `2.29 MJ` ERS deployed). See [docs/TELEMETRY.md](docs/TELEMETRY.md) for the channel catalog, sample CSV and JSONL output, the binary `.f1replay` layout, and the Python API.
 
 ![Logged 20 Hz Spielberg flying lap trace covering speed, pedals, downforce, ride height, and ERS deployment](docs/images/telemetry-lap-trace.png)
 
 ## Realism and physics
 
-The calibrated car (`f1-2025-calibrated`) sits on top of opt-in physics modules that replicate how a ground-effect Formula 1 car behaves over a stint and inside traffic. Each effect stays behind a toggle and defaults to off so baseline benchmarks remain comparable.
+The calibrated car (`f1-2025-calibrated`) models a ground-effect Formula 1 car over a stint and in traffic. In a bare `BatchSim` all of its effects are off, so benchmarks stay comparable. Races and seasons switch on the effects that real data can check. Effects with an estimated size stay opt-in. [docs/FEATURES.md](docs/FEATURES.md) marks every number as published, measured, physics, fitted or estimated.
 
 - **Slipstream and dirty air.** Cars running in another car's wake save drag on straights and lose downforce in corners. Wake loss shifts aero balance forward (`FRONT_SHIFT = 0.29`), making mid-corner front and rear grip behave differently in traffic. An optional `--dirty-air-heating` flag adds up to `35 C` of radiator intake air temperature rise in full wake.
-- **Tyre degradation, temperature, and compounds.** Supports the 2025 `C1` to `C6` slick nominations per circuit alongside intermediate and wet tyres. Each axle tracks surface and core temperatures, warm-up, cold-sliding graining, thermal ageing, and a wear cliff. Four-wheel simulation splits load, wear, and surface temperature across FL, FR, RL, and RR, and models pressure growth and braking flat spots.
+- **Tyre degradation, temperature, and compounds.** Supports the 2025 `C1` to `C6` slick nominations per circuit alongside intermediate and wet tyres. Each axle tracks surface and core temperatures, warm-up, cold-sliding graining, thermal ageing, and a wear cliff. Four-wheel simulation splits load, wear, and surface temperature across FL, FR, RL, and RR, and models pressure growth and flat spots. Wear follows real dry races of 20 circuits.
 - **Track evolution and weather.** Sessions build up a rubbered-in racing groove with higher grip and deposit loose marbles off line. Rain adds standing water that clears along the driven line, uses Pirelli-fitted wet and intermediate crossover curves, and includes wind direction, gusts, and crosswind side push.
-- **Aerodynamics, DRS, and ride height.** Uses per-circuit wing levels, real-lap DRS activation zones with flap travel lag (`0.15 s` open, `0.10 s` close), yaw aero loss above `3.0 deg`, heave and pitch suspension over kerbs and road bumps, ground-effect floor sensitivity, plank contact load, and opt-in porpoising.
-- **Power unit, ERS, and fuel.** Combines a `596 kW` internal combustion engine with a `120 kW` MGU-K (`4 MJ` per lap deploy limit, `2 MJ` per lap braking harvest limit) and `54 kW` MGU-H direct turbine-to-motor feed. Models selectable engine and battery modes, turbo spool lag, coolant thermal derating, and `0.31 kg/km` fuel burn that reduces car mass through a race.
+- **Aerodynamics, DRS, and ride height.** Uses per-circuit wing levels, real-lap DRS activation zones with flap travel lag (`0.15 s` open, `0.10 s` close), yaw aero loss above `3.0 deg`, heave and pitch suspension over FIA kerb profiles and road bumps, gravel that traps slow cars, ground-effect floor sensitivity, plank contact load, and opt-in porpoising.
+- **Power unit, ERS, and fuel.** Combines a combustion engine whose power follows its speed and the FIA fuel-flow line with a `120 kW` MGU-K (`4 MJ` per lap deploy limit, `2 MJ` per lap braking harvest limit) and `54 kW` MGU-H direct turbine-to-motor feed. Models selectable engine and battery modes, turbo spool lag, coolant thermal derating, and `0.31 kg/km` fuel burn that reduces car mass through a race.
 - **Carbon-carbon brakes and damage.** Tracks front and rear disc temperatures with cold and hot fade curves, configurable brake bias (`40%` to `80%`) and migration, brake-by-wire lag and fault modes, front-wing and floor contact damage, kerb suspension wear, and random mechanical failures.
 - **Race craft and race control.** Includes standing starts with reaction and clutch launch modeling, overtaking and defensive lines, pit stops and undercut/overcut strategy, yellow, double-yellow, and blue flags, virtual safety cars, full safety cars, red flags with tyre-set rules, and all-four-wheels-off track limits.
 
 ## What is included
 
-- **23 active circuits out of 24 built.** Every track sits at 1:1 scale with elevation, banking, DRS zones, and OpenStreetMap-derived run-off and barriers where mapped. Las Vegas is built and waits for better road width data.
-- **Three car models.** `f1` is a fast point-mass car for quick tests. `f1-2025` is a dynamic car fitted to real laps. `f1-2025-calibrated` adds circuit wing levels and calibrated drag, power, braking, and tyre grip ([docs/CALIBRATION.md](docs/CALIBRATION.md)). `tests/test_simple_car_unchanged.py` locks `f1` and `f1-2025` to bit-identical outputs.
+- **23 active circuits out of 24 built.** Every track sits at 1:1 scale with elevation, banking, DRS zones, and OpenStreetMap-derived run-off and barriers where mapped. Road edges vary along the lap; `data/tracks_v2/widths.json` says for ten of them stretch by stretch what is measured, derived or estimated. Las Vegas is built and waits for better road width data.
+- **Four car models.** `f1` is a fast point-mass car for quick tests. `f1-2025` is a dynamic car fitted to real laps. `f1-2025-calibrated` adds circuit wing levels and calibrated drag, power, braking, and tyre grip ([docs/CALIBRATION.md](docs/CALIBRATION.md)). `f1-2026` follows the 2026 rules (350 kW motor, no MGU-H, wings that open on every straight). `tests/test_simple_car_unchanged.py` locks `f1` and `f1-2025` to bit-identical outputs.
 - **Six active RL algorithms and one archived.** FastTD3, FlashSAC, PPO, SAC, TQC, and an imitation-seeded Apprentice sit behind one Gymnasium API. CrossQ stays in the repository for reference but is excluded from comparison rounds after a 96% crash rate.
 - **Equal-budget training and Modal cloud runs.** Every algorithm gets the same tuning time and the same wall-clock budget. `tools/cloud_train.py` launches 30 tuning jobs and 18 multi-seed final runs across 12 circuits with `Silverstone` and `Suzuka` held out.
-- **16-car races and championship seasons.** Races cover qualifying, pit stops and strategy, fuel and tyre saving, yellow flags, VSC, safety cars, red flags, blue flags, penalties, and championship points. Pass `--aggressive` to switch rule drivers to tighter overtaking and defense.
+- **16-car races and championship seasons.** Races cover qualifying, pit stops and strategy, fuel and tyre saving, yellow flags, VSC, safety cars, red flags, blue flags, penalties, and championship points. `python -m f1sim.season new --teams` gives the eight teams cars of their own, practice, set-ups and qualifying on a shared road ([docs/TEAMS.md](docs/TEAMS.md)). Pass `--aggressive` to switch rule drivers to tighter overtaking and defense.
 - **Separate Ursina 3D viewer.** Includes mixed-algorithm grids (`--mixed`), live timing tower, 10 telemetry pages, chase and onboard cameras, weather controls, ERS toggles, keyboard takeover on any car, pit-stop replays, and `.f1replay` recording.
 
 ## Circuits
@@ -67,11 +67,11 @@ The calibrated car (`f1-2025-calibrated`) sits on top of opt-in physics modules 
 
 ![System architecture diagram showing headless core, RL training layer, strict one-way boundary, and separate Ursina 3D viewer](docs/images/architecture.png)
 
-Measured throughput on 64 cars at Spielberg (`f1-2025-calibrated`) is 138,051 car-steps per second with default effects enabled, and 139,595 car-steps per second with `split_yaw` and `dirty_air_heating` turned on. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the `Effect` contract, package boundaries, and test markers.
+Physics alone, on one processor core at Spielberg (`f1-2025-calibrated`, every default effect, measured 2026-12-23 on a shared cloud machine): about 127,000 car-steps per second with 64 cars and 37,000 with 16. A race with 16 rule-based drivers, contacts and race control runs at about 3,500 car-steps per second, eleven times real time. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the `Effect` contract, package boundaries, and test markers.
 
 ## First comparison
 
-Each algorithm trained for 40 minutes of wall-clock time. Pace is lap time divided by the real pole lap, so 1.00 matches pole and lower is faster. The rule-based expert appears for reference.
+Each algorithm trained for 40 minutes of wall-clock time. Pace is lap time divided by the real pole lap, so 1.00 matches pole and lower is faster. The rule-based expert appears for reference. The table was made before the circuits, the tyres and the rule-based driver were revised in late December 2026 and has not been repeated.
 
 | Algorithm | 14 circuits completed | 14 circuits pace | 14 circuits crash rate | Realistic car, Spielberg pace | 2 unseen circuits completed |
 | --- | --- | --- | --- | --- | --- |
@@ -108,7 +108,7 @@ uv run f1sim-evaluate runs/racing_fasttd3/best.zip --tracks Spielberg Silverston
 uv run pytest -m "not slow and not viewer" -q
 ```
 
-Press `Tab` to switch cars, `T` to toggle telemetry, `P` (or `1` to `0`) to flip telemetry pages, `G` to take over or release a car, `V` for weather, `E` for battery mode, `R` to restart, and `Esc` to quit.
+Press `Tab` to switch cars, `T` to toggle telemetry, `P` (or `1` to `0`) to flip telemetry pages, `G` to take over or release a car, `V` for weather, `E` for battery mode, `I` for the steering wheel, `O` for the track map, `Y` for the season, `N` to mute, `R` to restart, `H` for every key, and `Esc` to quit.
 
 ## Documentation
 
@@ -116,10 +116,11 @@ Press `Tab` to switch cars, `T` to toggle telemetry, `P` (or `1` to `0`) to flip
 | --- | --- |
 | [docs/README.md](docs/README.md) | Documentation hub and reading order. |
 | [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) | Install options, viewer modes, controls, seasons, and troubleshooting. |
-| [docs/TELEMETRY.md](docs/TELEMETRY.md) | All 158 modelled channels, 13 placeholders, CSV/JSONL logs, `.f1replay` format, and Python API. |
+| [docs/TELEMETRY.md](docs/TELEMETRY.md) | Modelled channels, placeholders, CSV/JSONL logs, `.f1replay` format, and Python API. |
 | [docs/TRAINING.md](docs/TRAINING.md) | Single-car and racing environments, algorithms, flags, evaluation, and Modal cloud sweeps. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Module boundaries, `Effect` interface, track data layers, and throughput budget. |
 | [docs/FEATURES.md](docs/FEATURES.md) | Feature-by-feature realism log with `[R]`, `[M]`, `[P]`, `[F]`, and `[E]` source marks. |
+| [docs/TEAMS.md](docs/TEAMS.md) | The eight teams, their weekends, and how they compare with 2025. |
 | [docs/CALIBRATION.md](docs/CALIBRATION.md) | Validation of `f1-2025-calibrated` against 2023 to 2025 OpenF1 qualifying laps. |
 | [docs/REALISM_PLAN.md](docs/REALISM_PLAN.md) | Original realism roadmap and acceptance rules. |
 | [docs/CLOUD_RL_PLAN_2026-12-21.md](docs/CLOUD_RL_PLAN_2026-12-21.md) | Planned RL observation, reward, and generalisation upgrades. |
@@ -131,13 +132,13 @@ Press `Tab` to switch cars, `T` to toggle telemetry, `P` (or `1` to `0`) to flip
 ## Known limits
 
 - Current racing checkpoints on disk trained on 4 circuits (`Spielberg`, `Monza`, `Sakhir`, `Budapest`). On any other circuit, `grand_prix.py` falls back to rule-based driving and appends `(rules)` to model names because unseen-track crash rates remain between 62% and 70%.
-- Pit lanes are approximate estimates rather than surveyed layouts.
-- Seven rebuilt circuits use one FIA reference width across the whole lap, averaging out narrow and wide corners.
+- Pit lanes follow OpenStreetMap on 22 circuits ([data/pit_lanes_osm/SOURCE.md](data/pit_lanes_osm/SOURCE.md)); their speed-limit lines and boxes are estimates, 40 to 60 m off in the median. Melbourne and Monaco have an approximate lane.
+- Road widths of Monaco, and corner widths of Jeddah, Miami, Imola, Lusail and Zandvoort, are single published or mapped figures, not measurements along the lap ([data/tracks_v2/SOURCE.md](data/tracks_v2/SOURCE.md)).
 - Real F1 steering angles are not published, so steering is checked indirectly through path and corner speed.
-- On `f1-2025-calibrated`, ideal laps at Spielberg, Monza, and Spa are 1.4% to 2.6% slower than real qualifying laps, while slow corners on estimated-width circuits run 9% to 23% faster.
+- On `f1-2025-calibrated`, ideal laps are 1.3% faster than real qualifying laps on average (1.6% slower at Spielberg to 4.5% faster at Melbourne), and slow corners are 6% too fast. `python -m f1sim.realism` shows every error. Parts of it need data that is not in this repository, and say so.
 
 ## Licences and notices
 
-Simulator source code is licensed under the MIT License ([LICENSE](LICENSE)). Circuit data, OpenStreetMap run-off data, and third-party notices appear in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+Simulator source code is licensed under the MIT License ([LICENSE](LICENSE)). Circuit data, OpenStreetMap run-off and pit-lane data, and third-party notices appear in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 This is an unofficial open-source project. It is not affiliated with Formula 1, the FIA, or any team. F1 and Formula 1 are trademarks of Formula One Licensing B.V. `LIVERIES` defines 11 original invented teams. Optional real team names in `TEAMS` and local emblems in `data/local/logos/` are kept for personal, non-commercial use.

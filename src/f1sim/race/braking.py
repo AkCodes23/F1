@@ -10,6 +10,10 @@ to reach the same corner speed behind it with a share of its own brakes, less th
 """
 from __future__ import annotations
 
+from bisect import bisect_left
+from math import sqrt
+
+import numba as nb
 import numpy as np
 
 from f1sim.car.dynamic import AIR_DENSITY
@@ -18,6 +22,25 @@ from f1sim.sim.dynamics import COND
 OWN_BRAKES = 0.85          # share of its own braking that a driver counts on to stay behind [E]
 LOOK_PAST_M = 20.0         # m past the end of the braking zone in which the corner's slowest point is looked for
 HOLD = 2.5                 # 1/s: how firmly a speed above the safe one is taken away [E]
+
+
+@nb.njit(cache=True)
+def slowest(under: np.ndarray, over: np.ndarray, share: float, first: int, count: int, n: int) -> float:
+    """Smallest value from station `first` on over `count` stations of a closed lap of `n`, `share` of the way between two tables."""
+    low = np.inf
+    for i in range(first, first + count):
+        a = under[i % n]
+        low = min(low, a + share * (over[i % n] - a))
+    return low
+
+
+@nb.njit(cache=True)
+def sharpest(bend: np.ndarray, first: int, count: int, n: int) -> float:
+    """Sharpest bend (1/m, without its sign) over `count` stations from `first` on."""
+    most = 0.0
+    for i in range(first, first + count):
+        most = max(most, abs(bend[i % n]))
+    return most
 
 
 class BrakingRoom:
@@ -38,7 +61,7 @@ class BrakingRoom:
         mine = OWN_BRAKES * felt[c] * float(sim.car._at("stop", mean(v))) * self._in_wake(c, mean(v))
         travels = to_braking + (v_lead**2 - corner**2) / (2 * max(theirs, 1.0))
         room = gap - self._gap_s * v + travels
-        safe = np.sqrt(corner**2 + 2 * mine * max(room, 0.0))
+        safe = sqrt(corner**2 + 2 * mine * max(room, 0.0))
         return np.inf if v <= safe else HOLD * (safe - v)
 
     def _in_wake(self, c: int, v: float) -> float:
@@ -51,13 +74,9 @@ class BrakingRoom:
     def _slowest(self, o: int, reach: float) -> float:
         """Slowest planned speed of car `o` within `reach` metres ahead of it, on its path and at its grip."""
         sim, expert = self._race.sim, self._expert
-        path, level = expert.path[o], float(np.clip(expert.level[o], 0, len(expert._speeds) - 1))
-        n, gap = expert._n[path], expert._gap[path]
-        here = np.searchsorted(expert.plans[path].line.station_s, sim.s[o])
-        ahead = (here + np.arange(int(reach / gap) + 2)) % n
-        low = min(int(level), len(expert._speeds) - 2) if len(expert._speeds) > 1 else 0
-        share = level - low
-        slow = expert._speeds[low][path, ahead]
-        if len(expert._speeds) > 1:
-            slow = slow + share * (expert._speeds[low + 1][path, ahead] - slow)
-        return float(slow.min())
+        path, levels = expert.path[o], len(expert._speeds)
+        level = min(max(float(expert.level[o]), 0.0), levels - 1.0)
+        here = bisect_left(expert.stations[path], sim.s[o])
+        low = min(int(level), levels - 2) if levels > 1 else 0
+        return slowest(expert._speeds[low][path], expert._speeds[min(low + 1, levels - 1)][path], level - low, here,
+                       int(reach / expert._gap[path]) + 2, expert._n[path])

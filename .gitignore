@@ -35,3 +35,6 @@ Thumbs.db
 !data/local/
 data/local/*
 !data/local/logos/
+
+# Seasons raced on this computer
+seasons/

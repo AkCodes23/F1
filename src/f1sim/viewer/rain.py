@@ -8,16 +8,16 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import numpy as np
-from panda3d.core import (GeomNode, GeomTriangles, LVecBase3f, LVecBase4f, NodePath, OmniBoundingVolume, Shader, ShaderInput,
+from panda3d.core import (GeomNode, GeomTriangles, NodePath, OmniBoundingVolume, Shader,
                           TransparencyAttrib)
-from ursina import Entity, scene
+from ursina import scene
 
 from f1sim.sim.weather import Sky
 
-from .cameras import CHASE_FOV, TRACKSIDE
+from . import scene_light
+from .cameras import CHASE_FOV, HELICOPTER, TRACKSIDE
 from .scenery import FOG_END_M, TREE_SHADOWS
 from .spray import Spray
-from .themes import THEMES
 from .wet_road import NOISE, WetRoad
 from .widgets import make_geom
 
@@ -31,6 +31,8 @@ BOX_M = (26.0, 16.0, 26.0)  # drops are drawn in a box this large round the came
 FALL_MPS = 8.5             # of large drops [P]
 EXPOSURE_S = 0.020         # a drop is drawn as long as the way it moves in this time [E]
 FASTEST_MPS = 130.0        # a camera that moves faster has jumped
+NIGHT_CLOUD = 0.13         # how bright clouds are over a floodlit circuit, against a grey day [E]
+LAMPLIT = 3.2              # spray under floodlights is this much brighter than the clouds behind it [E]
 GREY, DARK_GREY = np.array([0.69, 0.72, 0.75]), np.array([0.50, 0.53, 0.57])  # sky near the horizon in light and heavy rain
 HILLS_M = 5000.0           # how far off the painted hills are
 
@@ -106,8 +108,8 @@ def daylight(cover: float, rain: float) -> float:
     return 1 - cover * (0.20 + 0.20 * min(rain / 25.0, 1.0))
 
 
-def horizon(own, cover: float, rain: float) -> np.ndarray:
-    grey = GREY + (DARK_GREY - GREY) * min(rain / 25.0, 1.0)
+def horizon(own, cover: float, rain: float, night: bool = False) -> np.ndarray:
+    grey = (NIGHT_CLOUD if night else 1.0) * GREY + (NIGHT_CLOUD if night else 1.0) * (DARK_GREY - GREY) * min(rain / 25.0, 1.0)
     return np.array(own) + (grey - np.array(own)) * cover
 
 
@@ -122,7 +124,7 @@ class RainView:
         self._opening = True
         for left in scene.findAllMatches(NAME):  # of the circuit before this one
             left.removeNode()
-        _forget_light()
+        self.look = scene_light.shining()
 
     def draw(self, pose: np.ndarray, dt: float) -> None:
         """After the camera has been placed."""
@@ -146,7 +148,7 @@ class RainView:
         root = scene.attachNewNode(NAME)
         return SimpleNamespace(root=root, road=WetRoad(root, self.view.sim.roads[0], self.sky.water[0]),
                                spray=Spray(root, len(self.view.cars)), drops=_falling(root), cloud=_clouds(root),
-                               lit=_lit(self.view))
+                               ovals=[e for e in scene.entities if not e.isEmpty() and e.name == TREE_SHADOWS])
 
     def _settle(self, wet: bool, share: float) -> None:
         """Light and sky go this share of the way to what the rain asks for."""
@@ -163,38 +165,36 @@ class RainView:
             self.parts.root.show()
 
     def _light(self, cover: float, rain: float) -> None:
-        share = daylight(cover, rain)
-        tint = np.array([0.98 * share, share, 1.02 * share, 1.0])
-        scene.setColorScale(*tint)
-        for entity, own in self._still_lit():  # the library cuts its models off from the scene's colour
-            entity.model.setColorScale(*(own * tint * [1, 1, 1, 1 - 0.75 * cover if entity.name == TREE_SHADOWS else 1]))
-        rgb = horizon(THEMES[self.view.track.name].horizon, cover, rain)
+        rgb = horizon(self.look.horizon, cover, rain, self.look.night)
         self._colour = tuple(map(float, rgb))
-        _override(fog_color=(*self._colour, 1.0), fog_start=0.0, fog_end=sight_m(rain))
+        scene_light.send(self.look, cover, daylight(cover, rain), self._colour, sight_m(rain))
+        self._shade(1 - 0.75 * cover)
 
-    def _still_lit(self) -> list[tuple]:
-        return [(e, own) for e, own in self.parts.lit if not e.isEmpty() and e.model]
+    def _shade(self, share: float) -> None:
+        """How dark the ovals under the trees are, where there are any."""
+        for entity in self.parts.ovals:
+            if not entity.isEmpty() and entity.model:
+                entity.model.setColorScale(1, 1, 1, share)
 
     def _clear_up(self) -> None:
-        for entity, own in self._still_lit():
-            entity.model.setColorScale(*own)
-        _forget_light()
+        self._shade(1.0)
+        scene_light.send(self.look)
         self._told, self._cover, self._rain = None, 0.0, 0.0
         self.parts.root.hide()
 
     def _draw(self, pose, dt: float) -> None:
         view, sim, shot, rain = self.view, self.view.sim, self.view.shot, self._rain
-        _override(camera_world_position=shot.position)  # the library leaves it at the origin for the cars
         eye, light = (*shot.position, sight_m(rain)), (*self._colour, drops(rain))
+        bright = (*(min(v * LAMPLIT, 0.8) for v in self._colour), drops(rain)) if self.look.night else light
         self.parts.road.show(self.sky.water[0], eye, light, dt)
         away = np.hypot(pose[:, 0] - shot.position[0], pose[:, 1] - shot.position[2])
-        self.parts.spray.show(pose, sim.v, self.sky.depth, self._bends(), away, eye, light,
-                              None if view.view == TRACKSIDE else view.followed, dt)
+        self.parts.spray.show(pose, sim.v, self.sky.depth, self._bends(), away, eye, bright,
+                              None if view.view in (TRACKSIDE, HELICOPTER) else view.followed, dt)
         self._drift = (self._drift + 0.004 * dt) % 100.0
         self.parts.cloud.setPos(*shot.position)
         self.parts.cloud.setShaderInputs(light=light, cloud=(self._cover, self._cover * min(HILLS_M / sight_m(rain), 1.0),
                                                              self._drift, self._drift))
-        self._fall(shot, light, dt)
+        self._fall(shot, bright, dt)
 
     def _bends(self) -> np.ndarray:
         """1/m, how sharply each car turns, + to the left."""
@@ -220,26 +220,6 @@ class RainView:
         past = fall - self._moving
         path.setPos(*shot.position)
         path.setShaderInputs(shift=(*map(float, self._shift), light[3]), moving=(*map(float, past), zoom), light=light)
-
-
-def _override(**values) -> None:
-    """Gives these to the shader of everything in the scene, whatever each thing was given itself."""
-    for name, value in values.items():
-        scene.setShaderInput(ShaderInput(name, LVecBase4f(*value) if np.size(value) == 4 else LVecBase3f(*value)
-                                         if np.size(value) == 3 else LVecBase4f(value, 0, 0, 0), 1))
-
-
-def _forget_light() -> None:
-    scene.clearColorScale()
-    for name in ("fog_color", "fog_start", "fog_end", "camera_world_position"):
-        scene.clearShaderInput(name)
-
-
-def _lit(view) -> list[tuple]:
-    """(entity, its own colour) of all that daylight falls on, but for the cars' bodies, which follow the scene.
-    The library's list may still hold things that are gone."""
-    return [(e, np.array(tuple(e.color))) for e in scene.entities
-            if not e.isEmpty() and e.model and e.shader is Entity.default_shader and not e.has_ancestor(view.guides)]
 
 
 def _drawn(parent: NodePath, name: str, geom, vertex: str, fragment: str) -> NodePath:
