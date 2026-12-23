@@ -5,7 +5,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 | Line | About | State |
 | --- | --- | --- |
 | [0.3.x](#03x-reinforcement-learning-planned) | Reinforcement learning: how the drivers learn | Planned, nothing done yet |
-| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.5` |
+| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.7` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Only `0.2.0` is a published release. The numbers after it mark upgrades on `main`.
@@ -29,6 +29,17 @@ Still to come in this line:
 - Fix the practice step of the rule-based driver (see the known gaps of 0.2.0) and measure every circuit again.
 - More car engineering: aerodynamics, brakes and power unit.
 - The opt-in car physics of `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
+
+### [0.2.7] - 2026-12-23: real corner exits in the realism report
+
+#### Changed
+- `python -m f1sim.realism` judges driving out of corners by the laps of up to 14 real cars per circuit, as it does braking since 0.2.1. One lap has about three samples in such an exit, so its figures get no verdict any more.
+- The car stays as it is: over 64 exits from 120 to 160 km/h the median error is 0%, over 84 from 160 to 220 km/h it is 2% too quick. A few exits stay far off (Suzuka, Singapore, Sao Paulo).
+
+### [0.2.6] - 2026-12-23: room for two cars in Monza's first chicane
+
+#### Fixed
+- Two cars that reached the first chicane of Monza level brushed wheels at its apex. A car at the edge of the road could not give way any further and the other one did not know. Now the other car gives what is missing (`race/room.py`). In two-car trials 0 of 6 touch, before it was 3 of 5.
 
 ### [0.2.5] - 2026-12-23: the car of 2026 races
 
