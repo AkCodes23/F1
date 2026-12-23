@@ -45,14 +45,17 @@ are about 2 points of drag, 3 of downforce and 1 of power.
 
 Three sessions, one on a sprint weekend [R]. A team arrives with a belief about its wing level that is wrong by 0.2 levels [E]; both cars compare a bit more and a bit
 less wing, with laps that scatter by 0.25% [M]. What is right is the level that teams really brought to the circuit [M] (`car/wings.py`); the plan
-says how much a wrong one costs. Error left, wing levels (12 seeds):
+of the new driver (`sim/limit_plan.py`) says how much a wrong one costs: 0.3% per level squared at Spielberg, 0.2 at Monza, 0.5 at Budapest, 0.4 at Suzuka,
+nearly the same for every team. (With the older plan it scattered from 0.23 to 0.79 between the teams at Monza.) Error left, wing levels (root mean square, 12 seeds):
 
 | after sessions | 0 | 1 | 3 |
 |---|---|---|---|
-| Spielberg | 0.20 | 0.18 | 0.16 |
-| Monza | 0.11 | 0.09 | 0.08 |
-| Budapest | 0.20 | 0.15 | 0.12 |
-| Suzuka | 0.20 | 0.12 | 0.08 |
+| Spielberg | 0.21 | 0.18 | 0.17 |
+| Monza | 0.13 | 0.12 | 0.13 |
+| Budapest | 0.21 | 0.14 | 0.12 |
+| Suzuka | 0.21 | 0.16 | 0.14 |
+
+At Monza three sessions teach nothing: a wing level costs too little there to be seen in laps that scatter this much.
 
 Set-ups are fixed when qualifying begins (parc ferme [R]), and again after a sprint. Tyres: 13 dry sets, 12 with a sprint, and what goes back [R]; the race gets only the sets
 that qualifying left. **Not chosen:** the balance. By the plan more front wing is always faster, since nothing in it says that the car gets nervous,

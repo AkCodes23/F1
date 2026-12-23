@@ -52,8 +52,7 @@ def fit_plans(expert, road, cars, teams) -> None:
     paths = [(plan.line, road_under(road, cars[0], plan.line)) for plan in expert.plans]
     size = expert._x.shape[1]
     speeds, accels = np.zeros((2, len(expert.margins), len(kinds) * len(paths), size))
-    sharp = is_sharp(cars[0])
-    speeds_of, limits_for = (sharp_speeds_on, sharp_limits_of) if sharp else (speeds_on, limits_of)
+    speeds_of, limits_for = planner(cars[0])
     for (car, team), kind in kinds.items():
         limits = limits_for(car, team)
         for i, shares in enumerate(expert.margins):
@@ -62,6 +61,11 @@ def fit_plans(expert, road, cars, teams) -> None:
                 row = kind * len(paths) + k
                 speeds[i, row], accels[i, row] = np.resize(v, size), np.resize(a, size)
     expert.own = np.array([kinds[pair] for pair in zip(cars, teams)]) * len(paths), speeds, accels
+
+
+def planner(car):
+    """(speeds on a line, limits of a car) as the driver of this car plans."""
+    return (sharp_speeds_on, sharp_limits_of) if is_sharp(car) else (speeds_on, limits_of)
 
 
 def road_under(road, car, line) -> np.ndarray:

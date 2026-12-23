@@ -28,7 +28,7 @@ from f1sim.car.team_cars import TeamCar
 from f1sim.car.wings import wing_level
 from f1sim.sim.climate import circuit_weather
 from f1sim.sim.expert import plan_for
-from f1sim.sim.own_plans import limits_of, road_under, speeds_on
+from f1sim.sim.own_plans import planner, road_under
 from f1sim.track.facts import FACTS
 from f1sim.track.road import load_road
 
@@ -93,7 +93,7 @@ def _bends(track: str, teams: Sequence[TeamCar], params: PracticeParams) -> np.n
     car = race_car(CORRECTED, track, air.density)       # the one of full_race.py, whose line is known already
     line = plan_for(track, car, fast=True).line
     under = road_under(load_road(track, car), car, line)
-    apart = params.apart
+    apart, (speeds_on, limits_of) = params.apart, planner(car)
 
     def lap(team: TeamCar, level: float) -> float:
         fitted = tuned(car, Setup(level, level, car.brake_front))

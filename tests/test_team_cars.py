@@ -8,7 +8,7 @@ from f1sim.car.team_cars import SAME, TEAM_CARS, TeamCar
 from f1sim.race.roster import TEAMS, driver_gaps, field_cars
 from f1sim.sim.batch import BatchSim
 from f1sim.sim.expert import ExpertDriver, Plan
-from f1sim.sim.own_plans import fit_plans, limits_of, road_under, speeds_on
+from f1sim.sim.own_plans import fit_plans, planner, road_under
 from f1sim.sim.team_cars import TeamCars
 from f1sim.track.road import load_road
 
@@ -70,28 +70,33 @@ def test_impossible_cars_are_refused():
 
 
 def test_the_compiled_plan_is_the_plan_of_the_expert():
-    road, plan = load_road("Spielberg", CAR), Plan("Spielberg", CAR, 0.9)
-    v, a, _ = speeds_on(plan.line, road_under(road, CAR, plan.line), limits_of(CAR), 0.9)
-    assert np.abs(v - plan.speed).max() < 0.15 and np.abs(a - plan.accel).max() < 1.0
+    for car, near in ((CAR, 1e-9), (CARS["f1-2025"], 0.15)):   # the corrected car has a planner of its own, sim/limit_plan.py
+        (speeds_on, limits_of), road, plan = planner(car), load_road("Spielberg", car), Plan("Spielberg", car, 0.9)
+        v, a, _ = speeds_on(plan.line, road_under(road, car, plan.line), limits_of(car), 0.9)
+        assert np.abs(v - plan.speed).max() < near and np.abs(a - plan.accel).max() < 7 * near
 
 
-def lap_times(teams, own):
+def drive(teams, own, level):
+    """The second lap of each car, or None when one leaves the road."""
     sim = BatchSim(["Spielberg"], len(teams), CAR, effects=[TeamCars(teams)])
-    driver = ExpertDriver(sim, levels=[[Plan("Spielberg", CAR, 0.95)]])
+    driver = ExpertDriver(sim, levels=[[Plan("Spielberg", CAR, level)]])
     if own:
         fit_plans(driver, load_road("Spielberg", CAR), [CAR] * len(teams), teams)
-    while (sim.laps < 2).any() and sim.t.max() < 200 and not sim.off.any():
+    while (sim.laps < 2).any() and sim.t.max() < 200:
         sim.step(driver.act())
+        if sim.off.any():
+            return None
     assert (sim.laps >= 2).all()
     return sim.last_lap.copy()
 
 
 def test_a_driver_uses_what_its_own_car_can_do():
     teams = [SAME, TeamCar(power=3), TeamCar(low=-8, high=-8)]
-    own, shared = lap_times(teams, True), lap_times(teams, False)
-    plan = Plan("Spielberg", CAR, 0.95)
+    own, plan, (speeds_on, limits_of) = drive(teams, True, 1.0), Plan("Spielberg", CAR, 1.0), planner(CAR)
     under = road_under(load_road("Spielberg", CAR), CAR, plan.line)
-    ideal = np.array([speeds_on(plan.line, under, limits_of(CAR, team), 0.95)[2] for team in teams])
+    ideal = np.array([speeds_on(plan.line, under, limits_of(CAR, team), 1.0)[2] for team in teams])
     gaps = 100 * (own / own[0] - 1)
-    assert gaps[1:] == pytest.approx(100 * (ideal[1:] / ideal[0] - 1), rel=0.35)  # a car has grip left over from its plan
-    assert own[2] < shared[2] - 1.0  # with the plan of the standard car the one with less downforce slides and loses far more
+    assert gaps[1:] == pytest.approx(100 * (ideal[1:] / ideal[0] - 1), rel=0.35)
+    # At the limit the plan of the standard car is too fast for the one with less downforce: it leaves the road. Since the driver of
+    # 2026-12-23 steers by the slip of the tyres it is not slower on that plan with grip in hand (0.95), as the older one was.
+    assert drive(teams, False, 1.0) is None
