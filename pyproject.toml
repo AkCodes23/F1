@@ -4,6 +4,7 @@ version = "0.2.7"
 description = "Headless Formula 1 physics and reinforcement-learning simulator with a 3D Ursina viewer"
 readme = "README.md"
 license = "PolyForm-Noncommercial-1.0.0"
+authors = [{ name = "AkCodes23" }]
 license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md"]
 requires-python = ">=3.12,<3.13"
 keywords = [
@@ -26,6 +27,7 @@ classifiers = [
 dependencies = ["numpy>=2.0", "scipy>=1.14", "numba>=0.68", "gymnasium>=1.0"]
 
 [project.urls]
+Author = "https://github.com/AkCodes23"
 Repository = "https://github.com/AkCodes23/F1"
 Issues = "https://github.com/AkCodes23/F1/issues"
 

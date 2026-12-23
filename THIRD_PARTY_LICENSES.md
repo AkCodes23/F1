@@ -1,6 +1,6 @@
 # Third-party licences and notices
 
-The simulator's own code, documentation and pictures are licensed under the PolyForm Noncommercial License 1.0.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Everything else in the table below keeps its own terms and is not covered by that licence.
+The simulator's own code, documentation and pictures are Copyright (c) 2026 AkCodes23 (https://github.com/AkCodes23) and licensed under the PolyForm Noncommercial License 1.0.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Everything else in the table below keeps its own terms and is not covered by that licence.
 
 | Path or source | Licence | Notice and source |
 | --- | --- | --- |

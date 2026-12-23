@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this work, please credit it as below."
+type: software
+title: "F1 RL Sim"
+abstract: "Headless Formula 1 physics and reinforcement-learning simulator with a separate 3D viewer."
+authors:
+  - alias: AkCodes23
+    website: "https://github.com/AkCodes23"
+repository-code: "https://github.com/AkCodes23/F1"
+license: PolyForm-Noncommercial-1.0.0
+date-released: 2026-12-23
+version: 0.2.7

@@ -1,5 +1,7 @@
 # F1 RL Sim
 
+By [AkCodes23](https://github.com/AkCodes23). Copyright © 2026 AkCodes23. No commercial use without permission ([licence](#licences-and-notices)).
+
 > **Version 0.2.7 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism, cloud RL training and the public API are still changing. Expect breaking changes before 1.0. The 0.2.x versions improve the simulator and the car; [version 0.3 will be work on the RL side](#versions-and-roadmap).
 
 ![An Aston Martin on the kerb and an Alpine beside it at Spielberg in low evening sun, a full grandstand and mountains behind](docs/images/hero-banner.jpg)
@@ -174,6 +176,8 @@ Every upgrade has its own number in the [changelog](CHANGELOG.md).
 - On `f1-2025-calibrated`, ideal laps are 1.3% faster than real qualifying laps on average (1.6% slower at Spielberg to 4.5% faster at Melbourne), and slow corners are 6% too fast. `python -m f1sim.realism` shows every error. Parts of it need data that is not in this repository, and say so.
 
 ## Licences and notices
+
+**Copyright © 2026 [AkCodes23](https://github.com/AkCodes23).** This covers the simulator's code, documentation, pictures and films. It does not cover third-party material: circuit and map data, OpenF1-derived values, the FlashSAC code, and the names and emblems of teams and of Formula 1. To credit this work, use [CITATION.cff](CITATION.cff).
 
 **No commercial use.** The simulator is free to use, change and share for non-commercial purposes under the [PolyForm Noncommercial License 1.0.0](LICENSE). Any commercial use needs written permission from [AkCodes23](https://github.com/AkCodes23). Versions up to commit `da063a3` (23 December 2026), release `v0.2.0` included, were under the MIT License. Circuit data, OpenStreetMap run-off and pit-lane data, and third-party code keep their own terms, listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
