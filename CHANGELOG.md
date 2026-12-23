@@ -6,6 +6,7 @@ All notable changes to F1 RL Sim are recorded here in reverse chronological orde
 
 Work in progress after `0.1.0`. Nothing released yet.
 
+- New driver for `f1-2025-calibrated` and `f1-2026`: steers by front-tyre slip, plans with the car's real limits and practises every braking and exit; alone it laps within -0.6 to +1.5% of the ideal lap on eight circuits (was +4.8 to +6.5%). `tools/measure_driver.py` measures it.
 - Engine power by rpm with the FIA fuel-flow line, and a battery that fades out along a straight while the MGU-H feeds the motor (`f1-2025-calibrated` races); `tools/check_power.py` judges both against real laps.
 - Opt-in: fuel that moves the weight (`fuel_tank`), damage on the side that was hit (`sided_damage`), and a body that rolls over a kerb under one side (`body_roll`), all in `all_effects`.
 - New car `f1-2026`: 350 kW motor with speed taper and override, no MGU-H, 400 kW engine, wings that open on every straight, 768 kg, smaller car and tyres (`car/rules_2026.py`, `sim/motor_2026.py`); `tools/check_2026.py` compares it with the poles of 2026.

@@ -12,6 +12,9 @@ Measured 2026-12-20. The car "f1-2025" was left as it is: old results and traine
 The figures here are fitted to OpenF1 laps (openf1.org). The raw laps are not in this repository; fetch them for your
 own use with `tools/fetch_real_laps.py`.
 
+**The driven laps below are those of the driver before 2026-12-23.** The new one is about 4 to 5% faster (see FEATURES.md, "The driver of the
+corrected car"); the ideal laps have not changed. The share of the ideal lap that the tyre fit assumed has not been looked at again.
+
 There were two rounds. Round 1 set power, drag, flap, brakes and traction, and left the tyres alone because our racing line
 was too slow to judge them. Round 2 came after the line of least lap time (`track/fast_line.py`). It is made anew for every car
 tried, and the car is judged twice: by its ideal lap and by the lap that our rule-based driver drives.
