@@ -135,7 +135,7 @@ Press `Tab` to switch cars, `T` to toggle telemetry, `P` (or `1` to `0`) to flip
 - Pit lanes follow OpenStreetMap on 22 circuits ([data/pit_lanes_osm/SOURCE.md](data/pit_lanes_osm/SOURCE.md)); their speed-limit lines and boxes are estimates, 40 to 60 m off in the median. Melbourne and Monaco have an approximate lane.
 - Road widths of Monaco, and corner widths of Jeddah, Miami, Imola, Lusail and Zandvoort, are single published or mapped figures, not measurements along the lap ([data/tracks_v2/SOURCE.md](data/tracks_v2/SOURCE.md)).
 - Real F1 steering angles are not published, so steering is checked indirectly through path and corner speed.
-- `f1-2025-calibrated` does not match real lap times on every circuit; the grip of its tyres is still being fitted. `python -m f1sim.realism` prints the present error of laps, corners, straights, braking, tyres and pit stops against real data, circuit by circuit. Parts of it need data that is not in this repository and say so.
+- On `f1-2025-calibrated`, ideal laps are 1.3% faster than real qualifying laps on average (1.6% slower at Spielberg to 4.5% faster at Melbourne); slow corners are still 9% too fast. `python -m f1sim.realism` shows every error; parts of it need data that is not in this repository and say so.
 
 ## Licences and notices
 

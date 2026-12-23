@@ -50,7 +50,7 @@ def test_a_steady_bend_stays_balanced():
     """The weight goes back and the rear tyres carry more of the bend: with grip in proportion to load the angle hardly moves."""
     a, b = driven(110.0, Ride(), steps=60, steer=0.4), driven(110.0, FuelTank(), Ride(), steps=60, steer=0.4)
     assert b.yaw_rate[0] == pytest.approx(a.yaw_rate[0], rel=0.03)
-    assert b.vy[0] == pytest.approx(a.vy[0], abs=0.3)
+    assert b.vy[0] == pytest.approx(a.vy[0], abs=0.35)   # 0.3 deg of rear slip; with the friction of before 2026-12-23 it was 0.2
 
 
 def test_a_full_car_turns_in_more_slowly_with_the_tank():

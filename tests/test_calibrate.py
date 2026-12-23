@@ -4,7 +4,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from f1sim.calibrate import SHARES, best_share, misses, straights, with_tyres
+from f1sim.calibrate import DRIVER_LOSS, best_share, misses, straights, with_tyres
 from f1sim.car.dynamic import DynamicCar
 from f1sim.car.params import CARS
 from f1sim.validate_car import PROPOSED
@@ -32,10 +32,11 @@ def test_missing_results_are_refused(missed):
         best_share(TRIED, missed)
 
 
-def test_a_real_driver_is_placed_between_ours_and_the_ideal_lap():
-    found = {kind: {f"seconds, {band} corners": [(1.0, seconds)] for band in SHARES}
-             for kind, seconds in (("ideal", np.exp(-0.1)), ("driven", np.exp(0.1)))}
-    assert misses(found) == pytest.approx([0.1 - 0.2 * share for share in SHARES.values()])
+def test_a_lap_that_beats_the_real_one_by_what_a_driver_loses_is_no_miss():
+    ideal = {f"{what}, {band} corners": [(100.0, 100.0 * np.exp(gain * DRIVER_LOSS))]
+             for what, gain in (("slowest km/h", 1), ("seconds", -1)) for band in ("slow", "medium", "fast")}
+    assert misses(ideal) == pytest.approx(np.zeros(6))
+    assert (misses(ideal | {"seconds, slow corners": [(1.0, 0.9)]})[3:] > -1e-9).all()  # too short a time counts as too much grip
 
 
 def test_more_tyre_grip_turns_faster_but_brakes_and_drives_as_hard():

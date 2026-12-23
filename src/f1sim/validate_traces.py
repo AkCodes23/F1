@@ -17,6 +17,8 @@ from f1sim.validate import REFERENCE, cached_line, ideal_lap, real_lap
 BRAKE_ON = 5.0           # % of simulated pedal that counts as "on"; the real threshold is not published [E]
 LEAST_LINE_M = 1.0       # no sideways place is trusted further than this [E]
 SEARCH_M, FIT_PASSES, SETTLE_PASSES = 80.0, 80, 40
+CLOCK_S = 0.06           # the speed log runs this much behind the position log: best agreement of driven and logged metres on 23 of 24
+                         # circuits, 14 drivers each, 0.04 to 0.08 s [M]. At 300 km/h that is 5 m: without it real cars seem to brake later
 DRIFT_S = 2.0            # distance follows the speed log within this time and the position log beyond it [E]
 
 
@@ -54,7 +56,8 @@ def real_trace(circuit: str, track) -> Trace:
     driven = np.concatenate([[0.0], np.cumsum(0.5 * (v[1:] + v[:-1]) * np.diff(t))])
     driven -= np.interp(0.0, t, driven)
     driven *= track.length / np.interp(lap_s, t, driven)
-    xy, place, offset, outside = lay_on_road(track, np.column_stack([d["x"], d["y"]]), driven)
+    where = np.column_stack([np.interp(t - CLOCK_S, t, d[axis]) for axis in "xy"])   # where the car was when it drove `v`
+    xy, place, offset, outside = lay_on_road(track, where, driven)
     # Single positions jump by metres because their clock differs; the speed is smooth but drifts. Use both.
     near = np.exp(-0.5 * ((t[:, None] - t) / DRIFT_S) ** 2)
     s = np.maximum.accumulate(driven + near @ (place - driven) / near.sum(axis=1))

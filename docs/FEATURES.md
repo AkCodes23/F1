@@ -184,7 +184,7 @@ keep their grass everywhere. Data and what it is worth: `data/runoff/SOURCE.md`.
 | gravel | 0.56 [R, road cars] | 0.61 [R] | 0.21 of the weight at speed, 0.41 once sunk in [F to 11 coasting tests]; change at 2.5 m/s [E] |
 | grass | 0.37 [R, road cars] | 0.225 [R] | 0.05 [E] |
 
-Friction on loose ground is the ground's, not a share of the car's grip, so grass leaves this car about 0.17 of its grip where
+Friction on loose ground is the ground's, not a share of the car's grip, so grass leaves this car about 0.20 of its grip (0.17 before its friction was lowered on 2026-12-23) where
 it had 0.50. Barriers are mapped for 46 to 87% of the places at Austin, Spielberg, Spa, Sakhir, Montreal, Suzuka and
 Silverstone, 4 to 22% at Monza, Budapest, Yas Marina, Catalunya and Monaco, and nowhere at Melbourne, Singapore, Jeddah, Baku,
 Miami and Shanghai. Published barriers (`data/runoff/walls.json`) go over the map: some at Singapore, Montreal, Jeddah, Melbourne and
@@ -424,8 +424,8 @@ None of the three changes the lap of the careful rule driver by more than 0.01 s
 **`f1-2026`** (`car/rules_2026.py`, sources there): use `BatchSim([circuit], n, race_car("f1-2026", circuit), wearing=True,
 effects=[EngineMap(), Motor2026(), Ride()])`. The rules are [R]; it takes tyres, brakes and aero shape from `f1-2025-calibrated`. Downforce is 30% down, the
 one of two published figures (15, 30) that the poles of the fit circuits ask for. `python tools/check_2026.py`, ideal lap against pole:
-2025 -2.0% on average, 2026 -3.6%. What the new rules cost, ours less real: -1.8% on the fit circuits, -1.4% on Spa, Silverstone, Suzuka and
-Melbourne: our car of 2026 is still too fast, most of all at Monza (0.5% slower than in 2025; really 3.8%). Likely causes, not separated: energy that
+2026 -2.1% on average since the grip of 2026-12-23 (-3.6% before). What the new rules cost, ours less real: -1.2% on the fit circuits, -1.4% on Spa, Silverstone, Suzuka and
+Melbourne (-1.8 and -1.4% before): our car of 2026 is still too fast, most of all at Monza (0.5% slower than in 2025; really 3.8%). Likely causes, not separated: energy that
 real cars must save and a plan that is too good, drag, and tyres. The rule driver finishes four clean
 laps at a grip margin of 0.92 on Silverstone, Spa, Spielberg and Budapest; at 0.98 it goes off on all of them but Spielberg. Not there: races with it (PowerUnit's modes and Garage assume 2025), override given by the race,
 start rules, zones as the FIA draws them.
@@ -457,8 +457,25 @@ What the tyre data can and cannot say: `docs/CALIBRATION.md`, "Tyre life".
 Flying lap alone, fresh tyres, against the car's own ideal lap [M, `tools/measure_driver.py`]: Spielberg +4.9 -> +0.8%, Monza +5.3 -> +0.9%,
 Budapest +6.5 -> +1.0%, Sakhir +4.8 -> +0.6%; not used for tuning: Silverstone +5.4 -> +1.4%, Suzuka +5.7 -> +1.5%, Monaco +4.9 -> -0.6%,
 Jeddah +5.8 -> +1.5%. The ideal lap is that of a point without the drag of turned tyres, so zero is not the true limit.
-Against real laps the lap is now -5.0% (Sakhir) to +1.4% (Spielberg), faster than real on six of the eight: the grip of the tyres was
-fitted with a slower driver in mind (`docs/CALIBRATION.md`) and was not touched here.
+These are laps of the old grip. With the one below the driver is 0.5 to 1.7% off the ideal lap (Monaco -0.2%).
+
+## Grip and downforce of the corrected car (2026-12-23)
+
+`f1-2025-calibrated`, and through it `f1-2026`. The car had too little downforce and hid it with too much tyre friction, so slow corners were too fast.
+Values, sources, tables and what failed: `docs/CALIBRATION.md`, "Grip and downforce of 2026-12-23".
+- **Car** (`car/params.py`): downforce area 5.6 -> 7.9 m2 [R], load sensitivity 9.2e-5 -> 8.75e-5 /N [R], friction x 0.85 [F, four circuits]; traction and brake
+  shares changed so that the measured forces stay [M].
+- **Result** [M]: ideal lap -2.9 -> -1.3% on 23 circuits, driven lap -1.8 -> -0.1% on eight. Slow corners are still 9% too fast (13% before), most of all in Sakhir.
+- **Springs** (`sim/ride.py`) get stiffer with the downforce area, so the car rides as high as before [E].
+- **Clock** (`validate_traces.CLOCK_S`): OpenF1's speeds come 0.06 s after its positions [M].
+- **Report** (`realism/lap.py`): between walls the whole ideal car stays inside, as everywhere else in the program.
+- **Tyres**: asphalt factors and pit wall plans made again for the new car.
+- **Starts** (`race/starts.py`): with a free road the clutch, no longer the careful foot of the new driver, sets the throttle up to 100 km/h, at 0.98 of the traction
+  [F]: 0 to 100 km/h in a median of 3.2 s (published 3.1 to 3.2; 3.3 with the old grip, 3.55 with the new one before this).
+- **Practice** (`sim/practice.py`): a part of the lap that keeps going wrong now brings down the braking before it too. Without this the new car never got
+  through Mexico City's first corners.
+
+Practised driving is stored per car: the first run on each circuit takes one to three minutes again.
 
 ## Teams, practice, qualifying and starts (2026-12-23)
 Opt-in: `python -m f1sim.season new --teams`, `TeamSimulator` or `realism=GRAND_PRIX`. Method, tables, checks and what failed: [TEAMS.md](TEAMS.md).
