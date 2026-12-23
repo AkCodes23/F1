@@ -37,6 +37,7 @@ from f1sim.sim.dynamics import FORCE
 
 from .control_params import FULL, GREEN, NOTHING, QUEUE_M, RESTART, SAFETY_CAR, SC_ENDING, VIRTUAL, VSC, VSC_ENDING, ControlParams
 from .drivers import RaceDrivers
+from .grid import CAR_LENGTH_M
 from .path_choice import NEARLY_M
 from .penalties import Penalties, Stewards, control_channels
 from .pitlane import pit_lane
