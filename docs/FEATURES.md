@@ -472,7 +472,7 @@ These are laps of the old grip. With the one below the driver is 0.5 to 1.7% off
 Values, sources, tables and what failed: `docs/CALIBRATION.md`, "Grip and downforce of 2026-12-23".
 - **Car** (`car/params.py`): downforce area 5.6 -> 7.9 m2 [R], load sensitivity 9.2e-5 -> 8.75e-5 /N [R], friction x 0.85 [F, four circuits]; traction and brake
   shares changed so that the measured forces stay [M].
-- **Result** [M]: ideal lap -2.9 -> -1.3% on 23 circuits, driven lap -1.8 -> -0.1% on eight. Slow corners are still 9% too fast (13% before), most of all in Sakhir.
+- **Result** [M]: ideal lap -2.9 -> -1.3% on 23 circuits, driven lap -1.8 -> -0.1% on eight. Slow corners are still too fast, most of all in Sakhir: 9% in `validate_corners` (13% before), 6% over the 23 circuits of the realism report.
 - **Springs** (`sim/ride.py`) get stiffer with the downforce area, so the car rides as high as before [E].
 - **Clock** (`validate_traces.CLOCK_S`): OpenF1's speeds come 0.06 s after its positions [M].
 - **Report** (`realism/lap.py`): between walls the whole ideal car stays inside, as everywhere else in the program.

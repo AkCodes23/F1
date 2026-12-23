@@ -1,6 +1,6 @@
 # F1 RL Sim
 
-> **Version 0.2.0 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism effects, cloud RL training, and public APIs are still evolving. Expect breaking changes before 1.0.
+> **Version 0.2.0 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism, cloud RL training and the public API are still changing. Expect breaking changes before 1.0.
 
 ![Two unbranded open-wheel Formula 1 cars racing wheel to wheel on an alpine mountain circuit at golden hour](docs/images/hero-banner.jpg)
 
@@ -38,7 +38,7 @@ Below is a 20 Hz flying lap of the simulator (version 0.1.0; later drivers and t
 
 ## Realism and physics
 
-The calibrated car (`f1-2025-calibrated`) drives with physics modules for what a ground-effect Formula 1 car goes through over a stint and in traffic. In a bare `BatchSim` they are all off, so benchmarks stay comparable. Races and seasons of this car switch on what real data can check; effects whose size is only an estimate stay opt-in. [docs/FEATURES.md](docs/FEATURES.md) marks every number as published, measured, physics, fitted or estimated.
+The calibrated car (`f1-2025-calibrated`) models a ground-effect Formula 1 car over a stint and in traffic. In a bare `BatchSim` all of its effects are off, so benchmarks stay comparable. Races and seasons switch on the effects that real data can check. Effects with an estimated size stay opt-in. [docs/FEATURES.md](docs/FEATURES.md) marks every number as published, measured, physics, fitted or estimated.
 
 - **Slipstream and dirty air.** Cars running in another car's wake save drag on straights and lose downforce in corners. Wake loss shifts aero balance forward (`FRONT_SHIFT = 0.29`), making mid-corner front and rear grip behave differently in traffic. An optional `--dirty-air-heating` flag adds up to `35 C` of radiator intake air temperature rise in full wake.
 - **Tyre degradation, temperature, and compounds.** Supports the 2025 `C1` to `C6` slick nominations per circuit alongside intermediate and wet tyres. Each axle tracks surface and core temperatures, warm-up, cold-sliding graining, thermal ageing, and a wear cliff. Four-wheel simulation splits load, wear, and surface temperature across FL, FR, RL, and RR, and models pressure growth and flat spots. Wear follows real dry races of 20 circuits.
@@ -135,7 +135,7 @@ Press `Tab` to switch cars, `T` to toggle telemetry, `P` (or `1` to `0`) to flip
 - Pit lanes follow OpenStreetMap on 22 circuits ([data/pit_lanes_osm/SOURCE.md](data/pit_lanes_osm/SOURCE.md)); their speed-limit lines and boxes are estimates, 40 to 60 m off in the median. Melbourne and Monaco have an approximate lane.
 - Road widths of Monaco, and corner widths of Jeddah, Miami, Imola, Lusail and Zandvoort, are single published or mapped figures, not measurements along the lap ([data/tracks_v2/SOURCE.md](data/tracks_v2/SOURCE.md)).
 - Real F1 steering angles are not published, so steering is checked indirectly through path and corner speed.
-- On `f1-2025-calibrated`, ideal laps are 1.3% faster than real qualifying laps on average (1.6% slower at Spielberg to 4.5% faster at Melbourne); slow corners are still 6% too fast. `python -m f1sim.realism` shows every error; parts of it need data that is not in this repository and say so.
+- On `f1-2025-calibrated`, ideal laps are 1.3% faster than real qualifying laps on average (1.6% slower at Spielberg to 4.5% faster at Melbourne), and slow corners are 6% too fast. `python -m f1sim.realism` shows every error. Parts of it need data that is not in this repository, and say so.
 
 ## Licences and notices
 

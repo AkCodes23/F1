@@ -11,32 +11,47 @@ Planned:
 
 ## [0.2.0] - 2026-12-23
 
-The car, the circuits, the racing and the race window, checked against real data. New physics is for `f1-2025-calibrated` and `f1-2026`;
-`f1` and `f1-2025` drive as in 0.1.0. Models trained on `f1-2025-calibrated` before this version learned an older car.
+New physics applies to `f1-2025-calibrated` and the new `f1-2026`. `f1` and `f1-2025` drive exactly as in 0.1.0. Models trained on `f1-2025-calibrated` before this version learned an older car and need new training.
 
-- `f1-2025-calibrated` (and `f1-2026`): published downforce and load sensitivity, tyre friction fitted again (x 0.85). Ideal laps are 1.3% faster than real on 23 circuits (2.9% before), driven laps 0.1% on eight (1.8%); slow corners 9% too fast (13%). Tyre wear and pit plans fitted again (`docs/CALIBRATION.md`).
-- Race window: synthesised sound (engine note follows rpm, tyres, wind, other cars with Doppler), track map, steering wheel with pedals, a season to play round by round (`--season`), and a key list that is made from the keys themselves (`H`); every simulated telemetry channel is on a page again. `--drive` with 16 other cars now says that 15 is the most instead of crashing.
-- Race window: a sculpted 2025 car with a flap that opens and brakes that glow, the safety car on track, television and helicopter cameras (`C`), night races under floodlights, sun shadows, smoke and sparks, and `--quality low|medium|high` (`Q`). Pictures only; GPU speed is not measured.
-- Tyres (`f1-2025-calibrated` only): wear of 20 circuits now follows a real dry race each (12 before), tested by `tools/check_tyres.py` on 42 tyres, 36 in the measured range (24 before); new `tools/fit_tyre_roads.py`; pit wall plans in each circuit's own weather. Single brake discs with telemetry; opt-in lock-ups (`Realism(lock_ups=True)`).
-- New driver for `f1-2025-calibrated` and `f1-2026`: steers by front-tyre slip, plans with the car's real limits and practises every braking and exit; alone it laps within -0.6 to +1.5% of the ideal lap on eight circuits (was +4.8 to +6.5%). `tools/measure_driver.py` measures it.
-- Opt-in weekends of the eight teams (`python -m f1sim.season new --teams`): cars fitted to 2025 and checked on held-out circuits, practice and set-ups, qualifying on a shared road with sets of tyres, a formation lap, and a safety car queue that closes up before a rolling restart (`docs/TEAMS.md`).
-- Engine power by rpm with the FIA fuel-flow line, and a battery that fades out along a straight while the MGU-H feeds the motor (`f1-2025-calibrated` races); `tools/check_power.py` judges both against real laps.
-- Opt-in: fuel that moves the weight (`fuel_tank`), damage on the side that was hit (`sided_damage`), and a body that rolls over a kerb under one side (`body_roll`), all in `all_effects`.
-- New car `f1-2026`: 350 kW motor with speed taper and override, no MGU-H, 400 kW engine, wings that open on every straight, 768 kg, smaller car and tyres (`car/rules_2026.py`, `sim/motor_2026.py`); `tools/check_2026.py` compares it with the poles of 2026.
-- Pit strategy: a stop is priced with the traffic it drops the car into, the sets left and the safety car counted once; an extra stop must gain 3 s, nobody stops twice in one slow-down without damage or a change of weather, and Lusail has its 2025 limit of 25 laps a set.
-- Lapping: slow cars no longer cross the road in front of a much faster one, and the faster one sees them coming (`race/closing.py`); `tools/lapping_study.py` measures it. `tools/race_trace.py` and `tools/race_event_log.py` use 16 cars, `--cars` / 4th argument for others.
-- Added `python -m f1sim.realism` (`f1sim-realism`): every error of `f1-2025-calibrated` against real data on all 23 circuits, with a limit, a source and the resolution of each figure.
-- Fixed `validate_corners` and `validate` for `f1-2025-calibrated`: they judged it on a slower line without circuit wings (Monza 82.74 s, now 78.15 s; real 78.79 s). `--line curvature` keeps the old way.
-- Road edges of ten circuits now vary along the lap and come from maps and older surveys, height of Austin and Miami from public lidar, and the ideal lap between walls keeps the whole car inside the lines.
-- Beside the road (`f1-2025-calibrated` only): gravel that traps slow cars, wet grass, gravel and kerbs, FIA kerb profiles by corner shared by physics and viewer (`data/runoff/kerbs.json`), published barriers (`walls.json`) and bumps at published places (`bumps.json`).
-- Pit lanes of 22 circuits from OpenStreetMap are in the repository (`data/pit_lanes_osm`, ODbL) and used where the measured ones are missing; limit lines and boxes there are estimates. `tools/build_pit_lanes.py --map-only` makes them without OpenF1.
-- Races of rule-based drivers need 30 to 40% less processor time, with the same numbers to the bit.
-- Fixed: a car leaving the pit lane stopped dead (50 m/s to 0 in one step) when the road beside it was taken, and the next one ran into it; it now joins in time with the road (`race/pit_exit.py`).
-- `f1-2025-calibrated` races: a driver dives for a corner only from 0.12 s behind, not 0.26 s, which never worked; a car on a flat tyre is brought home at 45 m/s at most.
-- Fixed (`f1-2025-calibrated` races): cars that rejoin from the pits no longer run off in the first corner (Budapest, Singapore), the line goes round the last hairpin of Shanghai instead of across its inside, a car that breaks down is passed instead of followed until it stands, and no path change ends in a braking zone. Track-limit calls in 3-lap races of 16 cars: Shanghai 80 -> 0, Budapest 13 -> 0, Singapore 11 -> 0.
-- Fixed (`f1-2025-calibrated`): a driver no longer changes to a line that leads it off the road, and sees in every bend, not only before one, that the path of a car beside comes into its own.
-- Fixed: a lapped car went back to the racing line in front of a car 15 m behind it (Spielberg, turn 6); the pit asphalt had teeth where a lane bends towards the road (Yas Marina).
-- Added a 30 fps Spielberg 3D viewer POV overtaking video (`docs/images/race-pov-battle.mp4`, `1280x720`, `7.65 MB`) and inline animated README preview (`docs/images/race-pov-preview.gif`, `640x360`, `4.29 MB`) linked from `README.md`.
+### Added
+- `f1-2026`, a car to the 2026 rules: 350 kW motor with speed taper and override, no MGU-H, 400 kW engine, wings that open on every straight, 768 kg. `tools/check_2026.py` compares it with the 2026 poles.
+- `python -m f1sim.realism`, which reports every error of `f1-2025-calibrated` against real data on 23 circuits, with a limit and a source for each figure.
+- Team weekends (`python -m f1sim.season new --teams`): eight cars fitted to 2025, practice, set-ups, qualifying on a shared road, a formation lap and a rolling restart. See `docs/TEAMS.md`.
+- A driver for the two newer cars that steers by front-tyre slip and practises every braking zone and corner exit. Alone, it laps within -0.6 to +1.5% of the ideal lap on eight circuits; the old driver was 4.8 to 6.5% slower. `tools/measure_driver.py` measures it.
+- Gravel that traps slow cars, wet grass, FIA kerb profiles, published barriers and bumps (`data/runoff`).
+- Pit lanes of 22 circuits from OpenStreetMap (`data/pit_lanes_osm`, ODbL), used where measured ones are missing. Their limit lines and boxes are estimates.
+- Race window: sound, track map (`O`), steering wheel (`I`), season mode (`Y`, `--season`), key list (`H`), safety car, television and helicopter cameras (`C`), night races, smoke, sparks, and `--quality low|medium|high` (`Q`).
+- Single brake discs with telemetry.
+- Opt-in effects: fuel that moves the weight (`fuel_tank`), damage on the side that was hit (`sided_damage`), body roll over a kerb (`body_roll`) and lock-ups (`Realism(lock_ups=True)`).
+- `tools/check_power.py`, `tools/fit_tyre_roads.py` and `tools/lapping_study.py`.
+- A 30 fps video of a Spielberg race in the README (`docs/images/race-pov-battle.mp4`).
+
+### Changed
+- Downforce and load sensitivity follow published figures, and tyre friction is fitted again (x 0.85). Ideal laps on 23 circuits are 1.3% faster than real ones, against 3.4% in 0.1.0. Slow corners are 6% too fast, against 13%.
+- Tyre wear follows a real dry race on 20 circuits, up from 12. Losses fall inside the measured range for 35 of 42 tyres, up from 24.
+- Engine power follows engine speed and the FIA fuel-flow line. The battery fades along a straight while the MGU-H feeds the motor.
+- Road edges of ten circuits vary along the lap. Heights of Austin and Miami come from public lidar.
+- Pit strategy prices traffic, the tyre sets left and the safety car once. An extra stop must gain 3 s, and Lusail has its 2025 limit of 25 laps a set.
+- Drivers dive for a corner from 0.12 s behind instead of 0.26 s, which never worked. A car on a flat tyre drives home at 45 m/s at most.
+- Races of rule-based drivers need 30 to 40% less processor time, with identical results.
+- `tools/race_trace.py` and `tools/race_event_log.py` use 16 cars by default.
+
+### Fixed
+- Slow cars crossed the road in front of a car that was lapping them, or returned to the racing line too early (`race/closing.py`).
+- A car leaving the pit lane stopped dead when the road beside it was taken (`race/pit_exit.py`), and could run off in the first corner after it.
+- The racing line cut the inside of the last hairpin of Shanghai.
+- Cars followed a broken-down car until it stopped, then pushed it. They now pass it.
+- Drivers changed to a line that led off the road or into a braking zone, and missed cars beside them in long bends.
+- `validate` and `validate_corners` judged `f1-2025-calibrated` on a slower line without circuit wings. `--line curvature` keeps the old way.
+- `--drive` with 16 other cars crashed; it now says that 15 is the most.
+- Pit asphalt had teeth where a lane bends towards the road (Yas Marina).
+- Tests that need private lap data are skipped when it is missing, and `pytest` starts from a clean clone.
+
+### Known gaps
+- Slow corners are too fast, most of all at Sakhir. The hardest braking is 7% too weak.
+- Cars overtake 1.4 times per 100 car-laps, against 3.2 in real races.
+- Las Vegas cannot be raced, and banking is incomplete.
+- The window reports 16x anti-aliasing at every quality level on an NVIDIA laptop card, although `low` asks for none.
 
 ## [0.1.0] - 2026-12-21
 
