@@ -17,7 +17,7 @@ from .warming import Warming
 GARAGE, OUT, PUSH, IN = range(4)
 SHARE = np.array([np.inf, 0.72, np.inf, 0.68])    # of the ideal speed on an out lap and on an in lap [E]
 WAIT_SHARE = 0.35          # of a car that makes room for itself before its lap [E]
-WAITS_FOR_M = 600.0        # m before the last corner where it begins to; from that corner on it is at full speed [E]
+WAITS_FOR_M = 1500.0        # m before the last corner where it begins to; from that corner on it is at full speed [E]
 LAUNCH_M = 1200.0          # m before the line where the last corner is looked for; without one, the run-up starts there [E]
 GAP_S = (4.0, 7.5)         # s to the car ahead that a driver wants, drawn for each run [E]
 WARNED_S = 8.0             # s behind at which a car on a slow lap hears of one that pushes [E]
@@ -30,6 +30,7 @@ KEEPS = 0.08               # so much better has another place to be to change th
 ASIDE_S, AFTER_S = 3.2, 0.8        # s before the other is there to move over, and after it to stay there [E]...
 HERE_S = 4.5               # ...if the place is no further away than this
 PUSHES, BESIDE_M = 1.07, 9.0       # times the plan that a lap against the clock takes [M]; m between two cars side by side
+TRUSTS_S = 2.0             # s behind a slow car until which one that pushes relies on it to be gone in time [E]
 IN_WAY_M = 2.3             # as in drivers.py
 
 
@@ -135,10 +136,17 @@ class ClearingOff(GivingWay):
         self.side[~asked & (self._drivers.race.t > self._until)] = LINE
         self.slower[~asked], self._target[~asked] = 1.0, -1
 
+    def _time(self, car: int, clock: np.ndarray) -> float:
+        paths = self._drivers.paths
+        return float(np.interp(self._drivers.race.sim.s[car] % paths.length, self._at, clock))
+
+    def behind_s(self, c: int, other: int) -> float:
+        """Seconds that `other` needs at full speed to where `c` is now."""
+        return (self._time(c, self._fast) - self._time(other, self._fast)) % self._fast[-1]
+
     def _meet(self, c: int) -> None:
-        sim, now = self._drivers.race.sim, self._drivers.race.t
-        time = lambda car, clock: float(np.interp(sim.s[car] % self._drivers.paths.length, self._at, clock))
-        left = (time(c, self._fast) - time(self.whom[c], self._fast)) % self._fast[-1]
+        now, time = self._drivers.race.t, self._time
+        left = self.behind_s(c, self.whom[c])
         to = (self._slow[:-1] - time(c, self._slow)) % self._slow[-1]     # s to every place at the speed that shares count from...
         other = left + (self._fast[:-1] - time(c, self._fast)) % self._fast[-1]
         share = to / (PUSHES * other)                                     # ...and the share of it that takes this car there in time
@@ -199,10 +207,13 @@ class SessionDrivers(ModelDrivers):
         return super().act()
 
     def _in_the_way(self, c: int, others: np.ndarray) -> np.ndarray:
-        """Without the slow cars that have left the line for one that pushes: it drives as if they were not there."""
+        """Without the slow cars that have left the line for one that pushes, or still have time to do so: it drives as if they were not there.
+        Else it would brake in front of every hairpin with a slow car in it, which is gone by the time that it gets there itself."""
         if self.control.mode[c] != PUSH or not len(others):
             return others
         sim = self.race.sim
+        slow, behind_s = self.control.mode[others] != PUSH, np.array([self.way.behind_s(o, c) for o in others])
+        others = others[~(slow & (behind_s > TRUSTS_S))]
         side, v = self.way.side[others], sim.v
         apart = lambda path, s: np.abs(path - self.paths.lateral(LINE, s))
         gap, t = (sim.s[others] - sim.s[c]) % self.paths.length, np.arange(0.0, 4.0, 0.2)[:, None]

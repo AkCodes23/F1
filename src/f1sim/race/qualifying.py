@@ -35,7 +35,7 @@ LAST_LINE = (20.0, 45.0)                           # s before the flag at which 
 ROOM_S = (8.0, 13.0)                              # s between two cars that leave one after the other [E]
 SAFE = 0.012                                       # share of the time by which a driver is safe and stays in [E]
 STOP_S = 420.0                                     # a red flag lasts this long after the last car is in [E]
-COMMIT = (-0.018, -0.006, 0.0)                     # share of the grip that a driver keeps back in each segment [F]
+COMMIT = (-0.036, -0.024, -0.018)                 # share of the grip that a driver keeps back in each segment [F]
 INTER_MM, WET_MM = 0.15, 1.2                       # water from which these tyres are used [E]
 
 
