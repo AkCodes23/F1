@@ -6,6 +6,7 @@ All notable changes to F1 RL Sim are recorded here in reverse chronological orde
 
 Work in progress after `0.1.0`. Nothing released yet.
 
+- Opt-in weekends of the eight teams (`python -m f1sim.season new --teams`): cars fitted to 2025 and checked on held-out circuits, practice and set-ups, qualifying on a shared road with sets of tyres, a formation lap, and a safety car queue that closes up before a rolling restart (`docs/TEAMS.md`).
 - Engine power by rpm with the FIA fuel-flow line, and a battery that fades out along a straight while the MGU-H feeds the motor (`f1-2025-calibrated` races); `tools/check_power.py` judges both against real laps.
 - Opt-in: fuel that moves the weight (`fuel_tank`), damage on the side that was hit (`sided_damage`), and a body that rolls over a kerb under one side (`body_roll`), all in `all_effects`.
 - New car `f1-2026`: 350 kW motor with speed taper and override, no MGU-H, 400 kW engine, wings that open on every straight, 768 kg, smaller car and tyres (`car/rules_2026.py`, `sim/motor_2026.py`); `tools/check_2026.py` compares it with the poles of 2026.

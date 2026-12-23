@@ -407,3 +407,14 @@ Melbourne: our car of 2026 is still too fast, most of all at Monza (0.5% slower 
 real cars must save and a plan that is too good, drag, and tyres. The rule driver finishes three laps on each of seven circuits, at a grip margin of
 0.85 (Budapest: 0.88); at 0.92 it goes off at Silverstone and Spa. Not there: races with it (PowerUnit's modes and Garage assume 2025), override given by the race,
 start rules, zones as the FIA draws them.
+
+## Teams, practice, qualifying and starts (2026-12-23)
+Opt-in: `python -m f1sim.season new --teams`, `TeamSimulator` or `realism=GRAND_PRIX`. Method, tables, checks and what failed: [TEAMS.md](TEAMS.md).
+
+| Feature | Switch | Evidence | Check |
+|---|---|---|---|
+| Eight teams with their own drag, downforce and power, drivers apart | `team_cars` | 23 qualifying sessions and speed traces of 2025 [M] [F] | 8 held-out circuits: mean gap per team within 0.11% of a lap |
+| Practice, wings per team, parc ferme, sets of tyres | `TeamSimulator` | sets and sessions [R], what teams know [E] | error of the wing level falls with each session |
+| Qualifying on a shared road, 16-12-8 cars | `TeamSimulator` | format [R], steps between segments [F], the rest [E] | spread and steps against 2025, `tools/measure_qualifying.py` |
+| Formation lap | `formation_lap` | order [R], speeds [E] | temperatures at the lights |
+| Queue behind the safety car, rolling restart, DRS a lap later | `rolling_restart` | gaps and lap times of 18 races [M], DRS [R] | the field closes up to about 0.6 s between cars |
