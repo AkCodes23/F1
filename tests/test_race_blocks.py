@@ -194,6 +194,17 @@ def test_wake_works_across_the_line_and_ignores_others():
         np.testing.assert_array_equal(wake_pair(10.0, **kw), 1.0)
 
 
+def test_side_wind_carries_the_wake_away_from_the_line_and_towards_a_car_beside_it():
+    def down(gap, side=0.0, drift=0.0):
+        s = np.array([100.0, 100.0 + gap])
+        return wake.wake_effect(s, np.array([side, 0.0]), np.zeros(2, int), np.ones(2, bool), np.full(2, 5000.0), drift=np.full(2, drift))[1][0]
+
+    assert down(30.0, drift=0.05) > down(30.0) and down(30.0, drift=0.0) == wake_pair(30.0)[1][0]
+    assert down(30.0, side=1.5, drift=0.05) == pytest.approx(down(30.0))        # it blew 1.5 m to the left, where this car is
+    assert down(30.0, side=-1.5, drift=0.05) > down(30.0, side=1.5, drift=0.05)
+    assert 1 - down(10.0, drift=0.05) > 0.85 * (1 - down(10.0))                 # close behind it has had no time to move
+
+
 # ---------------------------------------------------------------- order
 
 def test_order_gaps_and_laps():

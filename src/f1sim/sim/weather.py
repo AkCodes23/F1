@@ -93,6 +93,12 @@ class Weather:
         pressure = 1013.25 * math.exp(-self.altitude / SCALE_HEIGHT_M) if self.pressure is None else self.pressure
         return 100 * pressure / (GAS_CONSTANT * (self.air_temp + KELVIN))
 
+    @property
+    def cooling(self) -> float:
+        """How well this air carries heat away at a given speed, 1 in air of AIR_DENSITY: turbulent flow takes heat with the 0.8th power
+        of the mass that passes [P]. 0.80 in Mexico City."""
+        return (self.density / AIR_DENSITY) ** 0.8
+
 
 @njit(cache=True)
 def grip_in_water(depth, speed, tread):
@@ -342,3 +348,11 @@ class Sky(Effect):
         rain_on(self.water, np.exp(-dt / DRAIN_S), fallen, self._drying() * dt)
         if fallen:
             wash(self.bare, self.marbles, np.exp(-WASH_PER_MM * fallen))
+
+
+def sky_of(sim) -> Sky:
+    """The Sky of a simulation, for effects that need to know its air."""
+    sky = next((e for e in sim.effects if isinstance(e, Sky)), None)
+    if sky is None:
+        raise ValueError("thin_air needs a Sky among the effects")
+    return sky

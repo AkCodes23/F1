@@ -22,10 +22,13 @@ from f1sim.validate import CORNER_WINDOW_M, FITTED_ON, REFERENCE, corners
 from f1sim.validate_car import AROUND_M, CHECK, REAL_MARGIN_M, SPEED_BANDS, TIMED_KMH, ideal_along, measure, real_of
 from f1sim.validate_traces import Trace, seen_like
 
+from . import stops
 from .figures import LIMITS, figure, missing
 
 CAR = "f1-2025-calibrated"
 SOURCE = "OpenF1, fastest qualifying lap 2023-2025, about 4 samples/s [M]"
+NO_STOP = "no stop of four cars here, or no data/local/openf1"
+STOPS_SOURCE = "OpenF1, best qualifying laps of up to 14 cars per circuit, median over the cars [M]"
 GROUPS = ("fit", "check", "other", "estimated widths")
 LINE_S = 0.4         # two starts of the search for the line end up to this far apart [M], see track/fast_line.py
 SPEED_KMH = 1.0      # the real speed comes in whole km/h [M]
@@ -75,7 +78,7 @@ def measure_circuit(circuit: str, lines: Path = CACHE) -> dict:
     real, ideal = real_of(circuit)[0], ideal_lap(circuit, lines=lines)
     found = measure(circuit, car, lap=ideal, more=straights)
     rows = corner_rows(real, seen_like(ideal, real, length), length)
-    pairs = _pairs(found, rows, real)
+    pairs = _pairs(found, rows, real) | _stops(circuit, ideal, real)
     line = cached_fast_line(load_road(circuit, car), car, least_margin(circuit, REAL_MARGIN_M), lines)
     thin = ideal_along(circuit, in_its_air(circuit), line).lap_s
     figures = [figure(where=circuit, **told) for told in pairs.values()]
@@ -107,12 +110,23 @@ def _pairs(found: dict, rows: list[dict], real: Trace) -> dict[str, dict]:
     gap = float(np.median(np.diff(real.t)))
     fastest = float(np.median(np.diff(real.s)[real.v[:-1] > 60.0]))
     add("braking", "starts to brake later by", "m", found["brakes later by m"], LIMITS["brake point"], fastest, relative=False)
-    add("braking", "hardest braking", "g", found["hardest braking g"], LIMITS["hardest braking"], None,
-        note="least certain: from 4 samples a second")
+    add("braking", "hardest braking", "g", found["hardest braking g"], None, None,
+        note="no verdict: one lap at 4 samples a second reads 0.6 g too little and varies from 3.7 to 6.0 g, see realism/stops.py")
     for phase, section in (("braking", "braking"), ("driving out", "traction")):
         for a, b in TIMED_KMH[phase]:
-            stops = found[f"{phase} {a}-{b} s"]
-            add(section, f"{phase} {a}-{b} km/h", "s", stops, LIMITS[section], _middle([100 * 0.25 * gap / r for r, _ in stops]))
+            timed = found[f"{phase} {a}-{b} s"]
+            add(section, f"{phase} {a}-{b} km/h", "s", timed, LIMITS[section], _middle([100 * 0.25 * gap / r for r, _ in timed]))
+    return out
+
+
+def _stops(circuit: str, ideal: Trace, real: Trace) -> dict[str, dict]:
+    """The stops of up to 14 cars, as `_pairs`."""
+    gap, out = float(np.median(np.diff(real.t))), {}
+    for (a, b), timed in stops.stops(circuit, ideal).items():
+        what = f"stops {a}-{b} km/h, many cars"
+        out[what] = {"section": "braking", "what": what, "unit": "s", "pairs": timed, "limit": LIMITS["braking"], "source": STOPS_SOURCE,
+                     "resolution": _middle([100 * 0.25 * gap / r for r, _ in timed]),
+                     "note": "" if timed else NO_STOP}
     return out
 
 
@@ -148,6 +162,8 @@ def over_groups(measured: list[dict]) -> list[dict]:
         laps = [m for m in measured if m["pairs"] and group in (m["group"], "all circuits")]
         for what in laps[0]["pairs"] if laps else ():
             told = [m["pairs"][what] for m in laps]
-            out.append(figure(where=group, **told[0] | {"pairs": [p for t in told for p in t["pairs"]],
+            pairs = [p for t in told for p in t["pairs"]]
+            note = "" if pairs and told[0].get("note") == NO_STOP else told[0].get("note", "")
+            out.append(figure(where=group, **told[0] | {"pairs": pairs, "note": note,
                                                         "resolution": _middle([t["resolution"] for t in told if t["resolution"]])}))
     return out

@@ -61,9 +61,10 @@ CARS: dict[str, CarParams | DynamicCar] = {
     #     Formula One, explained"), and 8.25 m2, lift coefficient about 5.5 on 1.5 m2 for a car of 2025 (P. Symonds, autosport.com 10742951)
     #   mu_load [R] 1.80 at 2000 N and 1.45 at 6000 N (Limebeer and others, ora.ox.ac.uk db0437cc, table 3). Its friction would be 1.71 here
     #   mu [F] 1.75 and 1.90, 0.85 of the old ones, 0.83 to 0.87 without one of the circuits
-    #   brake_grip, traction [M] the same force as before the change, on average from 108 to 288 km/h
+    #   brake_grip [F] 0.74, 0.72 to 0.75 without one of the circuits: every stop of up to 14 cars on the same four (calibrate --brakes)
+    #   traction [M] the same force as before the change, on average from 108 to 288 km/h
     "f1-2025-calibrated": DynamicCar(mu_front=1.75, mu_rear=1.90, mu_load=8.75e-5, lift_area=7.9, power=625e3, drag_area=1.40,
-                                      drs_drag=0.78, traction=0.92, brake_grip=0.80),
+                                      drs_drag=0.78, traction=0.92, brake_grip=0.74),
 }
 CARS["f1-2026"] = from_2025(CARS["f1-2025-calibrated"])  # the rules of 2026, see rules_2026.py
 

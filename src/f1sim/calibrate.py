@@ -3,6 +3,7 @@
     python -m f1sim.calibrate                          "f1-2025-calibrated", real against ideal and driven laps
     python -m f1sim.calibrate --car f1-2025 Monza Spa
     python -m f1sim.calibrate --tyres                  which tyre grip the fit circuits ask for (some minutes)
+    python -m f1sim.calibrate --brakes                 which braking force the stops of up to 14 cars on the fit circuits ask for
 
 A real driver in qualifying is about where ours is, 1% slower than the ideal lap, so the tyres are fitted to that.
 Results per group of circuits as in validate_car. Docs: docs/CALIBRATION.md.
@@ -18,11 +19,13 @@ from scipy.optimize import brentq, minimize_scalar
 
 from f1sim.car.dynamic import COMBINED_CAP, DynamicCar
 from f1sim.car.params import CARS
+from f1sim.car.race_car import race_car
 from f1sim.car.wings import at_circuit
 from f1sim.sim.expert import ExpertDriver
-from f1sim.track.road import circuits, load_road
+from f1sim.track.fast_line import cached_fast_line
+from f1sim.track.road import circuits, least_margin, load_road
 from f1sim.validate import FITTED_ON
-from f1sim.validate_car import ideal_on, measure, real_of, summarise
+from f1sim.validate_car import ideal_along, ideal_on, measure, real_of, summarise
 from f1sim.validate_traces import Trace, drive, flying_lap
 
 CAR = "f1-2025-calibrated"
@@ -30,6 +33,7 @@ CAR = "f1-2025-calibrated"
 # is 0.5 to 1.7% slower than it on seven circuits, mean 1.2% (docs/CALIBRATION.md). A driver between the two moves the grip by under 1%
 DRIVER_LOSS = 0.01
 TYRES = (0.70, 0.74, 0.78)         # shares of the tyre grip of "f1-2025" that are tried
+BRAKES = (0.62, 0.66, 0.70, 0.74, 0.78, 0.82, 0.86)  # values of `brake_grip` that are tried
 OUTLIER = 0.05                     # corners that are farther off than this (as a share) count less
 STRAIGHT_KMH = 240.0               # a top of the speed trace counts as the end of a straight from here
 TOP_WINDOW_M, TOP_REACH_M, BRAKE_REACH_M, STEP_M = 200.0, 80.0, 120.0, 2.0
@@ -109,6 +113,39 @@ def print_tyres(names) -> None:
         print(f"  without {c:12}{best_share(tried, np.concatenate([m for n, m in per.items() if n != c])):.3f}")
 
 
+def stop_misses(circuit: str, brake_grip: float) -> np.ndarray:
+    """log(real / ours) of the time of every stop (realism/stops.py): positive where ours brakes harder. Always on the line of the car
+    as it is, so that only the braking differs."""
+    from f1sim.realism.stops import stops     # it needs this module
+
+    usual = race_car(CAR, circuit)
+    line = cached_fast_line(load_road(circuit, usual), usual, least_margin(circuit, 0.0))
+    found = stops(circuit, ideal_along(circuit, replace(usual, brake_grip=brake_grip), line))
+    return np.log([r / o for timed in found.values() for r, o in timed])
+
+
+def best_brakes(missed: dict[float, np.ndarray]) -> float:
+    """The `brake_grip` with the least misses. Which stops can be matched changes with it, so the mean cost counts, not the sum."""
+    tried = np.array(sorted(missed))
+    cost = [np.mean(np.sqrt(1 + (missed[x] / OUTLIER) ** 2)) for x in tried]
+    curve = np.polyfit(tried, cost, 2)
+    if curve[0] <= 0:
+        raise ValueError("the misses have no least value over the shares tried")
+    return float(np.clip(-curve[1] / (2 * curve[0]), tried[0], tried[-1]))
+
+
+def print_brakes(names) -> None:
+    jobs = [(c, share) for c in names for share in BRAKES]
+    with ProcessPoolExecutor(WORKERS) as pool:
+        found = dict(zip(jobs, pool.map(stop_misses, *zip(*jobs))))
+    if not any(len(m) for m in found.values()):
+        raise SystemExit("no laps here (data/local/openf1); fetch them with tools/fetch_more_laps.py")
+    best = lambda circuits: best_brakes({x: np.concatenate([found[c, x] for c in circuits]) for x in BRAKES})
+    print(f"brake_grip: {best(names):.3f}, the car has {CARS[CAR].brake_grip}")
+    for c in names if len(names) > 1 else ():
+        print(f"  without {c:12}{best([n for n in names if n != c]):.3f}")
+
+
 def print_comparison(car: DynamicCar, names) -> None:
     with ProcessPoolExecutor(WORKERS) as pool:
         found = dict(zip(names, pool.map(both_laps, names, [car] * len(names))))
@@ -123,14 +160,17 @@ def print_comparison(car: DynamicCar, names) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     known = list(circuits(CARS[CAR]))
-    parser.add_argument("circuits", nargs="*", metavar="circuit", help="default: all 16, with --tyres the fit circuits")
+    parser.add_argument("circuits", nargs="*", metavar="circuit", help="default: all 16, with --tyres or --brakes the fit circuits")
     parser.add_argument("--car", default=CAR, choices=[n for n, c in CARS.items() if c.dynamic])
     parser.add_argument("--tyres", action="store_true")
+    parser.add_argument("--brakes", action="store_true")
     args = parser.parse_args()
     if unknown := set(args.circuits) - set(known):
         parser.error(f"unknown circuit {', '.join(sorted(unknown))}; choose from {', '.join(known)}")
     if args.tyres:
         print_tyres(args.circuits or FITTED_ON)
+    elif args.brakes:
+        print_brakes(args.circuits or FITTED_ON)
     else:
         print_comparison(CARS[args.car], args.circuits or known)
 

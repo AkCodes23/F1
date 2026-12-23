@@ -7,6 +7,7 @@ a tyre reaches what it can hold: the inner one in a corner then takes less, and 
 Opt-in, because no public figure can check their size: cooling ducts and dirty air. These change the mean as well.
   * `fit(c, front, rear)`: ducts from -1 taped up to 1 wide open: more air to the discs, more drag;
   * `DiscParams(dirty_air=...)`: the wake of the car ahead brings the ducts less air, as it does the radiators (sim/cooling.py).
+  * `DiscParams(thin_air=True)`: air that is less dense cools less [P]. No estimate in it, so the corrected car always has it.
 Give it after whatever sets the slipstream, and after Wheels. Left out: a pull to one side when one disc is cold, and the heat
 that a disc passes to its rim and tyre.
 
@@ -24,6 +25,7 @@ from f1sim.car.condition_kernel import KELVIN
 from .brake_use import brake_use, build_of
 from .dynamics import COND, FORCE
 from .effects import Effect
+from .weather import sky_of
 from .wheels import Wheels
 
 DRAG = COND["drag"]
@@ -35,6 +37,7 @@ class DiscParams:
     dirty_air: float = 0.0        # share of the slipstream's drag saving that the ducts lose as airflow; 0.5 is believable [E]
     duct_air: float = 0.30        # more air to the discs with the ducts at 1, less at -1 [E]
     duct_drag: float = 0.006      # more drag with all ducts at 1, less at -1 [E]
+    thin_air: bool = False        # the discs feel the density of the air; needs a Sky [P]
 
     def __post_init__(self):
         for name, high in (("dirty_air", 3.0), ("duct_air", 0.9), ("duct_drag", 0.1)):
@@ -85,6 +88,7 @@ class Discs(Effect):
         self._apart = np.zeros((n, 2))                             # C, left disc minus the mean of its axle
         self._wheels = next((e for e in sim.effects if isinstance(e, Wheels)), None)
         self._even, self._cond = np.full((n, 2), 0.5), None
+        self._sky = sky_of(sim) if self.params.thin_air else None
 
     def fit(self, c, front: float = 0.0, rear: float = 0.0) -> None:
         for name, value in (("front", front), ("rear", rear)):
@@ -97,7 +101,7 @@ class Discs(Effect):
 
     def before(self, sim, cond: np.ndarray, actions: np.ndarray) -> None:
         p = self.params
-        self.flow = 1 + p.duct_air * self.duct
+        self.flow = (1 + p.duct_air * self.duct) * (1.0 if self._sky is None else self._sky.weather.cooling)
         if p.dirty_air:
             self.flow *= np.maximum(1 - p.dirty_air * np.clip(1 - cond[:, DRAG], 0.0, 1.0), 0.0)[:, None]
         cond[:, DRAG] *= 1 + p.duct_drag * self.duct.mean(axis=1)

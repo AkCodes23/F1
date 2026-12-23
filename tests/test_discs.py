@@ -7,6 +7,7 @@ from f1sim.sim.discs import DiscParams, Discs
 from f1sim.sim.dynamics import COND, FORCE
 from f1sim.sim.effects import Effect
 from f1sim.sim.telemetry import Telemetry
+from f1sim.sim.weather import Sky, Weather
 from f1sim.sim.wheels import Wheels
 
 CAR = "f1-2025-calibrated"
@@ -94,3 +95,13 @@ def test_ducts_open_only_so_far():
     _, discs = braking(steps=1)
     with pytest.raises(ValueError, match="front"):
         discs.fit(0, front=1.5)
+
+
+def test_thin_air_leaves_the_discs_hotter_and_dense_air_changes_nothing():
+    def after(altitude, thin=True):
+        sky = Sky(Weather(altitude=altitude, air_temp=20.9))    # 1.2 kg/m^3 at sea level
+        sim, discs = braking(DiscParams(thin_air=thin), before=(sky,), pedal=-0.3, steps=60)
+        return discs.temp[0].mean()
+
+    assert after(2200.0) > after(2200.0, thin=False) + 1
+    assert after(0.0) == pytest.approx(after(0.0, thin=False), abs=0.05)

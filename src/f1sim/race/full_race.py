@@ -5,17 +5,20 @@ from dataclasses import replace
 from functools import partial
 from typing import Sequence
 
+import numpy as np
+
 from f1sim.car.condition_params import ConditionParams
 from f1sim.car.params import CARS
 from f1sim.car.race_car import CORRECTED, race_car
 from f1sim.car.setup import Setup
 from f1sim.sim.climate import RoadHeat, circuit_weather
+from f1sim.sim.cooling import Cooling
 from f1sim.sim.engine_age import EngineAge
 from f1sim.sim.full import all_effects
 from f1sim.sim.garage import Garage
 from f1sim.sim.power_unit import PowerUnit
 from f1sim.sim.team_cars import TeamCars
-from f1sim.sim.weather import Weather
+from f1sim.sim.weather import Sky, Weather
 from f1sim.track.facts import FACTS
 from f1sim.track.road import load_road
 
@@ -31,6 +34,11 @@ FUEL_PER_KM, SPARE_KG = 0.34, 2.0  # kg; measured at Spielberg, and what is left
 # The corrected car with RACE_DAY burnt a median 0.296 (Monza), 0.305 (Spielberg) and 0.287 kg/km (Silverstone) on green laps [M],
 # docs/BUG_HUNT_2026-12-20.md, and winners had 23 to 31 kg left with 0.34. The highest of the three, rounded up. Needs the laptop check
 CORRECTED_FUEL_PER_KM = 0.31
+
+
+def openings_for(cooling: float, opening_air: float) -> float:
+    """How far teams open the bodywork for air that cools this well: enough to make up for it, as far as it goes [P]."""
+    return float(np.clip((1 / cooling - 1) / opening_air, 0.0, 1.0))
 
 
 def full_race(track: str, cars: int, laps: int, car: str = CORRECTED, weather: Weather | None = None, seed: int = 0,
@@ -67,6 +75,9 @@ def full_race(track: str, cars: int, laps: int, car: str = CORRECTED, weather: W
             garage.fit(c, setup)
     if corrected:
         race.wake_shift = FRONT_SHIFT  # after the training round of 2026-12-21: understeer in dirty air
+        race.wake_wind = next(e for e in race.sim.effects if isinstance(e, Sky))
+        engine = next(e for e in race.sim.effects if isinstance(e, Cooling))
+        engine.fit(slice(None), openings_for(weather.cooling, engine.params.opening_air))
     if race.realism.slow_stops:
         race.pits.stand = SlowStops(race, race.realism.pit_crew)
     if race.realism.pit_crew:

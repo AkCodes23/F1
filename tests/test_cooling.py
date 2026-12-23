@@ -126,3 +126,21 @@ def test_dirty_air_intake_heating_raises_coolant_in_slipstream():
     assert hot_t > base_t + 5.0
     assert hot_t > clean_t + 5.0
     assert hot_power < 1.0
+
+
+def test_thin_air_cools_the_engine_less_and_only_where_it_is_asked_for():
+    def coolant(thin, altitude):
+        cooling = Cooling(CoolingParams(thin_air=thin))
+        sim = BatchSim(["MexicoCity"], 1, "f1-2025-calibrated", wearing=True, effects=[Sky(Weather(altitude=altitude)), cooling])
+        sim.v[0], sim.force[0, FORCE["engine_w"]] = 60.0, 0.7 * sim.car.power
+        for _ in range(6000):
+            cooling.after(sim, np.zeros((1, 2)), np.ones(1, dtype=bool))
+        return cooling.coolant[0] - 25.0
+
+    assert coolant(False, 2200.0) == coolant(False, 0.0)
+    assert coolant(True, 2200.0) / coolant(True, 0.0) == pytest.approx(np.exp(2200 / 8400) ** 0.8, rel=0.05)
+
+
+def test_thin_air_needs_a_sky():
+    with pytest.raises(ValueError, match="Sky"):
+        BatchSim(["Monza"], 1, "f1-2025-calibrated", wearing=True, effects=[Cooling(CoolingParams(thin_air=True))])

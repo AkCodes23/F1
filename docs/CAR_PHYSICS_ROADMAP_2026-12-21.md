@@ -10,12 +10,12 @@ Target car is `f1-2025-calibrated` only. Project rules:
 ## 1. Aerodynamics (`car/wings.py`, `sim/airflow.py`, `sim/ride.py`, `race/wake.py`)
 
 - **Current state.** Circuit drag and wing levels `[M]`, yaw downforce and drag sensitivity beyond `free_yaw_deg = 3.0` (`[P]`/`[E]`), crosswind push and yaw moment, DRS flap travel time (`0.15 s` open, `0.10 s` close `[E]`), ride-height floor sensitivity (`floor_share = 0.6`), and `FRONT_SHIFT = 0.29` dirty-air balance shift.
-- **Gaps.** Ride height, pitch, roll, and yaw multiply independently instead of together. Front-wing ground proximity and aeroelastic flex are absent. Wake does not drift with crosswind. Side-by-side bow-wave and suction effects are absent.
+- **Gaps.** Ride height, pitch, roll, and yaw multiply independently instead of together. Front-wing ground proximity and aeroelastic flex are absent. Side-by-side bow-wave and suction effects are absent.
 - **Planned opt-in upgrades.**
   1. Coupled aero map `C_L(h_front, h_rear, yaw, roll)` `[E]` replacing separable multipliers once pitch-yaw CFD reference points exist.
-  2. Front-wing aeroelastic load shed `[E]` scaling high-speed drag and downforce ratio above `260 km/h` to match Monza and Spa straight-line curves.
+  2. Front-wing aeroelastic load shed `[E]` scaling high-speed drag and downforce ratio above `260 km/h` to match Monza and Spa straight-line curves. Not supported by the laps so far: above 310 km/h the car already pulls slightly too hard (CALIBRATION.md).
   3. DRS stall-recovery hysteresis `[E]` modeling downforce re-attachment lag after closing the flap into braking zones.
-  4. Crosswind-drifted wake `[P]` offsetting the wake centreline downstream by `crosswind * t_wake` in `race/wake.py`.
+  4. Done after 0.2.0: crosswind-drifted wake `[P]` offsetting the wake centreline downstream by `crosswind * t_wake` in `race/wake.py`.
   5. Side-by-side aerodynamic interaction `[E]` modeling front-wing suction and push when overlapping within 1.5 car widths.
 
 ## 2. Engine and power unit (`car/condition_kernel.py`, `sim/turbo.py`, `sim/power_unit.py`, `sim/cooling.py`, `sim/engine_age.py`)

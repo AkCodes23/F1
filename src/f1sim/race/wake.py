@@ -14,6 +14,11 @@ They lie between 13% directly behind (a simple model, arXiv 2503.05421) and up t
 
 Width of the wake, the build-up beside the car and the fade-out far behind are ESTIMATES too.
 
+Side wind (`drift`, used for the corrected car only): the wake is air, so once it is behind the car the wind carries it along [P]. A car
+that follows by `gap` metres at speed v meets air that was disturbed gap / v seconds ago and has moved by the crosswind times that. At
+70 m/s, 30 m behind and with 4 m/s across the road that is 1.7 m, three quarters of the half-width of the wake there. No number in it is an estimate.
+Left out: that the wind differs along the gap, and that the air right behind a car moves along with it for a while.
+
 Balance (`axles`, used for the corrected car only): the loss is not even. Behind a 2010s car in the wind tunnel and in CFD
 the front lost most, and the front's share of the downforce fell by up to 11% at one car length while the car lost about
 38% of its downforce (J. Newbon, D. Sims-Williams, R. Dominy, SAE Int. J. Passeng. Cars 10(1), 2017, Durham University):
@@ -62,16 +67,18 @@ def axles(down: np.ndarray, front_share: float, shift: float = FRONT_SHIFT) -> t
 
 
 def wake_effect(s: np.ndarray, lateral: np.ndarray, race: np.ndarray, active: np.ndarray,
-                lap_length: np.ndarray, params: WakeParams = DEFAULT) -> tuple[np.ndarray, np.ndarray]:
+                lap_length: np.ndarray, params: WakeParams = DEFAULT, drift: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """(drag multiplier, downforce multiplier) per car, both 1 in clean air.
 
     Distances follow the road, so a wake bends with the corner and never reaches another road.
-    With several cars ahead only the strongest wake counts.
+    With several cars ahead only the strongest wake counts. `drift`: m to the left that the wake a car meets has moved for every
+    metre of gap, per following car (crosswind over speed); None for still air.
     """
     if not all(0 < loss < 1 for loss in params) or params[0] <= params[1] or params[2] <= params[3]:
         raise ValueError("wake losses must be between 0 and 1 and shrink with distance")
     lap_length = np.asarray(lap_length, dtype=np.float64)
-    return _wake(np.asarray(s) % lap_length, np.asarray(lateral, dtype=np.float64), check_race(race),
+    drift = np.zeros(len(lap_length)) if drift is None else np.asarray(drift, dtype=np.float64)
+    return _wake(np.asarray(s) % lap_length, np.asarray(lateral, dtype=np.float64), drift, check_race(race),
                  np.asarray(active, dtype=np.bool_), lap_length,
                  *_decay(params.drag_loss_10m, params.drag_loss_20m),
                  *_decay(params.downforce_loss_10m, params.downforce_loss_20m))
@@ -89,7 +96,7 @@ def _smoothstep(t):
 
 
 @njit(cache=True)
-def _wake(s, lateral, race, active, lap_length, drag_0, drag_rate, down_0, down_rate):
+def _wake(s, lateral, drift, race, active, lap_length, drag_0, drag_rate, down_0, down_rate):
     drag, down = np.ones(len(s)), np.ones(len(s))
     cars, starts = group(race, active)
     # Most the wake can take away in each 10 m band: lets us skip cars that cannot be the strongest
@@ -105,7 +112,7 @@ def _wake(s, lateral, race, active, lap_length, drag_0, drag_rate, down_0, down_
                 band = int(gap * 0.1)
                 if 1.0 - drag[a] >= most_drag[band] and 1.0 - down[a] >= most_down[band]:
                     continue
-                side = (lateral[b] - lateral[a]) / (WAKE_HALF_WIDTH_M + WAKE_SPREAD * gap)
+                side = (lateral[b] + drift[a] * gap - lateral[a]) / (WAKE_HALF_WIDTH_M + WAKE_SPREAD * gap)
                 shape = _smoothstep(gap / FULL_WAKE_M)
                 shape *= _smoothstep((FADE_END_M - gap) / (FADE_END_M - FADE_START_M))
                 fall = 0.5 * side * side

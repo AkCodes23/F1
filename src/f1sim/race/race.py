@@ -15,6 +15,7 @@ from f1sim.sim.batch import BatchSim
 from f1sim.sim.damage import struck_side
 from f1sim.sim.dynamics import COND
 from f1sim.sim.runoff import into_barriers
+from f1sim.sim.weather import Sky
 
 from .contact import resolve_contacts
 from .grid import CARS, starting_grid
@@ -31,6 +32,7 @@ STRANDED_S = 1.0           # standing this long for no such reason: the others d
 FAR_OFF_M = 12.0           # this far beyond the white line the car is in the barriers or gravel (ESTIMATE)
 CLEARED_AFTER_S = 10.0     # ESTIMATE; a real race would use yellow flags or a safety car
 DETECTION_BEFORE_M = 150.0 # ESTIMATE: from the detection line to the zone; the real places are not in our data
+LEAST_DRIFT_SPEED = 20.0   # m/s: a wake is not followed for longer than a car at this speed needs [E]
 DRS_FROM_LAP = 1           # completed laps before DRS is allowed
 
 
@@ -49,6 +51,7 @@ class Race:
         sim.free_drive = True  # going wide costs time, it does not stop the car
         self.laps, self.seed, self.wake = laps, seed, ERAS[era]
         self.wake_shift = 0.0  # dirty air takes more from the front: race/wake.py `axles`; full_race sets it for the corrected car
+        self.wake_wind: Sky | None = None   # its crosswind carries the wakes away; likewise
         self.realism, self.starts = NOTHING, None  # human and race-day features (realism.py), off
         self.trouble = Trouble(sim)
         self.damage = self.trouble.damage
@@ -150,7 +153,7 @@ class Race:
     def _surround(self) -> None:
         """Slipstream, dirty air and DRS permission for the coming step."""
         sim = self.sim
-        drag, down = wake_effect(sim.s, sim.lateral, self._race, ~self.absent, self._lap, self.wake)
+        drag, down = wake_effect(sim.s, sim.lateral, self._race, ~self.absent, self._lap, self.wake, self._wake_drift())
         sim.cond[:, COND["drag"]] = drag
         if self.wake_shift:
             sim.cond[:, COND["lift_front"]], sim.cond[:, COND["lift_rear"]] = axles(down, sim.car.aero_front, self.wake_shift)
@@ -161,6 +164,12 @@ class Race:
             inside = (sim.s - start) % self._lap < (end - start) % self._lap
             allowed |= inside & self.eligible[:, i]
         sim.drs_allowed[:] = allowed | getattr(sim.car, "straight_mode", False)  # in 2026 the wings open for everybody
+
+    def _wake_drift(self) -> np.ndarray | None:
+        """m to the left that a wake moves for every metre behind its car. The wind is that of the last step."""
+        if self.wake_wind is None:
+            return None
+        return self.wake_wind.crosswind / np.maximum(self.sim.v, LEAST_DRIFT_SPEED)
 
     def _touch(self) -> None:
         sim, car, n = self.sim, self.sim.car, self.sim.n_cars

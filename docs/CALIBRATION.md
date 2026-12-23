@@ -6,6 +6,7 @@ Measured 2026-12-20. The car "f1-2025" was left as it is: old results and traine
     python -m f1sim.calibrate                     the calibrated car: ideal and driven laps against real ones
     python -m f1sim.calibrate --car f1-2025       another car
     python -m f1sim.calibrate --tyres             the fit of the tyre grip (some minutes)
+    python -m f1sim.calibrate --brakes            the fit of the braking force (some minutes)
     python -m f1sim.validate_car --proposed       the ideal lap only, with more detail
     python -m f1sim.validate_car --fit            the fit of power, drag, flap, brakes and traction
 
@@ -15,6 +16,39 @@ own use with `tools/fetch_real_laps.py`.
 There were three rounds; the last one is described first. Round 1 set power, drag, flap, brakes and traction, and left the tyres alone because our racing line
 was too slow to judge them. Round 2 came after the line of least lap time (`track/fast_line.py`). It is made anew for every car
 tried, and the car is judged twice: by its ideal lap and by the lap that our rule-based driver drives.
+
+## Braking force (after 0.2.0)
+
+`brake_grip` 0.80 -> **0.74** [F], for `f1-2025-calibrated` and through it `f1-2026`. Method: `realism/stops.py`, `calibrate --brakes`.
+
+**The old figure was wrong, not the brakes.** The report said that the hardest braking was 7% too weak. It compared one lap's highest reading at about 4 samples a second. Read that way the
+ideal car, which brakes with 5.1 g, shows 4.4 g, and single real laps vary from 3.7 to 6.0 g between circuits [M]. That figure no longer has a verdict. The whole time of a stop, as the median
+of up to 14 cars, says the opposite: the car stopped in too short a time at every speed.
+
+Time of a stop, ours against real, 0.80 -> 0.74, mean error (mean size) in %:
+
+| km/h | All circuits | Check circuits after |
+|---|---|---|
+| 300-250 | -5.0 (11.5) -> -1.2 (11.4) | -18.2 |
+| 250-200 | -5.7 (13.1) -> -1.9 (12.8) | -12.8 |
+| 200-150 | -7.4 (11.7) -> -0.5 (12.0) | -1.4 |
+| 150-100 | -9.4 (17.9) -> -4.4 (16.3) | -25.4 |
+
+The bias goes, the scatter does not. The fit circuits ask for 0.742, and for 0.723 to 0.754 without one of them. The check circuits, which took no part, ask
+for 0.638, but they have only 5, 8, 5 and 2 stops in the four spans, so -25.4% rests on two.
+
+**How sure this is.** Not very; 0.74 to 0.80 can all be defended. From 260 to 160 km/h the median of many cars is -3.4 ± 1.4% at 0.80 and +1.7 ± 1.4% at 0.74 (standard error, 63 stops), but the fastest car
+of each circuit alone gives +0.3 ± 2.4% and +5.8 ± 2.4%. If only the fastest drivers used all of the brakes, 0.80 would be right. The order of qualifying does not show that: over the four spans no pair of
+places differs steadily from the median car. So all cars were used.
+
+**What got worse.** On the single reference laps, braking from 260 to 160 km/h goes from +0.2 to +5.2%, and the car brakes 3.6 m too early instead of 0.7 m (mean size 9.8 -> 11.2 m).
+
+**Tried and not kept** (cost of the misses on the fit circuits, then the check circuits; friction fitted again each time):
+
+- Tyre friction that levels off above the 6000 N to which it is published: 41.5 -> 43.3, 16.8 -> 17.5. Levelling off at 9000 N changes nothing.
+- A free load sensitivity, and less downforce at low speed: no less scatter in slow corners (10 to 11%). The shape of the roads is the likelier cause.
+- More or less engine power: the pull on straights gives 618 kW on the fit and 632 kW on the check circuits; the car has 625.
+- A rear wing that bends at high speed: above 310 km/h the car already pulls slightly too hard.
 
 ## Grip and downforce of 2026-12-23
 
@@ -31,7 +65,7 @@ The new driver shows that a good one laps within 0.5 to 1.7% of the ideal.
 | `lift_area` | 5.6 m2 | **7.9 m2** | [R] mean of two. Downforce equals the car's 795 kg at about 150 km/h (Mercedes, [mercedesamgf1.com](https://www.mercedesamgf1.com/news/feature-downforce-in-formula-one-explained)): 7.5 m2. Lift coefficient of a 2025 car about 5.5 on 1.5 m2 (P. Symonds, [autosport.com](https://www.autosport.com/f1/news/what-f1-technical-directors-mean-when-they-talk-about-points-of-downforce-/10742951/)): 8.25 m2 |
 | `mu_load` | 9.2e-5 /N | **8.75e-5 /N** | [R] peak friction 1.80 at 2000 N, 1.45 at 6000 N ([ora.ox.ac.uk](https://ora.ox.ac.uk/objects/uuid:db0437cc-0b4f-495d-96d5-524ea4bfda5e/files/m0745125c68504d40553beb40568db35a), table 3) |
 | `mu_front`, `mu_rear` | 2.06, 2.24 | **1.75, 1.90** | [F] the only number fitted, one factor for both. Published at the same 3000 N: 1.71 (as above); 1.85 and 2.15 with a sensitivity of 5e-5 ([TUMFTM](https://raw.githubusercontent.com/TUMFTM/laptime-simulation/master/laptimesim/input/vehicles/F1_Shanghai.ini)) |
-| `brake_grip`, `traction` | 0.774, 0.85 | **0.80, 0.92** | the measured force is unchanged on average from 108 to 288 km/h |
+| `brake_grip`, `traction` | 0.774, 0.85 | **0.80, 0.92** | the measured force is unchanged on average from 108 to 288 km/h. `brake_grip` is 0.74 since, see "Braking force" above |
 
 Most grip in a corner, in g: 2.1 at 72 km/h (was 2.3), 2.5 at 108 (2.7), 3.6 at 180 (3.7), 4.8 at 252 (4.9), 5.3 at 306 (5.8).
 

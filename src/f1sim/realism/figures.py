@@ -19,8 +19,7 @@ LIMITS = {"lap": 3.0,            # %
           "top speed": 5.0,      # km/h at the end of a straight
           "brake point": 10.0,   # m
           "braking": 10.0,       # % of the time of a stop between two speeds
-          "traction": 10.0,      # % of the time to drive out between two speeds
-          "hardest braking": 10.0}  # %
+          "traction": 10.0}      # % of the time to drive out between two speeds
 
 
 def figure(section: str, what: str, where: str, unit: str, pairs: Sequence[tuple[float, float]], *, limit: float | None,

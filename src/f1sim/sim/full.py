@@ -42,15 +42,15 @@ def all_effects(
 ) -> list[Effect]:
     """New effects for one BatchSim or Race with wearing=True. `corrected` adds the ones made for the corrected car
     (the circuit's 2025 tyres, engine power over rpm, engine braking, air in a slide, what lies beside the road, turbo, flat spots,
-    single brake discs, bumps), which the trained drivers have never met.
+    single brake discs, bumps, thin air that cools less), which the trained drivers have never met.
     The others are opt-in and off by default: `split_yaw`, `dirty_air_heating`, `body_roll` (a kerb lifts one side, body_roll.py),
     `fuel_tank` (fuel moves the weight, fuel_tank.py), `sided_damage` (a broken side pulls, damage.py), `lock_ups` (a pedal pressed
     too hard locks a wheel, for drivers with race/pedal_feel.py) and `dirty_air_brakes` (the wake brings the brake ducts less air)."""
     newer = [Drivetrain(), Airflow(), RunOff(), Turbo(), FlatSpots(FlatSpotParams(brake_locks=lock_ups)),
-             Discs(DiscParams(dirty_air=BRAKE_WAKE if dirty_air_brakes else 0.0))] if corrected else []
+             Discs(DiscParams(dirty_air=BRAKE_WAKE if dirty_air_brakes else 0.0, thin_air=True))] if corrected else []
     tyres = [CircuitTyres(), EngineMap()] if corrected else []
     return [*tyres, Garage(), Sky(weather, seed=seed), PowerUnit(),
-            Cooling(CoolingParams(dirty_air_temp=35.0 if dirty_air_heating else 0.0)), Pressures(),
+            Cooling(CoolingParams(dirty_air_temp=35.0 if dirty_air_heating else 0.0, thin_air=corrected)), Pressures(),
             Wheels(WheelParams(split_yaw=split_yaw, body_roll=body_roll)),
             Damage(DamageParams(sided=sided_damage), seed=seed), *newer, *([FuelTank()] if fuel_tank else []),
             Ride(**(dict(bumps=bumps_at, places=bump_places) if corrected else {}))]
