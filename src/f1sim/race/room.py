@@ -1,0 +1,52 @@
+"""Room for two: what a driver of the corrected car does on its path for a car alongside, and which path it can still reach.
+
+The racing line uses all of the road (sim/limit_plan.py), so two cars side by side have to share it. `drivers` is a
+RaceDrivers.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+from .paths import STEP_M
+
+OVERLAP_M = 7.0            # m along the road between the middles of two cars up to which one is alongside
+REACH_SHARE = 0.85         # share of the grip that a change of path may ask for, the bend of the new path included [E]
+ALONGSIDE_M, SIDE_ROOM_M = 1.5, 2.7    # sideways from which a car is alongside, and what two cars leave between their middles [E]
+BESIDE_S = np.array([0.0, 0.3, 0.6, 0.9])   # s ahead at which a driver checks that [E]
+
+
+def beside(drivers) -> np.ndarray:
+    """m to the left that each car moves over for one alongside, where their paths come too near each other shortly. The
+    racing line uses all of the road, and in a braking zone or a bend it is too late for another path."""
+    sim, race, path = drivers.race.sim, drivers.race, drivers.expert.path
+    length, move = drivers.paths.length, np.zeros(drivers.race.sim.n_cars)
+    on = np.flatnonzero(race.running & ~race.absent & ~sim.held)
+    for i, c in enumerate(on):
+        for o in on[i + 1:]:
+            ahead = (sim.s[o] - sim.s[c] + length / 2) % length - length / 2
+            apart = sim.lateral[o] - sim.lateral[c]
+            if abs(ahead) > OVERLAP_M or abs(apart) < ALONGSIDE_M:
+                continue
+            side = np.sign(apart)
+            goes = lambda k: drivers.paths.lateral(path[k], sim.s[k] + BESIDE_S * max(sim.v[k], 0.0)) + drivers.expert.aside[0, k]
+            short = SIDE_ROOM_M - float((side * (goes(o) - goes(c))).min())
+            if short > 0:
+                move[c] -= 0.5 * side * short
+                move[o] += 0.5 * side * short
+    return move
+
+
+def within_reach(drivers, c: int, wanted: int, others: np.ndarray) -> int:
+    """`wanted`, or the present path while moving over would take more grip than there is: where a corner sweeps the
+    paths apart, a car that aims at another one runs wide of both (Imola, s 2540 and s 3600)."""
+    sim, now = drivers.race.sim, drivers.expert.path[c]
+    if drivers._kept is None or wanted == now or drivers._stranded[others].any():
+        return wanted
+    s, v = sim.s[c], max(sim.v[c], 1.0)
+    slope = np.diff(drivers.paths.lateral(wanted, s + np.array([-STEP_M, STEP_M])))[0] / (2 * STEP_M)
+    drift = v * (np.sin(sim.heading[c] - sim._theta[sim.track_id[c], sim.near[c]]) - slope)
+    grip = drivers.felt[c] * float(sim.car.grip(v))
+    push, times = drivers._easing.push(sim.lateral[c] - float(drivers.paths.lateral(wanted, s)), drift, grip)
+    plan = drivers.expert.plans[wanted]
+    at = np.searchsorted(plan.line.station_s, (s + v * times) % drivers.paths.length) % len(plan.speed)
+    return wanted if (np.abs(push + v**2 * plan.line.curvature[at]) < REACH_SHARE * grip).all() else now

@@ -55,6 +55,10 @@ class Held:
     def __init__(self, n_cars: int):
         self._moved = np.zeros(n_cars)
 
+    def forget(self, cars: np.ndarray) -> None:
+        """`cars` (bool) are moved by something else, as in the pit lane."""
+        self._moved = np.where(cars, 0.0, self._moved)
+
     def step(self, target, low, high, dt: float) -> np.ndarray:
         """(m to add to `target`, m/s)."""
         change = np.clip(np.clip(target, low, high) - target - self._moved, -BACK_MPS * dt, BACK_MPS * dt)
