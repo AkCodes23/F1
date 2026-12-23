@@ -8,7 +8,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 | [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.8` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
-Only `0.2.0` is a published release. The numbers after it mark upgrades on `main`.
+Every version from `0.2.0` on is a [published release](https://github.com/AkCodes23/F1/releases).
 
 **Licence, 2026-12-23:** the project moved from the MIT License to the [PolyForm Noncommercial License 1.0.0](LICENSE), so commercial use needs permission from AkCodes23. Copies taken before that, `0.2.0` included, stay under MIT. Copyright notices name AkCodes23, and [CITATION.cff](CITATION.cff) says how to credit the work. Third-party material keeps its own terms ([list](THIRD_PARTY_LICENSES.md)).
 
