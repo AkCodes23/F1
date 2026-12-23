@@ -2,7 +2,7 @@
 
 > **Version 0.2.0 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism, cloud RL training and the public API are still changing. Expect breaking changes before 1.0.
 
-![Two unbranded open-wheel Formula 1 cars racing wheel to wheel on an alpine mountain circuit at golden hour](docs/images/hero-banner.jpg)
+![Sixteen cars of eight teams leaving the grid at the Red Bull Ring, seen from a trackside camera](docs/images/hero-banner.jpg)
 
 F1 RL Sim is a headless Formula 1 physics and reinforcement-learning simulator with a separate Ursina 3D viewer. You can train driving agents across real-scale circuits at more than 100,000 car-steps per second, drop them into 16-car races with pit stops and race control, and inspect every physics channel live on a pit-wall telemetry panel or in 20 Hz CSV logs.
 
@@ -12,29 +12,35 @@ The simulation core depends only on NumPy, SciPy, Numba, and Gymnasium. The 3D v
 
 In a race window, trained algorithms share a 16-car grid alongside rule-based baseline cars. Toggle the pit-wall panel with `T` to inspect ten live telemetry pages, or log every channel to disk with `--log`.
 
-[![30 fps 3D viewer POV of Red Bull and Mercedes racing side by side at Spielberg, cutting from chase cam to onboard T-cam](docs/images/race-pov-preview.gif)](docs/images/race-pov-battle.mp4)
+[![Race film from the 3D viewer: the start at Spielberg, night races at Sakhir and Singapore, and an onboard shot](docs/images/race-pov-preview.gif)](docs/images/race-pov-battle.mp4)
 
-Real 30 fps capture from the Ursina 3D viewer at Spielberg with 16 cars running `--aggressive`. Red Bull (#6) and Mercedes (#12) run side by side through five position swaps up to 297.8 km/h before cutting to onboard T-cam. [Watch full 1280x720 30 fps MP4 (20 s, 7.65 MB)](docs/images/race-pov-battle.mp4).
+Version 0.2.0, straight from the race window at high quality: trackside cameras at the start in Spielberg and at night in Sakhir, a chase through Singapore, and an onboard at 270 km/h. All 16 cars have rule-based drivers with `--aggressive`. Frames were rendered one by one, so the film says nothing about frame rate. [Watch the full film (20 s, 1280x720, 6.1 MB)](docs/images/race-pov-battle.mp4).
 
-![Sixteen-car mixed-algorithm race at Red Bull Ring, Spielberg with alpine background, rubber racing groove, grid boxes, and live timing tower](docs/images/race-spielberg.jpg)
+![A Ferrari accelerating along the pit wall at Spielberg, with timing tower, track map and a slipstream worth 14% of its drag](docs/images/race-spielberg.jpg)
 
-![Sixteen-car mixed-algorithm race at Sakhir, Bahrain with desert palms, pit garages, and live timing tower](docs/images/race-sakhir.jpg)
+![The first metres of a night race at Sakhir, with garages, floodlights and the live timing tower](docs/images/race-sakhir.jpg)
+
+![Night race in Singapore from the chase camera, with lit towers behind the walls and a queue of cars ahead](docs/images/race-singapore.jpg)
+
+![Helicopter view of cars crossing the start line in Singapore](docs/images/race-helicopter.jpg)
+
+![Onboard with a Williams at 262 km/h in Spielberg, steering wheel display and an Aston Martin alongside](docs/images/race-onboard.jpg)
 
 ### In-sim pit-wall telemetry
 
 Every physics effect registers its own telemetry channels. In a full race on `f1-2025-calibrated`, the simulator exposes more than 160 live channels across 18 groups (motion, driver inputs, aero, brakes, four-corner tyres, ERS, power unit, cooling, weather, damage, and race state). Channels that nothing computes yet stay explicitly blank under `not_modelled` in `channels.json` rather than showing invented values.
 
-![Overview telemetry page showing speed, throttle and brake, steering, G traces, and G-G circle at 285 km/h on Spielberg](docs/images/telemetry-overview.jpg)
+![Overview telemetry page beside a Williams at 266 km/h on Spielberg: speed, throttle and brake, steering, G traces and the G-G circle](docs/images/telemetry-overview.jpg)
 
-![Engine and battery telemetry page showing RPM sawtooth, motor deployment, MGU-H direct feed, and fuel flow at 296 km/h](docs/images/telemetry-engine.jpg)
+![Engine and battery telemetry page under braking at 232 km/h: motor recovering 120 kW, power at the wheels, engine speed and fuel flow](docs/images/telemetry-engine.jpg)
 
-![Car and aero telemetry page showing downforce, drag, aero balance, and front and rear ride height at 301 km/h](docs/images/telemetry-aero.jpg)
+![Car and aero telemetry page under braking at 146 km/h: downforce, drag, aero balance, and front and rear ride height](docs/images/telemetry-aero.jpg)
 
 ### Logged flying lap analysis
 
-Below is a 20 Hz flying lap of the simulator (version 0.1.0; later drivers and tyres are quicker), read straight from `car1.csv` at Spielberg (`69.850 s`, `301.8 km/h` top speed, `-4.24 g` peak braking, `4.93 g` peak lateral load, `23.3 kN` max downforce, and `2.29 MJ` ERS deployed). See [docs/TELEMETRY.md](docs/TELEMETRY.md) for the channel catalog, sample CSV and JSONL output, the binary `.f1replay` layout, and the Python API.
+Below is a flying lap of version 0.2.0 at Spielberg, one car alone in a race, read straight from its 20 Hz log (`69.64 s`, `299 km/h` top speed, `-4.0 g` peak braking, `4.2 g` sideways held for a quarter of a second, `32.4 kN` most downforce and `1.52 MJ` from the battery). The dip at about 1,050 m is a known fault of the rule-based driver: the bend there is flat out for a real car and for the same driver outside a race. See [docs/TELEMETRY.md](docs/TELEMETRY.md) for the channel catalog, sample CSV and JSONL output, the binary `.f1replay` layout, and the Python API.
 
-![Logged 20 Hz Spielberg flying lap trace covering speed, pedals, downforce, ride height, and ERS deployment](docs/images/telemetry-lap-trace.png)
+![Logged 20 Hz Spielberg flying lap of version 0.2.0: speed, pedals, downforce, ride height, electric power and battery against distance](docs/images/telemetry-lap-trace.svg)
 
 ## Realism and physics
 
@@ -59,13 +65,13 @@ The calibrated car (`f1-2025-calibrated`) models a ground-effect Formula 1 car o
 
 ## Circuits
 
-![All 24 Formula 1 circuits at 1:1 scale coloured by elevation with start lines marked](docs/images/circuits-atlas.png)
+![Shapes of all 24 circuits coloured by elevation, with length, height difference and start line](docs/images/circuits-atlas.svg)
 
 `Silverstone` and `Suzuka` stay strictly outside every training set so they test how drivers handle circuits they have never seen.
 
 ## Architecture
 
-![System architecture diagram showing headless core, RL training layer, strict one-way boundary, and separate Ursina 3D viewer](docs/images/architecture.png)
+![How the simulator is built: headless core, training, and a race window that only reads what they compute](docs/images/architecture.svg)
 
 Physics alone, on one processor core at Spielberg (`f1-2025-calibrated`, every default effect, measured 2026-12-23 on a shared cloud machine): about 127,000 car-steps per second with 64 cars and 37,000 with 16. A race with 16 rule-based drivers, contacts and race control runs at about 3,500 car-steps per second, eleven times real time. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the `Effect` contract, package boundaries, and test markers.
 

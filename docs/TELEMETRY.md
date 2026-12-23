@@ -8,11 +8,11 @@ Every channel belongs to one of two lists. If the physics computes it, it gets a
 
 Press `T` in any race or live viewer window to open the pit-wall panel. Press `P`, click a tab, or hit number keys `1` to `0` to switch pages. Charts scroll across the latest 15 seconds of history and redraw at 10 Hz (every other physics step). The G-G circle in the top-right corner scales to `6.0 g` full deflection, with braking upward and left turns pushing the dot right.
 
-![Overview telemetry page showing speed, pedals, steering, G traces, and G-G circle at 285 km/h on Spielberg](images/telemetry-overview.jpg)
+![Overview telemetry page beside a Williams at 266 km/h on Spielberg: speed, throttle and brake, steering, G traces and the G-G circle](images/telemetry-overview.jpg)
 
-![Engine and battery telemetry page showing RPM sawtooth, motor deployment, MGU-H direct feed, and fuel flow at 296 km/h](images/telemetry-engine.jpg)
+![Engine and battery telemetry page under braking at 232 km/h: motor recovering 120 kW, power at the wheels, engine speed and fuel flow](images/telemetry-engine.jpg)
 
-![Car and aero telemetry page showing downforce, drag, aero balance, and front and rear ride height at 301 km/h](images/telemetry-aero.jpg)
+![Car and aero telemetry page under braking at 146 km/h: downforce, drag, aero balance, and front and rear ride height](images/telemetry-aero.jpg)
 
 ### All 10 pages on `f1-2025-calibrated`
 
@@ -35,9 +35,11 @@ The simpler `f1` car replaces `Overview` with a trimmed single-axle overview (`S
 
 ## Logged flying lap trace
 
-The plot below comes straight from a headless 20 Hz log (`car1.csv`) at Spielberg on `f1-2025-calibrated`. It covers one monotonic flying lap (`4,318 m`, `1,398` samples, `69.850 s`, `301.8 km/h` peak speed, `-4.24 g` peak braking, `4.93 g` peak lateral load, `23.3 kN` max downforce, and `2.29 MJ` ERS deployed). No smoothing was applied.
+The plot below comes straight from a headless 20 Hz log at Spielberg on `f1-2025-calibrated`, version 0.2.0, one car alone in a race. It covers one flying lap without a stop (`69.64 s`, `299 km/h` top speed, `-4.0 g` peak braking, `4.2 g` sideways held for a quarter of a second, `32.4 kN` most downforce and `1.52 MJ` from the battery). Single samples over kerbs go higher sideways, up to `6.9 g`. No smoothing was applied. The dip at about 1,050 m is a known fault of the rule-based driver: the bend there is flat out for a real car and for the same driver outside a race.
 
-![Logged 20 Hz Spielberg flying lap trace covering speed, pedals, downforce, ride height, and ERS deployment](images/telemetry-lap-trace.png)
+`python tools/readme_charts.py` draws it, the circuit overview and the architecture diagram; `python tools/readme_pictures.py` takes the pictures of the race window.
+
+![Logged 20 Hz Spielberg flying lap of version 0.2.0: speed, pedals, downforce, ride height, electric power and battery against distance](images/telemetry-lap-trace.svg)
 
 ## Disk logging format (`--log`)
 
