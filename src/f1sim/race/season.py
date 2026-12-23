@@ -106,9 +106,10 @@ class Season:
     entries: tuple[Entry, ...]
     calendar: tuple[Round, ...] = CALENDAR_2025
     rounds: tuple[RoundResult, ...] = ()
+    teams: bool = False    # weekends of the eight teams with cars of their own, practice and a real qualifying (team_weekend.py)
 
     def __post_init__(self):
-        _typed(self, year=int, laps=int, seed=int)
+        _typed(self, year=int, laps=int, seed=int, teams=bool)
         season_rules(self.year)  # raises for a year without rules
         if self.laps < 1 or self.seed < 0:
             raise ValueError("a season needs at least one lap a race, and a seed that is not negative")
@@ -199,6 +200,7 @@ def load(path: Path) -> Season:
 def _season(data) -> Season:
     if not isinstance(data, dict) or data.get("version") != VERSION:
         raise ValueError(f"it needs version {VERSION}")
+    data = {"teams": False} | data          # files from before there were teams do not say so
     data = _known(Season, {k: v for k, v in data.items() if k != "version"})
     return Season(**data | {"entries": tuple(Entry(**_known(Entry, e)) for e in _list(data["entries"])),
                             "calendar": tuple(Round(**_known(Round, r)) for r in _list(data["calendar"])),

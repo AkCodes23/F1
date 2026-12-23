@@ -8,6 +8,7 @@ from typing import Sequence
 from f1sim.car.condition_params import ConditionParams
 from f1sim.car.params import CARS
 from f1sim.car.race_car import CORRECTED, race_car
+from f1sim.car.setup import Setup
 from f1sim.sim.climate import RoadHeat, circuit_weather
 from f1sim.sim.engine_age import EngineAge
 from f1sim.sim.full import all_effects
@@ -34,11 +35,12 @@ CORRECTED_FUEL_PER_KM = 0.31
 
 def full_race(track: str, cars: int, laps: int, car: str = CORRECTED, weather: Weather | None = None, seed: int = 0,
               order: Sequence[int | None] | None = None, realism: Realism | None = None,
-              engine_wear: Sequence[float] | None = None) -> Race:
+              engine_wear: Sequence[float] | None = None, setups: Sequence[Setup] | None = None) -> Race:
     """Cars that drivers were trained on race without the corrections, at sea level, as they did in training. `realism`: by
     default RACE_DAY for the corrected car and nothing for the others; the drivers of conduct.py and models.py act on it.
     Without `weather` the corrected car gets the usual one of the circuit, and a road that follows the sun; others get Weather().
-    `engine_wear`: of each car's engine, 0 new to 1, in a season that counts parts (components.py)."""
+    `engine_wear`: of each car's engine, 0 new to 1, in a season that counts parts (components.py).
+    `setups`: one for each car, as changes from the car of the circuit (practice.py)."""
     corrected = car == CORRECTED
     usual_day = corrected and weather is None
     weather = weather or (circuit_weather(track) if usual_day else Weather())
@@ -59,6 +61,10 @@ def full_race(track: str, cars: int, laps: int, car: str = CORRECTED, weather: W
                 fuel=race_fuel(track, laps, car), order=order, effects=effects,
                 stint_model=partial(stint_model, track) if corrected else None)
     race.realism = realism
+    if setups is not None:
+        garage = next(e for e in race.sim.effects if isinstance(e, Garage))
+        for c, setup in enumerate(setups):
+            garage.fit(c, setup)
     if corrected:
         race.wake_shift = FRONT_SHIFT  # after the training round of 2026-12-21: understeer in dirty air
     if race.realism.slow_stops:
