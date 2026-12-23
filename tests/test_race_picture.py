@@ -89,20 +89,20 @@ while view.session.race.t < 5:
 view.before = view.now = view._snapshot()
 view.advance(0.05)
 buffers = lambda: app.graphicsEngine.getNumWindows()
-full, best = buffers(), picture()
-assert full >= 3 and best.std() > 20                # shadows, sun and lens, and not an empty picture
+best, full = picture(), buffers()
+assert full >= 3 and best.std() > 20, (full, best.std())                # shadows, sun and lens, and not an empty picture
 seen = []
 for _ in quality.LEVELS:
     view.input("q")
     view.advance(0.0)
-    seen.append((view.stage.level.name, buffers()))
     assert picture().std() > 20
+    seen.append((view.stage.level.name, buffers()))
 assert [n for n, _ in seen] == ["low", "medium", "high"] and seen[0][1] == 1 and seen[2][1] == full, seen
 assert quality.current().name == "high"
 for name in ("Monza", "Spielberg", "Monza"):         # and circuits leave no maps behind
     view.change_track(name)
     view.advance(0.05)
-    app.step()
+    picture()
     assert buffers() == full and len(scene.findAllMatches("**/particles")) == 1
 """
 UNTOUCHED = START + """

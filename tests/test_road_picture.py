@@ -49,5 +49,6 @@ def test_rubber_lies_on_the_asphalt_round_the_racing_line_and_not_beside_it(road
     assert (lateral <= track.w_left[i]).all() and (lateral >= -track.w_right[i]).all()
     assert np.abs(points[:, 1] - physics_height(road, track.s[i], lateral) - RUBBER_LIFT_M).max() < 1e-6
     middle = (lateral[:n] + lateral[n:]) / 2
-    assert np.abs(middle - offset).max() < 0.3 and np.abs(lateral[:n] - lateral[n:]).max() < RUBBER_WIDE_M + 1e-6
+    room = (offset + RUBBER_WIDE_M / 2 < track.w_left - 0.1) & (offset - RUBBER_WIDE_M / 2 > 0.1 - track.w_right)
+    assert room.mean() > 0.9 and np.abs(middle - offset)[room].max() < 0.01 and np.abs(lateral[:n] - lateral[n:]).max() < RUBBER_WIDE_M + 1e-6
     assert len(uvs) == len(points) and set(np.unique(uvs[:, 0])) == {0.0, 1.0}

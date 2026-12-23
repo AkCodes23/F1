@@ -98,8 +98,6 @@ def draw_track(road, n_cars: int | None = None, line=None) -> list[Entity]:
     if len(parts["walls"].mesh.vertices):
         solid.append(of(to_entity(terrain.raised(parts["walls"].mesh, parts["walls"].foot), uvs=parts["walls"].uvs, texture=_texture("facade"), name="walls"),
                         made_of.HOUSE))
-    scene.fog_color = color.rgb(*look.horizon)
-    set_haze(True)
     return backdrop + solid
 
 
@@ -244,7 +242,7 @@ def _signs(road, area, teams, n_cars: int) -> list[Entity]:
 
 def set_haze(on: bool) -> None:
     """Haze gives depth at eye level but would hide the circuit from an overview far above it."""
-    scene.fog_density = (0, FOG_END_M if on else FOG_END_M * 1000)
+    scene.setShaderInput("fog_end", FOG_END_M if on else FOG_END_M * 1000)
 
 
 def _road(track, h_left, h_right) -> Entity:

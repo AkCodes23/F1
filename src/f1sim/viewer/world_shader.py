@@ -100,7 +100,8 @@ void main() {
     } else if (kind == 5.0) {     // leaves: cards with a picture of a tree
         alpha *= seen.a;
         if (alpha < 0.42) discard;
-        alpha = 1.0; albedo = pow(seen.rgb, vec3(2.2)) * pow(own.rgb, vec3(2.2)) * 1.9;
+        alpha = 1.0; albedo = pow(seen.rgb, vec3(2.2)) * pow(own.rgb, vec3(2.2)) * 1.6;
+        albedo = mix(vec3(dot(albedo, vec3(0.30, 0.59, 0.11))), albedo, 0.66) * vec3(0.92, 0.84, 0.74);
         normal = normalize(vec3(to_eye.x * 0.5, 0.75, to_eye.z * 0.5)); open = 0.55 + 0.45 * uvs.y;
         shining = albedo * sun_rgb * (1.0 - flood.x) * 0.22 * pow(max(dot(-to_eye, sun_way), 0.0), 3.0);   // sun through the crown
     } else if (kind == 8.0) {     // paint on the road, and kerbs: worn, dusty, black where tyres cross it
