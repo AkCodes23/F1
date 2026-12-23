@@ -22,6 +22,7 @@ Work in progress after `0.1.0`. Nothing released yet.
 - Races of rule-based drivers need 30 to 40% less processor time, with the same numbers to the bit.
 - Fixed: a car leaving the pit lane stopped dead (50 m/s to 0 in one step) when the road beside it was taken, and the next one ran into it; it now joins in time with the road (`race/pit_exit.py`).
 - `f1-2025-calibrated` races: a driver dives for a corner only from 0.12 s behind, not 0.26 s, which never worked; a car on a flat tyre is brought home at 45 m/s at most.
+- Fixed (`f1-2025-calibrated`): a driver no longer changes to a line that leads it off the road, and sees in every bend, not only before one, that the path of a car beside comes into its own.
 - Fixed: a lapped car went back to the racing line in front of a car 15 m behind it (Spielberg, turn 6); the pit asphalt had teeth where a lane bends towards the road (Yas Marina).
 - Added a 30 fps Spielberg 3D viewer POV overtaking video (`docs/images/race-pov-battle.mp4`, `1280x720`, `7.65 MB`) and inline animated README preview (`docs/images/race-pov-preview.gif`, `640x360`, `4.29 MB`) linked from `README.md`.
 - Retrain all six active RL algorithms across 12 circuits on Modal so models drive without falling back to rules on unseen tracks.
