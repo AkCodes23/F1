@@ -70,7 +70,7 @@ def test_the_picture_shows_the_heights_the_wheels_feel(name):
     mesh, half = build_track_meshes(track)["kerbs"], CARS["f1-2025-calibrated"].track_width / 2
     seen = 0
     for side in (LEFT, RIGHT):
-        full = (kerbs.size[:, side] == 1) & (np.array([t.max() for t in types.heights])[kerbs.kind[:, side]] >= 0.03)
+        full = (kerbs.size[:, side] == 1) & (np.array([t.max() for t in types.heights])[kerbs.kind[:, side]] > 0.0299)  # 3 cm and more, the usual kerbs too
         for i in np.flatnonzero(full & np.roll(full, -1))[::7]:
             beyond = STEP_M * types.heights[kerbs.kind[i, side]].argmax() - 0.02
             edge, out = (track.left, track.normal) if side == LEFT else (track.right, -track.normal)
