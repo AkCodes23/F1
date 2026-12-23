@@ -254,8 +254,8 @@ view.input("o")
 
 # from on board there is a steering wheel, which turns with the front wheels: to the left is anticlockwise
 assert hud.driver.visible and not hud.cockpit.visible
-view.input("c")
-view.input("c")
+while view.view != "onboard":
+    view.input("c")
 view.advance(0.05)
 assert view.view == "onboard" and hud.cockpit.visible and not hud.driver.visible
 view.before = view.now = view._snapshot()

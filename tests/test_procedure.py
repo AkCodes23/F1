@@ -80,8 +80,9 @@ def restart():
 
 
 def test_the_field_closes_up_before_the_restart(restart):
-    t, _, place, v, *_ = next(row for row in restart[2] if row[1] == RESTART)
-    assert place[0] - place[-1] < 120 * CARS / 2, "metres from the first to the last car"
+    """At some moment before the leader goes: how far the last car still was when the safety car left depends on where it was sent."""
+    spread = min(row[2][0] - row[2][-1] for row in restart[2] if row[1] == RESTART)
+    assert spread < 120 * CARS / 2, "metres from the first to the last car"
 
 
 def test_the_leader_holds_the_field_until_it_goes_and_nobody_passes(restart):

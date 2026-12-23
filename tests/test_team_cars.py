@@ -90,13 +90,16 @@ def drive(teams, own, level):
     return sim.last_lap.copy()
 
 
+LEVEL = 0.98   # of the grip everywhere: without practice (sim/practice.py) no driver holds all of it in every corner
+
+
 def test_a_driver_uses_what_its_own_car_can_do():
     teams = [SAME, TeamCar(power=3), TeamCar(low=-8, high=-8)]
-    own, plan, (speeds_on, limits_of) = drive(teams, True, 1.0), Plan("Spielberg", CAR, 1.0), planner(CAR)
+    own, plan, (speeds_on, limits_of) = drive(teams, True, LEVEL), Plan("Spielberg", CAR, LEVEL), planner(CAR)
     under = road_under(load_road("Spielberg", CAR), CAR, plan.line)
-    ideal = np.array([speeds_on(plan.line, under, limits_of(CAR, team), 1.0)[2] for team in teams])
+    ideal = np.array([speeds_on(plan.line, under, limits_of(CAR, team), LEVEL)[2] for team in teams])
     gaps = 100 * (own / own[0] - 1)
     assert gaps[1:] == pytest.approx(100 * (ideal[1:] / ideal[0] - 1), rel=0.35)
     # At the limit the plan of the standard car is too fast for the one with less downforce: it leaves the road. Since the driver of
     # 2026-12-23 steers by the slip of the tyres it is not slower on that plan with grip in hand (0.95), as the older one was.
-    assert drive(teams, False, 1.0) is None
+    assert drive(teams, False, LEVEL) is None
