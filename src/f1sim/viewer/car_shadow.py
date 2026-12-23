@@ -9,7 +9,7 @@ import numpy as np
 from panda3d.core import (ColorBlendAttrib, GeomNode, GeomTriangles, GraphicsOutput, LVecBase4f, NodePath, OmniBoundingVolume, PTA_LVecBase4f, SamplerState,
                           Shader, Texture)
 
-from .sun_map import depth_map, look_at, sun_axes
+from .sun_map import FIRST, depth_map, look_at, sun_axes
 from .widgets import make_geom
 
 SHADOW_SIZE = 2048
@@ -77,7 +77,7 @@ class CarShadows:
         """`solid`: (vertices, triangles) of a coarse car. `stretch`: of the drawn cars against it. `size`: points
         along a side of the map, 0 for the soft patches only."""
         self.cars, self._size, self._scene = cars, size, parent
-        self.map, self.buffer = depth_map(window, "car shadows", size, -100) if size else (None, None)
+        self.map, self.buffer = depth_map(window, "car shadows", size, FIRST - 1) if size else (None, None)
         self._places, self._ways = (PTA_LVecBase4f.emptyArray(cars) for _ in range(2))
         vertices, triangles = np.asarray(solid[0]) * stretch, np.asarray(solid[1])
         self.root = NodePath("shadow casters")
@@ -93,6 +93,7 @@ class CarShadows:
             look_at(self.buffer, self.root)
         for path in (self._caster, self.path):
             path.setShaderInputs(places=self._places, ways=self._ways)
+        self._caster.setShaderInputs(shadow_x=LVecBase4f(1, 0, 0, 0), shadow_y=LVecBase4f(0), shadow_z=LVecBase4f(0), shadow_at=(0.0, 0.0, 0.0))   # until the first show()
 
     def _patches(self, parent: NodePath, vertices, triangles) -> NodePath:
         from .car_open import footprint

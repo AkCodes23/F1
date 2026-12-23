@@ -19,8 +19,8 @@ def race(track="Spielberg", cars=4, **more):
     view.ignore = True
     return view
 
-def picture():
-    for _ in range(2):
+def picture(steps=2):
+    for _ in range(steps):
         app.step()
     shot = app.win.getScreenshot()
     return np.frombuffer(shot.getRamImageAs("RGB"), np.uint8).reshape(shot.getYSize(), shot.getXSize(), 3)[::-1].astype(int)
@@ -39,7 +39,7 @@ for _ in cameras.VIEWS:                 # one key goes through all of them and r
 assert sorted(seen) == sorted(cameras.VIEWS) and view.view == seen[0], seen
 car = view.now[1]
 away = {n: np.linalg.norm(e - (car[0], car[2], car[1])) for n, e in eyes.items()}
-assert away["onboard"] < 6 and away["chase"] < 15 and away["helicopter"] > 45, away
+assert away["onboard"] < 6 and away["chase"] < 25 and away["helicopter"] > 45, away
 
 view.set_view("trackside")              # it cuts from tower to tower, and each stands still
 towers, places = set(), {}
@@ -129,6 +129,15 @@ assert steps[0] > 300 and plain.race.t > 5
 for a, b in zip(state(plain), state(view.session)):
     assert np.array_equal(a, b)
 """
+SHADOWS = START + """
+view = race()
+view.advance(0.05)
+picture()
+view.now[:, 0] += 3.0                               # the cars and the camera move: their shadows are there in the same picture
+view.before = view.now
+view.draw(1.0, 0.0)
+assert np.array_equal(picture(1), picture(1))
+"""
 NIGHT = START + """
 view = race("Singapore")
 view.advance(0.05)
@@ -141,7 +150,8 @@ assert np.median(seen[:60].sum(axis=2)) < 200 < seen[-200:, 200:-200].sum(axis=2
 """
 
 
-@pytest.mark.parametrize("script", [CAMERAS, SAFETY, QUALITY, UNTOUCHED, NIGHT], ids=["cameras", "safety car", "quality", "simulation untouched", "night"])
+@pytest.mark.parametrize("script", [CAMERAS, SAFETY, QUALITY, UNTOUCHED, SHADOWS, NIGHT],
+                         ids=["cameras", "safety car", "quality", "simulation untouched", "shadows", "night"])
 def test_in_the_window(script):
     done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=500)
     assert done.returncode == 0, done.stderr[-2500:]

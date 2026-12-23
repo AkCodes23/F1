@@ -12,6 +12,7 @@ DEEP_M = 700.0            # and half its depth
 MOVE_M = 45.0             # the map is drawn again after the camera has moved this far...
 AHEAD_M = 90.0            # ...and lies this far ahead of it
 STRENGTH = 0.90
+FIRST = -3000             # the maps are drawn before the picture that uses them, which lens.py draws at about -1000
 
 _VERTEX = """#version 140
 uniform mat4 p3d_ModelMatrix;
@@ -77,7 +78,7 @@ class SunMap:
         """`casters`: (entity, whether it has a picture of leaves on it) of what throws shadows."""
         self.scene, self.drawn, self._at = scene, 0, None
         self._axes = sun_axes(sun)
-        self.map, self.buffer = depth_map(window, "sun map", size, -101)
+        self.map, self.buffer = depth_map(window, "sun map", size, FIRST - 2)
         self.root = NodePath("sun map")
         if self.buffer is None:
             return

@@ -148,7 +148,7 @@ class RainView:
         root = scene.attachNewNode(NAME)
         return SimpleNamespace(root=root, road=WetRoad(root, self.view.sim.roads[0], self.sky.water[0]),
                                spray=Spray(root, len(self.view.cars)), drops=_falling(root), cloud=_clouds(root),
-                               ovals=[e for e in scene.entities if e.name == TREE_SHADOWS and not e.isEmpty()])
+                               ovals=[e for e in scene.entities if not e.isEmpty() and e.name == TREE_SHADOWS])
 
     def _settle(self, wet: bool, share: float) -> None:
         """Light and sky go this share of the way to what the rain asks for."""

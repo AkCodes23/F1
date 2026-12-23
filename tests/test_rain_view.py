@@ -64,7 +64,8 @@ def race(**weather):
     return view
 
 def picture():
-    app.step()
+    for _ in range(2):  # the maps of shadows are there from the second frame
+        app.step()
     shot = app.win.getScreenshot()
     return np.frombuffer(shot.getRamImageAs("RGB"), np.uint8).reshape(shot.getYSize(), shot.getXSize(), 3).astype(int)
 
