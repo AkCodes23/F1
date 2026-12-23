@@ -13,6 +13,7 @@ from .engine_map import EngineMap
 from .flat_spots import FlatSpotParams, FlatSpots
 from .fuel_tank import FuelTank
 from .garage import Garage
+from .motor_2026 import Motor2026
 from .power_unit import PowerUnit
 from .pressure import Pressures
 from .ride import Ride
@@ -39,17 +40,19 @@ def all_effects(
     sided_damage: bool = False,
     lock_ups: bool = False,
     dirty_air_brakes: bool = False,
+    rules_2026: bool = False,
 ) -> list[Effect]:
     """New effects for one BatchSim or Race with wearing=True. `corrected` adds the ones made for the corrected car
     (the circuit's 2025 tyres, engine power over rpm, engine braking, air in a slide, what lies beside the road, turbo, flat spots,
     single brake discs, bumps, thin air that cools less), which the trained drivers have never met.
     The others are opt-in and off by default: `split_yaw`, `dirty_air_heating`, `body_roll` (a kerb lifts one side, body_roll.py),
     `fuel_tank` (fuel moves the weight, fuel_tank.py), `sided_damage` (a broken side pulls, damage.py), `lock_ups` (a pedal pressed
-    too hard locks a wheel, for drivers with race/pedal_feel.py) and `dirty_air_brakes` (the wake brings the brake ducts less air)."""
-    newer = [Drivetrain(), Airflow(), RunOff(), Turbo(), FlatSpots(FlatSpotParams(brake_locks=lock_ups)),
+    too hard locks a wheel, for drivers with race/pedal_feel.py) and `dirty_air_brakes` (the wake brings the brake ducts less air).
+    `rules_2026`, with `corrected`: for the car "f1-2026", whose motor and store are Motor2026; it has no turbo model yet."""
+    newer = [Drivetrain(), Airflow(), RunOff(), *([] if rules_2026 else [Turbo()]), FlatSpots(FlatSpotParams(brake_locks=lock_ups)),
              Discs(DiscParams(dirty_air=BRAKE_WAKE if dirty_air_brakes else 0.0, thin_air=True))] if corrected else []
     tyres = [CircuitTyres(), EngineMap()] if corrected else []
-    return [*tyres, Garage(), Sky(weather, seed=seed), PowerUnit(),
+    return [*tyres, Garage(), Sky(weather, seed=seed), PowerUnit(), *([Motor2026()] if rules_2026 else []),
             Cooling(CoolingParams(dirty_air_temp=35.0 if dirty_air_heating else 0.0, thin_air=corrected)), Pressures(),
             Wheels(WheelParams(split_yaw=split_yaw, body_roll=body_roll)),
             Damage(DamageParams(sided=sided_damage), seed=seed), *newer, *([FuelTank()] if fuel_tank else []),

@@ -119,11 +119,7 @@ class Practice:
         if not self._world.wearing:
             return BatchSim([self.name], n, self.car, effects=ground)
         from .full import all_effects   # these need nearly all of the simulator
-        from .motor_2026 import Motor2026
-        if isinstance(self.car, Car2026):   # the other effects know the power unit of 2025
-            effects = [EngineMap(), Motor2026(), *([Airflow()] if ground else []), *ground, Ride()]
-        else:
-            effects = [e for e in all_effects(corrected=True) if ground or not isinstance(e, RunOff)]
+        effects = [e for e in all_effects(corrected=True, rules_2026=isinstance(self.car, Car2026)) if ground or not isinstance(e, RunOff)]
         sim = BatchSim([self.name], n, self.car, wearing=True, effects=effects)
         most = sim.condition.car_params[0].max_fuel
         for c in range(n):   # in the last test also with much fuel, for a race
@@ -201,7 +197,8 @@ def parts(line, speed: np.ndarray) -> np.ndarray:
 def practised(name: str, car, line, conditions, driver, world: World = World(), folder: Path = FOLDER) -> np.ndarray:
     """The share of the grip at every point of the line, from `folder` if it has been driven before."""
     practice = Practice(name, car, line, conditions, driver, world)
-    what = repr((VERSION, world, TRIES, CARS_OUT, type(car).__name__, car)).encode() + line.points.tobytes()
+    version = (VERSION, "with all effects") if isinstance(car, Car2026) else VERSION
+    what = repr((version, world, TRIES, CARS_OUT, type(car).__name__, car)).encode() + line.points.tobytes()
     file = Path(folder) / f"{name}-{hashlib.sha256(what).hexdigest()[:16]}.json"
     try:
         values = np.array(json.loads(file.read_text())["shares"], dtype=float)
