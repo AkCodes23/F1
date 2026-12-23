@@ -43,6 +43,10 @@ places differs steadily from the median car. So all cars were used.
 
 **What got worse.** On the single reference laps, braking from 260 to 160 km/h goes from +0.2 to +5.2%, and the car brakes 3.6 m too early instead of 0.7 m (mean size 9.8 -> 11.2 m).
 
+**In races** (16 rule-based cars, the same seeds before and after, so with all the changes after 0.2.0). Contacts: in 9 of 42 short races before, 8 of 40 after. On the first lap a third fewer places change
+(-12 ± 3 per race over 24 pairs); the wind plays no part in that, and with 0.80 it goes away. Overtakes on green laps in three pairs of full races: 11 and 4 in two, 19 and 47 in the third, so three
+pairs decide nothing. The median lap at Spielberg is 0.7 s slower (one race).
+
 **Tyres after it.** The search for the racing line ended on another line of nearly the same time on some circuits (Zandvoort, Catalunya, Singapore, Suzuka), which moved the simulated wear by up to a
 third. So the road factors of `car/compounds.py` and the tyre plans were fitted again: 35 of 42 losses in the measured range, 38 over all ways to measure, 11 of 22 pace gaps (35, 38 and 12 before).
 Whoever changes the car must run `tools/fit_tyre_roads.py` and then `tools/make_tyre_plans.py`.
