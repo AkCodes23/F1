@@ -13,16 +13,19 @@ import argparse
 from pathlib import Path
 from typing import NamedTuple
 
+import numpy as np
 from PIL import Image
 
 from f1sim.race.field import Entrant
 from f1sim.race.sessions import new_entries
-from f1sim.viewer import quality, scenery
+from f1sim.sim.weather import Weather
+from f1sim.viewer import cameras, quality, scenery
 from f1sim.viewer.grand_prix import RaceSession
 from f1sim.viewer.race import RaceView, open_window
 
 IMAGES = Path(__file__).parents[1] / "docs" / "images"
 FPS, SETTLE_S = 30, 0.25
+AIM_UP_M = 0.6             # height on the car at which such a camera looks
 
 
 class Scene(NamedTuple):
@@ -34,14 +37,20 @@ class Scene(NamedTuple):
     panels: bool = False
     page: str = ""        # key of a telemetry page
     seconds: float = 0.0  # of film
+    place: tuple[float, ...] = ()   # of a camera of its own, m from the car: ahead, right, up; then degrees across, and
+                                    # what it looks at: ahead and right of the car
+    wet: bool = False
 
+
+RAIN = Weather(rain=6.0, water=0.8)
 
 STILLS = {
-    "hero-banner": Scene("Spielberg", 4, 2.1, 6, "trackside"),
-    "race-spielberg": Scene("Spielberg", 4, 5.0, 3, "chase", True),
-    "race-sakhir": Scene("Sakhir", 1, 4.0, 5, "chase", True),
+    "hero-banner": Scene("Monaco", 1, 12.3, 7, "chase", place=(9.5, 2.5, 1.1, 46, -3, 1)),
+    "race-spielberg": Scene("Spielberg", 4, 14.24, 6, "chase", place=(9, -4, 0.9, 55, 0, 0)),
+    "race-sakhir": Scene("Sakhir", 1, 7.5, 11, "chase", place=(9, -3, 1.1, 50, -5, -1)),
+    "race-rain": Scene("Montreal", 1, 29.26, 12, "chase", place=(8.5, 2.5, 0.9, 48, -5, -1.5), wet=True),
+    "race-pit-stop": Scene("Spielberg", 4, 163.6, 2, "chase", place=(7.5, -5, 2.6, 58, 0, 1)),
     "race-singapore": Scene("Singapore", 1, 12.5, 15, "chase"),
-    "race-helicopter": Scene("Singapore", 1, 3.0, 5, "helicopter"),
     "race-onboard": Scene("Spielberg", 4, 24.0, 13, "onboard", True),
     "telemetry-overview": Scene("Spielberg", 4, 99.0, 5, "chase", True, "1"),
     "telemetry-engine": Scene("Spielberg", 4, 100.0, 5, "chase", True, "6"),
@@ -57,7 +66,8 @@ FILM = {
 
 
 def open_scene(scene: Scene, title: str = "") -> RaceView:
-    session = RaceSession(scene.track, laps=9, seed=scene.seed, aggressive=True, field=[Entrant(entry.name) for entry in new_entries(16)])
+    session = RaceSession(scene.track, laps=9, seed=scene.seed, aggressive=True, weather=RAIN if scene.wet else None,
+                          field=[Entrant(entry.name) for entry in new_entries(16)])
     view = RaceView(session, title, "")
     view.ignore = True                              # time passes only in `advance`
     while session.race.t < scene.at - SETTLE_S:
@@ -70,10 +80,23 @@ def open_scene(scene: Scene, title: str = "") -> RaceView:
     view.before = view.now = view._snapshot()
     for _ in range(round(SETTLE_S / session.sim.dt)):
         view.advance(session.sim.dt)
+    if scene.place:
+        view.point(_beside(view.now[scene.car], scene.place))
     if not scene.panels:
         for panel in view.hud.panels:
             panel.root.hide()
     return view
+
+
+def _beside(pose, place: tuple[float, ...]) -> cameras.Shot:
+    """A camera on its own legs, at `place` from the car with this pose."""
+    x, y, height, heading, climb, lean = pose[:6]
+    right, _, ahead = cameras.car_axes(heading, climb, lean)
+    car, (forth, side, up, wide, aim_forth, aim_side) = np.array([x, height, y]), place
+    at = car + forth * ahead + side * right + np.array([0.0, up, 0.0])
+    way = car + aim_forth * ahead + aim_side * right + np.array([0.0, AIM_UP_M, 0.0]) - at
+    down = np.degrees(np.arctan2(-way[1], np.hypot(way[0], way[2])))
+    return cameras.Shot(tuple(map(float, at)), (float(down), float(np.degrees(np.arctan2(way[0], way[2]))), 0.0), wide, 0.3)
 
 
 def picture(app) -> Image.Image:

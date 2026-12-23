@@ -26,7 +26,7 @@ New physics applies to `f1-2025-calibrated` and the new `f1-2026`. `f1` and `f1-
 - Single brake discs with telemetry.
 - Opt-in effects: fuel that moves the weight (`fuel_tank`), damage on the side that was hit (`sided_damage`), body roll over a kerb (`body_roll`) and lock-ups (`Realism(lock_ups=True)`).
 - `tools/check_power.py`, `tools/fit_tyre_roads.py` and `tools/lapping_study.py`.
-- README pictures of night races, the helicopter camera and the onboard view, and a 20 s film of Spielberg, Sakhir and Singapore (`docs/images/race-pov-battle.mp4`). `tools/readme_pictures.py` and `tools/readme_charts.py` make the pictures, the film's frames and the charts again.
+- README pictures of Monaco, night races, rain, a pit stop and the onboard view, and a 20 s film of Spielberg, Sakhir and Singapore (`docs/images/race-pov-battle.mp4`). `tools/readme_pictures.py` and `tools/readme_charts.py` make the pictures, the film's frames and the charts again.
 
 ### Changed
 - Downforce and load sensitivity follow published figures, and tyre friction is fitted again (x 0.85). Ideal laps on 23 circuits are 1.3% faster than real ones, against 3.4% in 0.1.0. Slow corners are 6% too fast, against 13%.

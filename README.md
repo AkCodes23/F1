@@ -2,7 +2,7 @@
 
 > **Version 0.2.0 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism, cloud RL training and the public API are still changing. Expect breaking changes before 1.0.
 
-![Sixteen cars of eight teams leaving the grid at the Red Bull Ring, seen from a trackside camera](docs/images/hero-banner.jpg)
+![A Mercedes and an Alpine side by side into the first corner of Monaco, the field behind them](docs/images/hero-banner.jpg)
 
 F1 RL Sim is a headless Formula 1 physics and reinforcement-learning simulator with a separate Ursina 3D viewer. You can train driving agents across real-scale circuits at more than 100,000 car-steps per second, drop them into 16-car races with pit stops and race control, and inspect every physics channel live on a pit-wall telemetry panel or in 20 Hz CSV logs.
 
@@ -16,15 +16,16 @@ In a race window, trained algorithms share a 16-car grid alongside rule-based ba
 
 Version 0.2.0, straight from the race window at high quality: trackside cameras at the start in Spielberg and at night in Sakhir, a chase through Singapore, and an onboard at 270 km/h. All 16 cars have rule-based drivers with `--aggressive`. Frames were rendered one by one, so the film says nothing about frame rate. [Watch the full film (20 s, 1280x720, 6.1 MB)](docs/images/race-pov-battle.mp4).
 
-![A Ferrari accelerating along the pit wall at Spielberg, with timing tower, track map and a slipstream worth 14% of its drag](docs/images/race-spielberg.jpg)
+| | |
+| --- | --- |
+| ![An Aston Martin on the exit kerb at Spielberg, in front of a full grandstand](docs/images/race-spielberg.jpg) | ![A Ferrari and a McLaren on the main straight of Sakhir at night](docs/images/race-sakhir.jpg) |
+| First corner at Spielberg | Night race at Sakhir |
+| ![An Audi and a Ferrari in the rain in Montreal, spray hiding the cars behind](docs/images/race-rain.jpg) | ![A McLaren in its box with the whole crew at work](docs/images/race-pit-stop.jpg) |
+| Rain and spray in Montreal | A tyre change at Spielberg |
+| ![Chase camera behind an Alpine at night in Singapore](docs/images/race-singapore.jpg) | ![Onboard with a Williams at 262 km/h, an Aston Martin alongside](docs/images/race-onboard.jpg) |
+| Chase camera in Singapore | Onboard, with timing tower and track map |
 
-![The first metres of a night race at Sakhir, with garages, floodlights and the live timing tower](docs/images/race-sakhir.jpg)
-
-![Night race in Singapore from the chase camera, with lit towers behind the walls and a queue of cars ahead](docs/images/race-singapore.jpg)
-
-![Helicopter view of cars crossing the start line in Singapore](docs/images/race-helicopter.jpg)
-
-![Onboard with a Williams at 262 km/h in Spielberg, steering wheel display and an Aston Martin alongside](docs/images/race-onboard.jpg)
+Every picture is a frame of the race window at high quality; `tools/readme_pictures.py` takes them again.
 
 ### In-sim pit-wall telemetry
 
