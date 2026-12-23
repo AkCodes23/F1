@@ -9,17 +9,8 @@ from .widgets import Label, Panel, Shape
 
 BAR_H, GROUP_GAP, TOP_LAYER = 40.0, 8.0, 40
 MENU_COLUMNS, CELL_W, CELL_H = 3, 330.0, 44.0
-KEY_W, KEY_ROW_H, HELP_W = 190.0, 32.0, 620.0
 BANNER_H, BANNER_Y = 46.0, 92.0
 BANNERS = {"flag": (style.AMBER, style.DARK_TEXT), "green": (style.GREEN, style.DARK_TEXT), "penalty": (style.RED, style.PAPER)}
-VIEW_KEYS = (("Click a car or its row", "see it from on board"), ("Click the lap counter", "other columns on the timing board"), ("C", "on board, chase or trackside view"), ("Tab", "next car"),
-             ("T", "telemetry"), ("P or 1 to 0", "telemetry page"), ("L", "racing line and braking points"),
-             ("- and +", "playback speed"), ("M", "circuits"), (", and .", "previous and next circuit"),
-             ("Amber dot", "the rule-based helper drives for this AI now"), ("R", "start again, or the next race"), ("H", "this list"), ("Esc", "close, or quit"))
-DRIVE_KEYS = (("W or Up", "throttle"), ("S, Down or Space", "brake"), ("A D or Left Right", "steer"))
-BOX_KEYS = (("B", "call for new tyres"), ("E", "battery: last the race, full power or recharge"))
-TAKE_KEYS = (("G", "drive the car you follow, or give it back"), ("V", "choose the weather"), ("K", "see the last pit stop again, then earlier ones"))
-PAD_KEYS = (("Gamepad", "left stick steers, triggers drive and brake"),)
 
 
 class Toolbar(Panel):
@@ -80,20 +71,6 @@ class CircuitMenu(Panel):
         self.visible = False
 
     enabled = Panel.visible
-
-
-class Help(Panel):
-    def __init__(self, drives: bool, can_box: bool, can_take: bool = False):
-        keys = ((*DRIVE_KEYS, *(BOX_KEYS if can_box else ()), *PAD_KEYS) if drives else ()) + (TAKE_KEYS if can_take else ()) + VIEW_KEYS
-        size = (HELP_W, len(keys) * KEY_ROW_H + 92)
-        super().__init__("help", (0.5, 0.5), (-size[0] / 2, -size[1] / 2), size, TOP_LAYER)
-        Shape().rect(0, 0, *size, style.INK_SOLID, style.RADIUS).node(self.root)
-        Label(self.root, 28, 38, 26, "Keys", face="bold")
-        for k, (key, does) in enumerate(keys):
-            y = 84 + k * KEY_ROW_H
-            Label(self.root, 28, y, 18, key, style.AMBER, width=KEY_W)
-            Label(self.root, 28 + KEY_W + 20, y, 18, does, width=HELP_W - KEY_W - 70)
-        self.visible = False
 
 
 class Banner(Panel):

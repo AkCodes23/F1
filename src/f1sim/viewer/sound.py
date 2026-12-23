@@ -18,7 +18,7 @@ from f1sim.track.road import KERB_WIDTH_M
 from . import cameras
 from .settings import load_settings, save_settings
 from .sound_bank import sound_files
-from .sound_mix import CarSound, Ear, Mixer, Voice
+from .sound_mix import CarSound, Ear, Mixer, Voice, guns
 
 ABOARD = {cameras.ONBOARD: 1.0, cameras.CHASE: 0.75, cameras.TRACKSIDE: 0.0}
 VOLUME_STEP, FIRST_VOLUME = 0.1, 0.7
@@ -109,8 +109,10 @@ class Loudspeakers:
 
 
 def loudspeakers() -> Loudspeakers | None:
-    """None without an audio device."""
+    """None without an audio device, and for pictures made without a window."""
     window = getattr(builtins, "base", None)  # panda3d puts it there
+    if window is not None and window.windowType != "onscreen":
+        return None
     manager = next(iter(getattr(window, "sfxManagerList", None) or []), None)
     if manager is None or not manager.isValid():
         return None
@@ -128,6 +130,7 @@ class Sound:
         self.muted, self.speakers = bool(saved.get("muted", False)), speakers
         self.mixer, self._was, self._now = Mixer(), None, None
         self._of, self._t, self._rain, self._heard = None, None, 0.0, ""
+        self._stops: dict[int, float] = {}    # how far each stop in the pits had come
 
     @property
     def text(self) -> str:
@@ -160,6 +163,8 @@ class Sound:
         length = sim.tracks[0].length
         to_line = min(sim.s[me], length - sim.s[me])
         voices, shots = self.mixer.mix(cars[me], others, ear, dt, self._rain, 0.25 + 0.75 * float(np.exp(-(to_line / CROWD_M)**2)))
+        if getattr(view, "crews", None):
+            shots += guns(ear, self._stops, view.crews.film.now, cars)
         heard = view.session.radio_line(me) if hasattr(view.session, "radio_line") else ""
         if heard and heard != self._heard:
             shots.append(Voice("radio", 0.10))

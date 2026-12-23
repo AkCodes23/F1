@@ -1,4 +1,4 @@
-"""What the person chose and wants to find again: volume, size of the track map, and the steering wheel's calibration.
+"""What the person chose and wants to find again: volume and mute.
 
 One small JSON file in the home folder, or where F1SIM_SETTINGS points. A file that cannot be read counts as empty, and
 one that cannot be written is not an error: the choices then last until the window closes.

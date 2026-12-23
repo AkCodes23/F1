@@ -5,13 +5,16 @@ from ursina import window
 
 from f1sim.track.road import reference_lap
 
-from . import style
-from .controls import Banner, CircuitMenu, Help, Notice, Toolbar
+from . import cameras, style
+from .cockpit import Cockpit
+from .controls import Banner, CircuitMenu, Notice, Toolbar
 from .driver_panel import DriverPanel
+from .key_help import KeyHelp
 from .pitwall import TOP, PitWall
 from .session import HumanSession
 from .timing import OUT, PIT, RACING, Row, announcement, at_rest, clock, lap_text, rows_of
 from .tower import Tower
+from .track_map import TrackMap
 from .weather_menu import WeatherMenu
 from .widgets import Panel, screen_width
 
@@ -28,7 +31,8 @@ class Hud:
         session = self.session = view.session
         self.view, self.can_box = view, hasattr(session, "pit_request")
         self.tower = Tower(title, session.sim.n_cars, view.tints, view.look_from, tall=not hasattr(session, "tower"))
-        self.driver = DriverPanel()
+        self.driver, self.cockpit, self.swapped = DriverPanel(), Cockpit(), set()
+        self.map = TrackMap(view, view.tints)
         self.wall = PitWall(session.telemetry, session.labels, page, TOP + below)
         self.weather = WeatherMenu(self._pick_weather) if hasattr(session, "pick_weather") else None
         self._make_controls()
@@ -55,7 +59,22 @@ class Hud:
         if self.weather:
             actions["Weather"] = self.toggle_weather
         self.bar = Toolbar(actions)
-        self.help = Help(drives, drives and self.can_box, "Drive" in actions)
+        self.help = KeyHelp(view)
+
+    def swap_instruments(self) -> None:
+        """The steering wheel in place of the short panel, or the other way round, for the present kind of view."""
+        self.swapped ^= {self._aboard}
+
+    @property
+    def _aboard(self) -> bool:
+        """Whoever drives, or looks from the car, sees the steering wheel unless it was swapped."""
+        return self.view.followed == self.view.player or self.view.view == cameras.ONBOARD
+
+    def _arrange_instruments(self) -> None:
+        wheel = self._aboard not in self.swapped if self._aboard else self._aboard in self.swapped
+        self.cockpit.visible, self.driver.visible = wheel, not wheel
+        shown = self.cockpit if wheel else self.driver
+        self.map.place(self.tower.y + self.tower.size[1] if self.tower.visible else style.EDGE, self.wall.visible, (shown.x, shown.y), screen_width())
 
     def change_driver(self) -> None:
         """The person took a car or gave it back."""
@@ -87,7 +106,7 @@ class Hud:
     def panels(self) -> list[Panel]:
         """From the one on top to the one at the back."""
         return [self.loading, self.hint, self.radio, self.menu, self.help, *([self.weather] if self.weather else []), self.banner, self.bar, self.wall,
-                self.driver, self.tower]
+                self.cockpit, self.driver, self.map, self.tower]
 
     def refresh(self, force: bool = False) -> None:
         """After the simulation moved on."""
@@ -102,7 +121,7 @@ class Hud:
         if now:
             row = next(row for row in self.rows if row.car == view.followed)
             now = now if session.telemetry.live[view.followed] else at_rest(now)
-            self.driver.show(row, now, view.tints[view.followed], self._words(row))
+            (self.cockpit if self.cockpit.visible else self.driver).show(row, now, view.tints[view.followed], self._words(row))
         self.wall.refresh(view.followed, force)
         heard = session.radio_line(view.followed) if hasattr(session, "radio_line") else ""
         self.radio.show(f"Radio: {heard}" if heard else "")
@@ -142,6 +161,11 @@ class Hud:
             for panel in self.panels:
                 panel.arrange()
         view = self.view
+        self._arrange_instruments()
+        self.map.advance()
+        if self.cockpit.visible:
+            c, blend = view.followed, view.play.blend
+            self.cockpit.turn(view.before[c, 6] + blend * (view.now[c, 6] - view.before[c, 6]))
         chosen = {view.view} | ({"Telemetry"} if self.wall.visible else set()) | ({"Keys"} if self.help.visible else set())
         if getattr(self.session, "player_called", False):
             chosen.add("Box")

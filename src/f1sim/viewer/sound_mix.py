@@ -26,6 +26,7 @@ OVERRUN_RPM = 8000.0               # below this the exhaust does not crackle
 SQUEAL_DEG = (3.0, 7.0)            # slip angle at which tyres begin to be heard and are loudest; 3 is the 90th percentile of a race [M]
 RAIN_FULL_MMH = 12.0
 HIT_EVERY_S = 0.6                  # cars that rub together knock once, not in every step
+GUN_S = 0.15                       # a wheel gun begins this long before its nut is off, or tight [E]
 FULL_PEDAL = 0.02                  # above this the throttle counts as pressed
 
 
@@ -168,6 +169,20 @@ class Mixer:
             rate, pan, level = car.rpm / FAR_LOOP * doppler(ear, car, metres), _pan(ear, car), fall_off(metres) * muffled
             for kind, loud in (("on", 0.36 * car.throttle**0.7), ("off", 0.20 * (1 - car.throttle))):
                 voices[f"car {k} {kind}"] = Voice(f"engine_{kind}_{FAR_LOOP:.0f}", loud * level, rate, pan)
+
+
+def guns(ear: Ear, before: dict, crews, cars: list[CarSound]) -> list[Voice]:
+    """One shot for each nut that a crew begins to loosen or to tighten since the last call. `before`: time of each car's stop
+    then, which this brings up to date. `crews`: those of stop_replay.py."""
+    shots, now = [], {crew.car: crew.t for crew in crews}
+    for crew in crews:
+        car, was = cars[crew.car], before.get(crew.car, crew.t)
+        level = 0.5 * fall_off(float(np.hypot(np.hypot(car.x - ear.x, car.y - ear.y), car.up - ear.up)))
+        shots += [Voice("gun", level, 1.0 + 0.04 * k, _pan(ear, car)) for k, wheel in enumerate(crew.work.wheels)
+                  for begins in (wheel.nut_off - GUN_S, wheel.tight - GUN_S) if was < begins <= crew.t and level > SILENT]
+    before.clear()
+    before.update(now)
+    return shots
 
 
 def _pan(ear: Ear, car: CarSound) -> float:

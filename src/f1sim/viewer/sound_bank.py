@@ -165,11 +165,22 @@ def radio() -> np.ndarray:
     return _unit(tone * np.clip(np.minimum(t, 0.16 - t) / 0.004, 0, 1), 0.6)
 
 
+def gun() -> np.ndarray:
+    """A wheel gun: compressed air, and a hammer that strikes the nut faster and faster."""
+    seconds = 0.32
+    t = np.arange(int(seconds * RATE)) / RATE
+    strikes, pulses = np.cumsum(np.linspace(1 / 38, 1 / 62, 12)), np.zeros(len(t))    # blows a second at the start and at the end [E]
+    pulses[(strikes[strikes < seconds] * RATE).astype(int)] = 1.0
+    ring = _wrap(pulses, _pipe(((980.0, 5.0, 1.0), (2350.0, 3.0, 0.8), (4700.0, 1.2, 0.5))))
+    air = _band(_rng("gun").normal(size=len(t)), 1800, 9000)
+    return _unit((_unit(ring, 1.0) + 0.5 * _unit(air, 1.0)) * np.minimum(t / 0.01, 1) * np.minimum((seconds - t) / 0.04, 1))
+
+
 LOOPS = {**{f"engine_on_{rpm:.0f}": (lambda rpm=rpm: engine(rpm, True)) for rpm in ENGINE_RPM},
          **{f"engine_off_{rpm:.0f}": (lambda rpm=rpm: engine(rpm, False)) for rpm in ENGINE_RPM},
          "turbine": turbine, "motor": motor, "squeal": squeal, "wind": wind, "road": road, "kerb": kerb, "loose": loose,
          "rain": rain, "crowd": crowd}
-SHOTS = {"shift": shift, "radio": radio, "hit": lambda: _burst(0.35, 40, 1400, 55, "hit"),
+SHOTS = {"shift": shift, "radio": radio, "gun": gun, "hit": lambda: _burst(0.35, 40, 1400, 55, "hit"),
          **{f"crackle_{k}": (lambda k=k: _burst(0.07, 200, 3500, 5 + 3 * k, f"crackle {k}")) for k in range(3)}}
 ALL = {**LOOPS, **SHOTS}
 
