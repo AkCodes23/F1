@@ -9,7 +9,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 import numpy as np
-from panda3d.core import LVecBase4f, SamplerState
+from panda3d.core import SamplerState, TransparencyAttrib
 from ursina import Entity, Texture
 
 from f1sim.race.control import SAFETY_CAR
@@ -64,13 +64,20 @@ def _side(side: int) -> list[Solid]:
     for z in (WHEELBASE_M / 2 + 0.05, 0.05 - WHEELBASE_M / 2):
         arch = turned([(0.0, 0.0), (0.0, 0.405), (0.0, 0.405), (-0.10, 0.415)], 28, HOLE)
         rim = turned([(-0.03, 0.43), (0.012, 0.425), (0.012, 0.402), (-0.06, 0.400)], 28, PAINT)
-        for ring in (arch, rim):
+        for ring in map(_tucked_in, (arch, rim)):
             made.append(moved(ring if side > 0 else mirrored(ring), (side * 0.972, made_of.WHEEL_RADIUS_M + 0.01, z)))
     made += [box((side * 0.72, 0.60, 2.10), (0.30, 0.07, 0.16), LAMP), box((side * 0.74, 0.76, -2.14), (0.34, 0.07, 0.08), TAIL),
              body([(0.40, side * 1.05, 0.94, 0.10, 0.055, 0.055, 3, 3), (0.52, side * 1.04, 0.94, 0.09, 0.05, 0.05, 2.6, 2.6), (0.58, side * 1.03, 0.94, 0.04, 0.02, 0.02, 2, 2)], 12, 4, PAINT),
              rod([(side * 0.80, 0.86, 0.50), (side * 0.98, 0.92, 0.47)], 0.03, 0.012, 6, CARBON),
              box((side * 0.955, 0.20, 0.0), (0.06, 0.09, 1.75), CARBON), box((side * 0.45, 0.24, -2.27), (0.10, 0.07, 0.06), made_of.METAL)]
     return made
+
+
+def _tucked_in(ring: Solid) -> Solid:
+    """An arch: the part of the ring below the axle goes inside the body, which is narrower there."""
+    low = np.clip(-ring.vertices[:, 1:2] / 0.12, 0, 1)
+    inside = ring.vertices - low * (0.22, 0.0, 0.0)
+    return ring._replace(vertices=np.column_stack([inside[:, 0], np.maximum(inside[:, 1], -0.14), inside[:, 2]]))
 
 
 def _spoiler() -> list[Solid]:
@@ -125,7 +132,9 @@ class SafetyCar:
         self.model = plain_model(solids(), (BODY_RGB, TRIM_RGB), hubs(), LENGTH_M, WIDTH_M)
         mesh, uvs = words()
         self.words = to_entity(mesh, 1, uvs=uvs, texture=words_picture(), parent=self.model)
-        self.words.model.setTransparency(True)
+        self.words.setShader(self.words.shader._shader, 6)      # over that of the car, which it hangs on
+        self.words.setTransparency(TransparencyAttrib.MAlpha)
+        self.words.setDepthOffset(2)
         self.model.enabled = False
         line = getattr(view.session, "racing_line", None)
         self._offset = (lambda s: 0.0) if line is None else lambda s: float(np.interp(s, line.station_s, line.offset, period=view.track.length))

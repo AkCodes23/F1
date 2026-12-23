@@ -11,9 +11,9 @@ from . import quality
 from .floodlights import pools
 from .look import Look, linear, look_of, overcast
 
-FLOOD_REACH_M = 34.0      # beyond the road's edge the light falls off over about this distance [E]
+FLOOD_REACH_M = 24.0      # beyond the road's edge the light falls off over about this distance [E]
 MAP_POINTS, MAP_ROOM_M = 1024, 120.0
-UNEVEN = 0.38             # how much darker it is between two masts [E]
+UNEVEN = 0.48             # how much darker it is between two masts [E]
 NOBODY = np.zeros((0, 2))
 SIGHT_M = 9000.0          # in clear weather
 _told: tuple[Look, float] | None = None

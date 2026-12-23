@@ -77,9 +77,13 @@ vec3 mirrored_sky(vec3 way, float blur, vec3 world) {   // what polished paint s
     return seen;
 }
 
+vec3 shoulder(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+
 vec3 on_film(vec3 light) {   // exposure and the shoulder of a camera, to screen colours
     vec3 x = light * flood.y * 0.66;
-    x = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+    float most = max(max(x.r, x.g), max(x.b, 1e-5));
+    vec3 hue = x / most * shoulder(vec3(most)).r;      // keeps a red a red, where three separate curves make it pink
+    x = mix(shoulder(x), hue, 0.6);
     x = pow(x, vec3(1.0 / 2.2));
     return clamp(mix(vec3(dot(x, vec3(0.30, 0.59, 0.11))), x, 1.12), 0.0, 1.0);
 }

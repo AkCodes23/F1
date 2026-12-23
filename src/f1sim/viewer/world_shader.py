@@ -65,7 +65,7 @@ void main() {
         float blades = mix(0.5, fine.r, near) * 0.75 + wide.r * 0.35 + huge.b * 0.35;
         float stones = mix(0.5, fine.g, near) * 0.9 + wide.b * 0.25 + huge.b * 0.25;
         albedo = pow(own.rgb, vec3(2.2)) * mix(0.35 + 1.0 * stones, 0.18 + 1.15 * blades, grass);
-        albedo = mix(albedo, mix(vec3(dot(albedo, vec3(0.30, 0.59, 0.11))), albedo, 0.80) * 0.80, grass);
+        albedo = mix(albedo, mix(vec3(dot(albedo, vec3(0.30, 0.59, 0.11))), albedo, 0.58) * vec3(0.86, 0.80, 0.66), grass);
         albedo = mix(albedo, albedo * vec3(1.35, 1.12, 0.75), grass * smoothstep(0.52, 0.80, huge.b) * 0.6);    // dry patches
         if (grey > 0.5) albedo = pow(own.rgb * vec3(1.02, 1.0, 0.97), vec3(2.2)) * (0.34 + 0.30 * mix(0.5, fine.r, near) + 0.22 * wide.b + 0.10 * huge.g);  // painted or bare asphalt
         normal = normalize(mix(facet, up, 0.55) + vec3(fine.r - 0.5, 0.0, fine.g - 0.5) * (0.5 * near * (1.0 - grey)));
