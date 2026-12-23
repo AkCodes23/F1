@@ -8,7 +8,7 @@ from f1sim.car.team_cars import SAME, TEAM_CARS, TeamCar
 from f1sim.race.roster import TEAMS, driver_gaps, field_cars
 from f1sim.sim.batch import BatchSim
 from f1sim.sim.expert import ExpertDriver, Plan
-from f1sim.sim.own_plans import fit_plans, limits_of, road_under, speeds_on
+from f1sim.sim.own_plans import fit_plans, limits_of, road_under, sharp_limits_of, sharp_speeds_on, speeds_on
 from f1sim.sim.team_cars import TeamCars
 from f1sim.track.road import load_road
 
@@ -71,7 +71,7 @@ def test_impossible_cars_are_refused():
 
 def test_the_compiled_plan_is_the_plan_of_the_expert():
     road, plan = load_road("Spielberg", CAR), Plan("Spielberg", CAR, 0.9)
-    v, a, _ = speeds_on(plan.line, road_under(road, CAR, plan.line), limits_of(CAR), 0.9)
+    v, a, _ = sharp_speeds_on(plan.line, road_under(road, CAR, plan.line), sharp_limits_of(CAR), 0.9)   # the corrected car's driver
     assert np.abs(v - plan.speed).max() < 0.15 and np.abs(a - plan.accel).max() < 1.0
 
 
