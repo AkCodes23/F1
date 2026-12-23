@@ -15,6 +15,7 @@ from .paths import LEFT, LINE, RIGHT
 OVERLAP_M, NEARLY_M = 6.0, 11.0        # along the road: beside, and beside if it is also on other ground
 IN_WAY_M = 2.3             # closer sideways than this, a car ahead blocks the way
 MOVE_S = 0.7               # s that a car needs to be out of the one ahead's way [E]
+GO_ROUND_MPS = 35.0        # below this a driver steers round a car that is breaking down also while he brakes [E]
 SETTLED_S = 1.0            # s before a braking point by which a move has to have begun [E]
 MEET_BEFORE_S = 1.5        # ...from this long before a braking point: elsewhere there is time to sort it out [E]
 MEET_S = np.linspace(0.2, 1.4, 5)      # s ahead at which a driver checks that its path stays clear of another car's [E]
@@ -26,7 +27,8 @@ class PathChoice:
     def _choose(self, c: int, others: np.ndarray, ahead: np.ndarray) -> int:
         """The path to take now. It only changes while the tyres have grip to spare, as before a braking zone."""
         wanted = self._wanted(c, others, ahead)
-        if not self._calm[c] or self._closing is not None and self._closing.stays(c, others, ahead, wanted):
+        slow = self.race.sim.v[c] < GO_ROUND_MPS and any(self._parking[o] and ahead[o] > 0 for o in others)   # braking behind one that breaks down
+        if not (self._calm[c] or slow) or self._closing is not None and self._closing.stays(c, others, ahead, wanted):
             return self.expert.path[c]
         return wanted
 
@@ -46,7 +48,8 @@ class PathChoice:
             return LEFT if sim.lateral[c] > 0.5 * (sim.left[c] - sim.right[c]) else RIGHT
         if self._for_pits(c):
             return LEFT if self.race.pits.lane.side > 0 else RIGHT
-        wrecks = [o for o in others if self._stranded[o] and ahead[o] > -OVERLAP_M]
+        # One that has broken down is passed as soon as it is seen to, not followed until it stands.
+        wrecks = [o for o in others if (self._stranded[o] or self._parking[o]) and ahead[o] > -OVERLAP_M]
         if wrecks:  # one after the other: there may be no path that is clear of all
             nearest = min(ahead[o] for o in wrecks)
             return self._round(now, [o for o in wrecks if ahead[o] < nearest + OVERLAP_M])
@@ -135,8 +138,10 @@ class PathChoice:
 
     def _round(self, now: int, wrecks: list[int]) -> int:
         """The path that keeps furthest from stranded cars; the present one if it is clear of them."""
-        room = {path: min(abs(self.race.sim.lateral[o] - self.paths.lateral(path, self.race.sim.s[o])) for o in wrecks)
-                for path in (LINE, LEFT, RIGHT)}
+        sim = self.race.sim
+        stands = {o: self.paths.lateral(self.expert.path[o], sim.s[o]) if self._parking[o] and not self._stranded[o] else sim.lateral[o]
+                  for o in wrecks}      # one that still rolls goes to its side of the road
+        room = {path: min(abs(stands[o] - self.paths.lateral(path, sim.s[o])) for o in wrecks) for path in (LINE, LEFT, RIGHT)}
         return now if room[now] > IN_WAY_M else max(room, key=room.get)
 
     def _straight(self, c: int, seconds: float = STRAIGHT_S) -> bool:

@@ -26,6 +26,7 @@ SETTLED_S = 1.6        # s before the braking point after which nobody starts to
 MOVE_S = 0.7           # s to be out of the way
 SAFE_S = 1.2           # the car behind must not arrive sooner than this while the one ahead moves over [E]
 EASE, LIFT = -1.5, -10.0 # m/s^2 while the other goes by: up to ~1g off-throttle aero+engine lift [P]/[E]
+NOSE_TO_TAIL_M, LET_BY_S = 28.0, 2.5  # m from middle to middle and two lengths more, and s in which such a car is let by [E]
 FORGET_S = 2.0         # s: with the other car further back than this, the matter is closed [E]
 BACK_M = 15.0          # with the other car further back than this at a corner, and not there within CROSS_S, the line is used again [E]
 BACK_S = 0.6           # s: ...or than this. A car this near is about to go by, also where neither is much faster (Spielberg, turn 6) [E]
@@ -128,10 +129,13 @@ class GivingWay:
         if self.side[c] == LINE:
             return np.inf
         sim = self._drivers.race.sim
-        clear = abs(sim.lateral[c] - self._drivers.paths.lateral(LINE, sim.s[c])) > IN_WAY_M
+        beside = abs(sim.lateral[c] - sim.lateral[self.whom[c]]) > IN_WAY_M     # the other has pulled out as well
+        clear = beside or abs(sim.lateral[c] - self._drivers.paths.lateral(LINE, sim.s[c])) > IN_WAY_M
         if not clear:
             return np.inf
         back = max(-self._drivers.control.ahead[c, self.whom[c]], 0.0) + 2 * sim.car.length
         left = max(self._drivers._corners.ahead_of(sim.s[c])[0] / max(sim.v[c], 1.0) - 1.0, 1.0)
+        if back < NOSE_TO_TAIL_M:     # it sits right behind: no reason to go on like that to the end of a long straight
+            left = min(left, LET_BY_S)
         closing = sim.v[self.whom[c]] - sim.v[c]
         return float(np.clip(-2 * (back - closing * left) / left**2, LIFT, EASE))
