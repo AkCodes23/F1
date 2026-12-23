@@ -179,6 +179,34 @@ def test_wake_is_smooth_bounded_and_fades():
     assert (np.diff(both[behind], axis=0) >= -1e-12).all()
 
 
+def test_the_long_tow_reaches_a_car_two_seconds_behind_and_keeps_the_published_dirty_air():
+    p, length = wake.ERAS["2025"], np.full(2, 5000.0)
+
+    def air(gap, side=0.0):
+        s = np.array([100.0, 100.0 + gap]) % 5000
+        drag, down = wake.wake_effect(s, np.array([0.0, side]), np.zeros(2, int), np.ones(2, bool), length, p, tow=wake.TOW)
+        assert drag[1] == down[1] == 1.0 or gap <= 0
+        return drag[0], down[0]
+
+    assert air(10.0)[1] == pytest.approx(1 - p.downforce_loss_10m) and air(20.0)[1] == pytest.approx(1 - p.downforce_loss_20m)
+    assert 0.09 < 1 - air(10.0)[0] < 0.12 and 0.015 < 1 - air(160.0)[0] < 0.03   # 160 m: two seconds at 290 km/h
+    assert wake_pair(160.0, params=p)[0][0] == 1.0                               # without it there is nothing left there
+    both = np.array([air(g) for g in np.arange(6.0, 480.0, 0.5)])
+    assert (np.diff(both, axis=0) >= -1e-12).all() and (both[-20:] == 1).all()
+    assert (both[both[:, 0] < 1][:, 1] <= both[both[:, 0] < 1][:, 0] + 1e-12).all()  # slower air never costs less downforce than drag
+    assert air(-5.0) == (1.0, 1.0) and air(160.0, side=40.0)[0] > 0.999
+
+
+def test_only_the_strongest_wake_counts_with_the_long_tow_too():
+    s, rng = np.array([0.0, 30.0, 90.0, 260.0, 300.0]), np.random.default_rng(3)
+    side, length = rng.normal(0, 3, 5), np.full(5, 5000.0)
+    drag, down = wake.wake_effect(s, side, np.zeros(5, int), np.ones(5, bool), length, wake.ERAS["2025"], tow=wake.TOW)
+    for a in range(5):
+        alone = np.array([wake.wake_effect(s[[a, b]], side[[a, b]], np.zeros(2, int), np.ones(2, bool), length[:2],
+                                           wake.ERAS["2025"], tow=wake.TOW) for b in range(5) if b != a])[:, :, 0]
+        assert (drag[a], down[a]) == pytest.approx(tuple(alone.min(axis=0)))
+
+
 def test_wake_falls_off_sideways_evenly():
     down = [wake_pair(12.0, side)[1][0] for side in (0, 1, 2, 4, 8)]
     assert (np.diff(down) > 0).all() and down[-1] > 0.999

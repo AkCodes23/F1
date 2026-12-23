@@ -25,8 +25,8 @@ from .wheels import WheelParams, Wheels
 
 
 # Share of the slipstream's drag saving that the brake ducts lose as air. A 2025 car keeps 0.65 of its downforce 10 m behind another
-# [R, race/wake.py], so its nose meets air of 0.8 of the speed; that cools 0.84 as well, where 0.18 of the drag is saved [E]
-BRAKE_WAKE = 0.9
+# [R, race/wake.py], so its nose meets air of 0.8 of the speed; that cools 0.84 as well, where 0.10 of the drag is saved (race/wake.py, TOW) [E]
+BRAKE_WAKE = 1.5
 # What full_race.py adds for the corrected cars; the simulator that drivers are trained in has none of it (rl/racing_sim.py). Without
 # `body_roll`: kerbs then cost the driver's lap of Spielberg 0.4 to 0.7 s [M], and no public data says that they should
 IN_RACES = dict(split_yaw=True, dirty_air_heating=True, fuel_tank=True, sided_damage=True, dirty_air_brakes=True)

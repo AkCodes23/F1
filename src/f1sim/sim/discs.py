@@ -103,7 +103,7 @@ class Discs(Effect):
         p = self.params
         self.flow = (1 + p.duct_air * self.duct) * (1.0 if self._sky is None else self._sky.weather.cooling)
         if p.dirty_air:
-            self.flow *= np.maximum(1 - p.dirty_air * np.clip(1 - cond[:, DRAG], 0.0, 1.0), 0.0)[:, None]
+            self.flow *= np.maximum(1 - p.dirty_air * np.clip(1 - sim.cond[:, DRAG], 0.0, 1.0), 0.0)[:, None]  # the wake alone, not wind or thin air
         cond[:, DRAG] *= 1 + p.duct_drag * self.duct.mean(axis=1)
         self._cond = cond
 

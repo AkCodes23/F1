@@ -652,3 +652,30 @@ changes came late. Ideal laps on eight circuits (Spielberg, Silverstone, Melbour
 - **Races:** 8 wet races with 16 cars each way (Melbourne, Silverstone). Running or finished at the end: 110 of 128 cars now, 107 before. No difference.
 - **Not changed:** how much grip a depth of water takes (`sim/weather.py`), which real data here cannot give, and what the pit wall believes
   (`race/strategy.py`). Its table agrees within 0.5% for treaded tyres up to 1 mm and is up to 3% too kind to slicks on a wet road.
+
+## Slipstream (2026-12-23)
+
+No public figure says how much drag a modern car saves behind another, so `race/wake.py` had estimates that ended at 150 m. Speeds at the timing
+points of 70 races of 2023 to 2025 (data: OpenF1) decide it. Every lap gives the speed at a point and the gap to the car that passed it before.
+Compared with the same driver's laps with more than 5 s of free road in the same race, corrected for the fuel that is burned:
+
+| Fast points (over 280 km/h), gap in s | 0.8 to 1 | 1.2 to 1.5 | 1.5 to 2 | 2 to 2.5 | 2.5 to 3 | 3 to 4 | 4 to 6 |
+|---|---|---|---|---|---|---|---|
+| Car ahead, median gain in km/h | with DRS | 2.1 | 1.9 | 1.4 | 1.3 | 0.9 | 0.3 |
+| Control: free road ahead, a car that close behind | -0.5 | -0.7 | -0.4 | -0.2 | -0.2 | 0.0 | 0.0 |
+
+- **It is the air, not the effort [M]:** a driver who is chased but has free road ahead gains nothing.
+- **DRS is kept out:** gaps below 1.2 s count only at six points where the flap is shut (Monza, Suzuka, Yas Marina, Lusail, Budapest, Jeddah).
+- **Fit [F]:** the drag loss is 0.15 x (1 + gap / 20 m)^-0.9. Ideal laps of the calibrated car behind another, at 14 points, mean km/h:
+
+| Gap, s | 0.45 | 0.9 | 1.35 | 2.25 | 3.5 |
+|---|---|---|---|---|---|
+| Real | 1.5 | 2.2 | 2.3 | 1.2 | 0.9 |
+| New | 2.7 | 2.2 | 1.9 | 1.3 | 0.9 |
+
+  The old wake gave about 0.4 at 1.35 s and nothing from 2 s on, but around 5 at 0.45 s at most points.
+- **What stays open:** strength and power trade off (0.13 with 0.8 and 0.17 with 0.95 fit as well). Wind and cars that drive beside the wake are in the
+  real medians, while the fit has the cars in line in still air, so the pure tow is a little stronger. Below 0.6 s only few points say
+  anything. Gains above 1 s behind may include battery that the attacker saved. For the 2026 car it is an estimate: it has not been measured.
+- **Dirty air:** cars that follow are slower through slow points too (2 km/h at 1 s, 1 at 2.5 s), but a car stuck behind a slower one looks the
+  same, so this was not used. The published losses at 10 m and 20 m stay; further back the loss equals that of the drag [P].

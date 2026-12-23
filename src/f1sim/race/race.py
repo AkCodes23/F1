@@ -50,6 +50,7 @@ class Race:
             raise ValueError("a race needs the realistic car")
         sim.free_drive = True  # going wide costs time, it does not stop the car
         self.laps, self.seed, self.wake = laps, seed, ERAS[era]
+        self.wake_tow = None  # the long tow, race/wake.py `TOW`: likewise
         self.wake_shift = 0.0  # dirty air takes more from the front: race/wake.py `axles`; full_race sets it for the corrected car
         self.wake_wind: Sky | None = None   # its crosswind carries the wakes away; likewise
         self.realism, self.starts = NOTHING, None  # human and race-day features (realism.py), off
@@ -153,7 +154,7 @@ class Race:
     def _surround(self) -> None:
         """Slipstream, dirty air and DRS permission for the coming step."""
         sim = self.sim
-        drag, down = wake_effect(sim.s, sim.lateral, self._race, ~self.absent, self._lap, self.wake, self._wake_drift())
+        drag, down = wake_effect(sim.s, sim.lateral, self._race, ~self.absent, self._lap, self.wake, self._wake_drift(), self.wake_tow)
         sim.cond[:, COND["drag"]] = drag
         if self.wake_shift:
             sim.cond[:, COND["lift_front"]], sim.cond[:, COND["lift_rear"]] = axles(down, sim.car.aero_front, self.wake_shift)

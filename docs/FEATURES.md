@@ -491,6 +491,7 @@ On for `f1-2025-calibrated`. `f1-2026` takes only the braking force; `f1` and `f
 |---|---|---|---|
 | Braking force from timed stops | `realism/stops.py`, `calibrate.py --brakes`, `car/params.py` (`brake_grip` 0.74) | 7% less braking; what it improves and what it worsens: [CALIBRATION.md](CALIBRATION.md) | [M] stops, [F] force |
 | Thin air cools less | `sim/weather.py` (`Weather.cooling`), `CoolingParams.thin_air`, `DiscParams.thin_air` | radiators and brake discs lose cooling with the density to the power 0.8: 20% in Mexico City. `full_race` opens the bodywork to make up for it (`openings_for`), at most 15% more air for 1.5% more drag | [P] |
+| Slipstream that reaches 300 m | `race/wake.py` (`TOW`), `Race.wake_tow` | drag saved 0.15 x (1 + gap / 20 m)^-0.9, downforce lost at least as much; replaces an estimate that ended at 150 m | [F] on 70 races |
 | Side wind moves the wake | `race/wake.py` (`drift`), `Race.wake_wind` | slipstream and dirty air drift by crosswind times gap over speed: 1.7 m at 30 m, 70 m/s and 4 m/s of wind | [P] |
 
 Tyres do not feel the thin air: their wear was fitted to races in the air of each circuit. The turbo at altitude is left out, too.

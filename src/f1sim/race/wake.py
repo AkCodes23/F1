@@ -24,6 +24,11 @@ the front lost most, and the front's share of the downforce fell by up to 11% at
 38% of its downforce (J. Newbon, D. Sims-Williams, R. Dominy, SAE Int. J. Passeng. Cars 10(1), 2017, Durham University):
 FRONT_SHIFT = 0.11 / 0.38 of the share per unit of downforce lost [R for that car]. That the ground effect cars of 2022-25
 shift their balance by as much is an ESTIMATE; the direction, understeer in dirty air, is what drivers of those cars report.
+
+The long tow (`tow=TOW`, used for the corrected car only): measured in 70 races of 2023-25, see docs/CALIBRATION.md, "Slipstream". On fast
+straights a car gains about 2 km/h from another 1.2 to 2.5 s ahead, 100 to 200 m, where the exponentials above have faded out. The drag loss is
+near * (1 + gap / 20 m) ** -power, with both numbers fitted [F]: 10% at 10 m, 7% at 30 m, 3% at 100 m, 2% at 200 m. Air that is slower
+costs downforce too, so there the downforce loss is never smaller than the drag loss [P]; nearer it keeps the published figures.
 """
 from __future__ import annotations
 
@@ -55,6 +60,17 @@ ERAS: dict[str, WakeParams] = {
     "2026": WakeParams(0.20, 0.10, 0.18, 0.13),
 }
 DEFAULT = ERAS["2026"]
+
+
+class Tow(NamedTuple):
+    near: float                # share of the drag lost right behind the car
+    power: float               # of the fall with distance
+    fade_start_m: float = 270.0
+    fade_end_m: float = 450.0  # further than anything that was measured, only to end the search for cars
+
+
+TOW = Tow(0.15, 0.9)
+TOW_LENGTH_M = 20.0
 FRONT_SHIFT = 0.29         # relative loss of the front's share per unit of downforce lost, see above
 
 
@@ -67,12 +83,13 @@ def axles(down: np.ndarray, front_share: float, shift: float = FRONT_SHIFT) -> t
 
 
 def wake_effect(s: np.ndarray, lateral: np.ndarray, race: np.ndarray, active: np.ndarray,
-                lap_length: np.ndarray, params: WakeParams = DEFAULT, drift: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+                lap_length: np.ndarray, params: WakeParams = DEFAULT, drift: np.ndarray | None = None,
+                tow: Tow | None = None) -> tuple[np.ndarray, np.ndarray]:
     """(drag multiplier, downforce multiplier) per car, both 1 in clean air.
 
     Distances follow the road, so a wake bends with the corner and never reaches another road.
     With several cars ahead only the strongest wake counts. `drift`: m to the left that the wake a car meets has moved for every
-    metre of gap, per following car (crosswind over speed); None for still air.
+    metre of gap, per following car (crosswind over speed); None for still air. `tow`: the long tow in place of `params` for the drag.
     """
     if not all(0 < loss < 1 for loss in params) or params[0] <= params[1] or params[2] <= params[3]:
         raise ValueError("wake losses must be between 0 and 1 and shrink with distance")
@@ -81,7 +98,7 @@ def wake_effect(s: np.ndarray, lateral: np.ndarray, race: np.ndarray, active: np
     return _wake(np.asarray(s) % lap_length, np.asarray(lateral, dtype=np.float64), drift, check_race(race),
                  np.asarray(active, dtype=np.bool_), lap_length,
                  *_decay(params.drag_loss_10m, params.drag_loss_20m),
-                 *_decay(params.downforce_loss_10m, params.downforce_loss_20m))
+                 *_decay(params.downforce_loss_10m, params.downforce_loss_20m), *(tow or Tow(0.0, 0.0, FADE_START_M, FADE_END_M)))
 
 
 def _decay(at_10m: float, at_20m: float) -> tuple[float, float]:
@@ -96,26 +113,34 @@ def _smoothstep(t):
 
 
 @njit(cache=True)
-def _wake(s, lateral, drift, race, active, lap_length, drag_0, drag_rate, down_0, down_rate):
+def _wake(s, lateral, drift, race, active, lap_length, drag_0, drag_rate, down_0, down_rate, near, power, fade_start, fade_end):
     drag, down = np.ones(len(s)), np.ones(len(s))
     cars, starts = group(race, active)
     # Most the wake can take away in each 10 m band: lets us skip cars that cannot be the strongest
-    bands = 10.0 * np.arange(int(FADE_END_M / 10.0) + 1)
+    bands = 10.0 * np.arange(int(fade_end / 10.0) + 1)
     most_drag, most_down = drag_0 * np.exp(-drag_rate * bands), down_0 * np.exp(-down_rate * bands)
+    if near > 0.0:
+        most_drag = near * (1.0 + bands / TOW_LENGTH_M) ** -power
+        most_down = np.maximum(most_down, most_drag)
     for r in range(len(starts) - 1):
         row = cars[starts[r]:starts[r + 1]]
         for a in row:
             for b in row:
                 gap = wrapped_gap(s[a], s[b], lap_length[a])
-                if gap <= 0.0 or gap >= FADE_END_M:
+                if gap <= 0.0 or gap >= fade_end:
                     continue
                 band = int(gap * 0.1)
                 if 1.0 - drag[a] >= most_drag[band] and 1.0 - down[a] >= most_down[band]:
                     continue
                 side = (lateral[b] + drift[a] * gap - lateral[a]) / (WAKE_HALF_WIDTH_M + WAKE_SPREAD * gap)
                 shape = _smoothstep(gap / FULL_WAKE_M)
-                shape *= _smoothstep((FADE_END_M - gap) / (FADE_END_M - FADE_START_M))
+                shape *= _smoothstep((fade_end - gap) / (fade_end - fade_start))
                 fall = 0.5 * side * side
-                drag[a] = min(drag[a], 1.0 - shape * drag_0 * np.exp(-fall - drag_rate * gap))
-                down[a] = min(down[a], 1.0 - shape * down_0 * np.exp(-fall - down_rate * gap))
+                if near > 0.0:
+                    slower = near * (1.0 + gap / TOW_LENGTH_M) ** -power
+                    drag[a] = min(drag[a], 1.0 - shape * slower * np.exp(-fall))
+                    down[a] = min(down[a], 1.0 - shape * max(down_0 * np.exp(-down_rate * gap), slower) * np.exp(-fall))
+                else:
+                    drag[a] = min(drag[a], 1.0 - shape * drag_0 * np.exp(-fall - drag_rate * gap))
+                    down[a] = min(down[a], 1.0 - shape * down_0 * np.exp(-fall - down_rate * gap))
     return drag, down

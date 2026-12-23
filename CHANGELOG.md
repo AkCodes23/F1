@@ -5,7 +5,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 | Line | About | State |
 | --- | --- | --- |
 | [0.3.x](#03x-reinforcement-learning-planned) | Reinforcement learning: how the drivers learn | Planned, nothing done yet |
-| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.9` |
+| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.10` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every version from `0.2.0` on is a [published release](https://github.com/AkCodes23/F1/releases).
@@ -29,6 +29,18 @@ Still to come in this line:
 
 - More car engineering: aerodynamics, brakes and power unit.
 - The opt-in car physics of `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
+
+### [0.2.10] - 2026-12-23: a slipstream that reaches as far as in real races
+
+#### Changed
+- The tow behind `f1-2025-calibrated` and `f1-2026` was an estimate that ended 150 m behind a car. It now follows speeds measured in 70 races of 2023 to 2025: weaker close up (10% less drag at 10 m, before 18%) and much longer (2% at 200 m, before nothing). Speed gained on a fast straight without DRS, 0.9, 1.35, 2.25 and 3.5 s behind: 2.2, 1.9, 1.3 and 0.9 km/h, real cars 2.2, 2.3, 1.2 and 0.9 ([docs/CALIBRATION.md](docs/CALIBRATION.md)).
+- Beyond about 60 m a car loses a little downforce too, as much as it saves drag. Closer, the published dirty-air figures stay.
+- Brakes behind another car cool as before at 10 m; their share was set again for the new tow.
+
+#### Fixed
+- A tailwind or thin air counted as another car's wake for the brakes, which then cooled less on an empty road.
+
+`f1-2025`, on which drivers were trained, keeps the old slipstream.
 
 ### [0.2.9] - 2026-12-23: rain tyres that take over when Pirelli says
 

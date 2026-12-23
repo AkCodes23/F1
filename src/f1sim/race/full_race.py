@@ -28,7 +28,7 @@ from .realism import NOTHING, RACE_DAY, Realism
 from .roster import field_cars
 from .slow_stops import SlowStops
 from .tyre_plans import stint_model
-from .wake import FRONT_SHIFT
+from .wake import FRONT_SHIFT, TOW
 
 FUEL_PER_KM, SPARE_KG = 0.34, 2.0  # kg; measured at Spielberg, and what is left at the flag [E]
 # The corrected car with RACE_DAY burnt a median 0.296 (Monza), 0.305 (Spielberg) and 0.287 kg/km (Silverstone) on green laps [M],
@@ -76,6 +76,7 @@ def full_race(track: str, cars: int, laps: int, car: str = CORRECTED, weather: W
             garage.fit(c, setup)
     if corrected:
         race.wake_shift = FRONT_SHIFT  # after the training round of 2026-12-21: understeer in dirty air
+        race.wake_tow = TOW
         race.wake_wind = next(e for e in race.sim.effects if isinstance(e, Sky))
         engine = next(e for e in race.sim.effects if isinstance(e, Cooling))
         engine.fit(slice(None), openings_for(weather.cooling, engine.params.opening_air))

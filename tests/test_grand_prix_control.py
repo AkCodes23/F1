@@ -43,6 +43,7 @@ def test_default_race_session_uses_16_cars_and_the_effects_of_races():
     cooling = next(e for e in session.sim.effects if isinstance(e, Cooling))
     assert session.sim.n_cars == 16
     assert session.race.wake_shift > 0
+    assert session.race.wake_tow is not None
     assert wheels.params.split_yaw is True
     assert cooling.params.dirty_air_temp > 0
 

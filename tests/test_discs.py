@@ -18,10 +18,11 @@ class Slipstream(Effect):
         cond[:, COND["drag"]] *= 0.8
 
 
-def braking(params=DiscParams(), speed=70.0, steer=0.0, pedal=-1.0, steps=12, before=(), setup=None):
+def braking(params=DiscParams(), speed=70.0, steer=0.0, pedal=-1.0, steps=12, before=(), setup=None, wake=1.0):
     discs = Discs(params)
     sim = BatchSim(["Monza"], 1, CAR, plain=True, wearing=True, effects=[*before, Wheels(), discs])
     sim.free_drive = True
+    sim.cond[:, COND["drag"]] = wake  # as a race sets it
     sim.fit(0, tyre_temp=100)
     sim.place(0, 100.0, speed=speed)
     if setup:
@@ -62,8 +63,13 @@ def test_the_effect_changes_nothing_on_the_road_unless_ducts_or_dirty_air_are_as
 
 
 def test_dirty_air_keeps_the_discs_hotter():
-    hot, usual = (braking(DiscParams(dirty_air=d), pedal=0.0, steps=200, before=(Slipstream(),))[1].temp[0] for d in (1.5, 0.0))
+    hot, usual = (braking(DiscParams(dirty_air=d), pedal=0.0, steps=200, wake=0.8)[1].temp[0] for d in (1.5, 0.0))
     assert np.all(hot > usual + 1)
+
+
+def test_less_drag_from_wind_or_thin_air_is_no_dirty_air_for_the_discs():
+    one, other = (braking(DiscParams(dirty_air=d), pedal=0.0, steps=50, before=(Slipstream(),))[1].temp[0] for d in (1.5, 0.0))
+    assert np.array_equal(one, other)
 
 
 def test_open_ducts_cool_the_discs_and_cost_drag():
