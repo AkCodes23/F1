@@ -1,0 +1,860 @@
+{
+ "Austin": {
+  "side": 1,
+  "garage_side": 1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 229.2,
+  "limit_end_m": 609.1,
+  "boxes_middle_m": 419.2,
+  "length_m": 733.2,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 2.3,
+  "map_shift_m": -0.29,
+  "road": {
+   "length_m": 5508.442,
+   "quarters": [
+    [
+     0.961,
+     4.022
+    ],
+    [
+     824.011,
+     165.83
+    ],
+    [
+     1556.542,
+     631.821
+    ],
+    [
+     557.07,
+     255.968
+    ]
+   ]
+  }
+ },
+ "Baku": {
+  "side": 1,
+  "garage_side": 1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 223.8,
+  "limit_end_m": 553.4,
+  "boxes_middle_m": 390.2,
+  "length_m": 642.8,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 5.2,
+  "map_shift_m": 0.0,
+  "road": {
+   "length_m": 5992.758,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     -603.954,
+     116.349
+    ],
+    [
+     -1414.907,
+     -327.244
+    ],
+    [
+     -1210.549,
+     -778.741
+    ]
+   ]
+  }
+ },
+ "Budapest": {
+  "side": -1,
+  "garage_side": -1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 408.1,
+  "limit_end_m": 788.1,
+  "boxes_middle_m": 598.1,
+  "length_m": 1015.1,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 0.0,
+  "map_shift_m": 3.98,
+  "road": {
+   "length_m": 4377.394,
+   "quarters": [
+    [
+     -2.448,
+     0.126
+    ],
+    [
+     -89.392,
+     238.49
+    ],
+    [
+     249.32,
+     1042.08
+    ],
+    [
+     498.378,
+     166.397
+    ]
+   ]
+  }
+ },
+ "Catalunya": {
+  "side": -1,
+  "garage_side": -1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 214.6,
+  "limit_end_m": 594.8,
+  "boxes_middle_m": 404.7,
+  "length_m": 986.0,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 0.0,
+  "map_shift_m": -0.42,
+  "road": {
+   "length_m": 4669.84,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     -752.522,
+     -741.501
+    ],
+    [
+     -478.041,
+     -559.42
+    ],
+    [
+     0.481,
+     218.72
+    ]
+   ]
+  }
+ },
+ "Imola": {
+  "side": -1,
+  "garage_side": -1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 343.8,
+  "limit_end_m": 723.6,
+  "boxes_middle_m": 533.7,
+  "length_m": 990.5,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 0.0,
+  "map_shift_m": 2.48,
+  "road": {
+   "length_m": 4910.061,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     -1090.665,
+     -222.363
+    ],
+    [
+     -885.909,
+     -813.619
+    ],
+    [
+     -111.576,
+     -374.746
+    ]
+   ]
+  }
+ },
+ "Jeddah": {
+  "side": 1,
+  "garage_side": 1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 211.5,
+  "limit_end_m": 591.4,
+  "boxes_middle_m": 401.5,
+  "length_m": 797.4,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 5.1,
+  "map_shift_m": 1.15,
+  "road": {
+   "length_m": 6184.704,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     -375.729,
+     1355.043
+    ],
+    [
+     -341.444,
+     1597.208
+    ],
+    [
+     -215.22,
+     193.134
+    ]
+   ]
+  }
+ },
+ "LasVegas": {
+  "side": 1,
+  "garage_side": 1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 12.1,
+  "limit_end_m": 366.2,
+  "boxes_middle_m": 176.3,
+  "length_m": 482.7,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 0.1,
+  "map_shift_m": 0.0,
+  "road": {
+   "length_m": 6217.858,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     -141.037,
+     1110.931
+    ],
+    [
+     -469.591,
+     1833.411
+    ],
+    [
+     -942.567,
+     538.941
+    ]
+   ]
+  }
+ },
+ "Lusail": {
+  "side": -1,
+  "garage_side": -1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 629.5,
+  "limit_end_m": 1009.6,
+  "boxes_middle_m": 819.5,
+  "length_m": 1203.5,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 0.0,
+  "map_shift_m": -6.83,
+  "road": {
+   "length_m": 5421.912,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     4.773,
+     859.003
+    ],
+    [
+     572.451,
+     752.496
+    ],
+    [
+     876.428,
+     91.663
+    ]
+   ]
+  }
+ },
+ "MexicoCity": {
+  "side": -1,
+  "garage_side": -1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 175.0,
+  "limit_end_m": 554.8,
+  "boxes_middle_m": 364.9,
+  "length_m": 776.7,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 0.0,
+  "map_shift_m": -3.94,
+  "road": {
+   "length_m": 4298.083,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     1063.676,
+     -152.055
+    ],
+    [
+     948.956,
+     -969.379
+    ],
+    [
+     408.339,
+     -358.894
+    ]
+   ]
+  }
+ },
+ "Miami": {
+  "side": -1,
+  "garage_side": -1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 249.8,
+  "limit_end_m": 629.6,
+  "boxes_middle_m": 439.7,
+  "length_m": 736.9,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 4.7,
+  "map_shift_m": -1.26,
+  "road": {
+   "length_m": 5429.216,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     -401.925,
+     -323.14
+    ],
+    [
+     410.377,
+     -469.955
+    ],
+    [
+     431.932,
+     46.698
+    ]
+   ]
+  }
+ },
+ "Montreal": {
+  "side": 1,
+  "garage_side": 1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 156.5,
+  "limit_end_m": 536.6,
+  "boxes_middle_m": 346.5,
+  "length_m": 763.6,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 0.5,
+  "map_shift_m": 0.07,
+  "road": {
+   "length_m": 4358.121,
+   "quarters": [
+    [
+     0.123,
+     -0.739
+    ],
+    [
+     -421.32,
+     115.304
+    ],
+    [
+     -423.488,
+     1054.049
+    ],
+    [
+     -205.994,
+     1051.485
+    ]
+   ]
+  }
+ },
+ "Monza": {
+  "side": -1,
+  "garage_side": -1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 177.0,
+  "limit_end_m": 557.1,
+  "boxes_middle_m": 367.0,
+  "length_m": 701.2,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 0.0,
+  "map_shift_m": 1.5,
+  "road": {
+   "length_m": 5790.608,
+   "quarters": [
+    [
+     -0.32,
+     1.088
+    ],
+    [
+     165.298,
+     1392.856
+    ],
+    [
+     1235.974,
+     1357.997
+    ],
+    [
+     306.015,
+     360.714
+    ]
+   ]
+  }
+ },
+ "Sakhir": {
+  "side": -1,
+  "garage_side": -1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 173.0,
+  "limit_end_m": 553.2,
+  "boxes_middle_m": 363.1,
+  "length_m": 746.4,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 0.0,
+  "map_shift_m": 0.22,
+  "road": {
+   "length_m": 5406.472,
+   "quarters": [
+    [
+     -1.439,
+     -1.563
+    ],
+    [
+     615.23,
+     631.39
+    ],
+    [
+     267.82,
+     544.119
+    ],
+    [
+     673.099,
+     -6.222
+    ]
+   ]
+  }
+ },
+ "SaoPaulo": {
+  "side": 1,
+  "garage_side": 1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 270.9,
+  "limit_end_m": 650.9,
+  "boxes_middle_m": 460.9,
+  "length_m": 1346.2,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 0.0,
+  "map_shift_m": -5.16,
+  "road": {
+   "length_m": 4305.069,
+   "quarters": [
+    [
+     -0.519,
+     -0.52
+    ],
+    [
+     527.584,
+     100.354
+    ],
+    [
+     40.302,
+     151.528
+    ],
+    [
+     381.88,
+     638.884
+    ]
+   ]
+  }
+ },
+ "Shanghai": {
+  "side": -1,
+  "garage_side": -1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 341.1,
+  "limit_end_m": 721.2,
+  "boxes_middle_m": 531.2,
+  "length_m": 785.3,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 0.0,
+  "map_shift_m": -3.98,
+  "road": {
+   "length_m": 5446.193,
+   "quarters": [
+    [
+     0.057,
+     -0.025
+    ],
+    [
+     -646.092,
+     288.939
+    ],
+    [
+     -2.048,
+     391.836
+    ],
+    [
+     123.922,
+     392.782
+    ]
+   ]
+  }
+ },
+ "Silverstone": {
+  "side": -1,
+  "garage_side": -1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 403.9,
+  "limit_end_m": 783.7,
+  "boxes_middle_m": 593.8,
+  "length_m": 1002.7,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 0.0,
+  "map_shift_m": 1.44,
+  "road": {
+   "length_m": 5887.276,
+   "quarters": [
+    [
+     3.439,
+     -0.495
+    ],
+    [
+     637.74,
+     688.131
+    ],
+    [
+     624.026,
+     1184.138
+    ],
+    [
+     737.791,
+     -4.864
+    ]
+   ]
+  }
+ },
+ "Singapore": {
+  "side": 1,
+  "garage_side": 1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 197.3,
+  "limit_end_m": 577.1,
+  "boxes_middle_m": 387.2,
+  "length_m": 794.2,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 0.0,
+  "map_shift_m": 0.0,
+  "road": {
+   "length_m": 4898.493,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     -426.783,
+     81.138
+    ],
+    [
+     -1337.89,
+     0.157
+    ],
+    [
+     -950.027,
+     7.497
+    ]
+   ]
+  }
+ },
+ "Spa": {
+  "side": -1,
+  "garage_side": -1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 118.2,
+  "limit_end_m": 498.2,
+  "boxes_middle_m": 308.1,
+  "length_m": 661.1,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 0.0,
+  "map_shift_m": 0.83,
+  "road": {
+   "length_m": 7000.643,
+   "quarters": [
+    [
+     -0.223,
+     2.076
+    ],
+    [
+     664.961,
+     -629.961
+    ],
+    [
+     590.265,
+     -1321.164
+    ],
+    [
+     -393.081,
+     -1413.684
+    ]
+   ]
+  }
+ },
+ "Spielberg": {
+  "side": -1,
+  "garage_side": -1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 397.0,
+  "limit_end_m": 777.0,
+  "boxes_middle_m": 587.0,
+  "length_m": 969.6,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 0.0,
+  "map_shift_m": 1.21,
+  "road": {
+   "length_m": 4315.828,
+   "quarters": [
+    [
+     -1.208,
+     -0.935
+    ],
+    [
+     -754.087,
+     425.377
+    ],
+    [
+     -201.347,
+     601.244
+    ],
+    [
+     -311.598,
+     300.643
+    ]
+   ]
+  }
+ },
+ "Suzuka": {
+  "side": -1,
+  "garage_side": -1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 225.5,
+  "limit_end_m": 605.4,
+  "boxes_middle_m": 415.5,
+  "length_m": 762.5,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 0.0,
+  "map_shift_m": -0.24,
+  "road": {
+   "length_m": 5803.348,
+   "quarters": [
+    [
+     3.105,
+     0.142
+    ],
+    [
+     -27.314,
+     -296.826
+    ],
+    [
+     -732.056,
+     219.387
+    ],
+    [
+     -1267.508,
+     66.731
+    ]
+   ]
+  }
+ },
+ "YasMarina": {
+  "side": -1,
+  "garage_side": -1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 107.4,
+  "limit_end_m": 487.3,
+  "boxes_middle_m": 297.3,
+  "length_m": 1110.2,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 0.0,
+  "map_shift_m": 0.55,
+  "road": {
+   "length_m": 5287.946,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     178.963,
+     857.281
+    ],
+    [
+     -251.344,
+     -121.939
+    ],
+    [
+     417.337,
+     -574.727
+    ]
+   ]
+  }
+ },
+ "Zandvoort": {
+  "side": -1,
+  "garage_side": -1,
+  "limit_kmh": 80.0,
+  "limit_start_m": 147.0,
+  "limit_end_m": 527.2,
+  "boxes_middle_m": 337.1,
+  "length_m": 711.0,
+  "course_source": [
+   "estimate",
+   "osm"
+  ],
+  "limit_source": "estimate",
+  "boxes_source": "estimate",
+  "limit_spread_m": null,
+  "moved_out_m": 0.0,
+  "map_shift_m": 1.0,
+  "road": {
+   "length_m": 4271.86,
+   "quarters": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     226.207,
+     -56.625
+    ],
+    [
+     598.354,
+     -356.035
+    ],
+    [
+     86.024,
+     -176.065
+    ]
+   ]
+  }
+ }
+}

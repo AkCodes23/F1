@@ -1,9 +1,10 @@
 """Build data/pit_lanes: where the pit lane of each circuit really runs, in the coordinates of data/tracks_v2.
 
-    .venv/Scripts/python.exe tools/build_pit_lanes.py [--only NAME ...]
+    .venv/Scripts/python.exe tools/build_pit_lanes.py [--only NAME ...] [--map-only]
 
 Needs data/local (tools/fetch_maps.py, tools/fetch_more_laps.py). Prints how far the sources lie apart.
 Course: OpenStreetMap, the recorded cars where it has none. Limit lines: from the cars, see `limit_lines`.
+`--map-only` never opens a recording and writes data/pit_lanes_osm, the lanes that may be published: OpenStreetMap and estimates.
 See data/pit_lanes/SOURCE.md for licences and for what is measured and what is estimated.
 """
 import argparse
@@ -17,7 +18,7 @@ from scipy.spatial import cKDTree
 
 from f1sim.track.catalog_v2 import load_track_v2
 
-OUT = DATA / "pit_lanes"
+OUT, PUBLIC = DATA / "pit_lanes", DATA / "pit_lanes_osm"
 # OpenStreetMap ways of the lane, in driving order. Melbourne has none: its lane comes from the cars.
 WAYS = {"Monza": (38168747,), "Silverstone": (227902927,), "Spa": (323851541,), "Suzuka": (120917578,), "Melbourne": (),
         "Catalunya": (33742214, 178416729, 178416733), "Budapest": (231417580,), "Spielberg": (289111668,),
@@ -48,6 +49,8 @@ PASSES = 40
 # Length of the limited stretch where no stop was recorded [E]. Baku: the median visit of the 2025 race, 19.81 s (track/facts.py),
 # less 4.89 s at 80 km/h. A visit is longer by that than the drive through at the limit, by 3.6 to 7.1 s on 14 other circuits.
 LIMITED_M = {"Baku": 332.0}
+USUAL_LIMITED_M = 380.0   # everywhere else without recordings: the straightest stretch of this length [E]
+NOT_ALL_MAPPED = ("Melbourne", "Monaco")   # the map has no lane, or one with a hole of 80 m: nothing to publish
 
 
 def dense(points: np.ndarray, step: float = 1.0) -> np.ndarray:
@@ -210,6 +213,18 @@ def limit_lines(points: np.ndarray, cars: dict) -> dict:
     return {"lines": middle, "spread": spread, "stops": stops, "limit": float(round(np.median(speeds) / 10) * 10)}
 
 
+def guessed_lines(name: str, place: Place, points: np.ndarray) -> np.ndarray:
+    """The two limit lines where no stop was recorded [E]: along the straightest stretch of the part that is clear of the road."""
+    clear = np.flatnonzero(place(points)[2] > 1.0)
+    if name in LIMITED_M:
+        return (clear[0] + clear[-1]) / 2 + np.array([-0.5, 0.5]) * LIMITED_M[name]
+    along = np.gradient(gaussian_filter1d(points, SMOOTH_M, axis=0, mode="nearest"), axis=0)
+    heading, size = np.unwrap(np.arctan2(along[:, 1], along[:, 0])), int(USUAL_LIMITED_M)
+    starts = np.arange(clear[0], max(clear[-1] - size, clear[0]) + 1)
+    first = min(starts, key=lambda k: np.ptp(heading[k:k + size + 1]))
+    return np.array([first, min(first + size, len(points) - 1)], dtype=float)
+
+
 def cut(place: Place, points, sources, tunnel, lines) -> tuple:
     """From where the lane is JOIN_FROM_EDGE_M inside the road's edge to where it is so again, the ends drawn in smoothly."""
     smooth = np.column_stack([gaussian_filter1d(points[:, k], SMOOTH_M, mode="nearest") for k in (0, 1)])
@@ -255,17 +270,15 @@ def push_out(place: Place, points: np.ndarray, first: int, last: int) -> tuple[n
     return points + place.track.normal[i] * (np.sign(lateral) * move)[:, None], float(short.max())
 
 
-def build(name: str) -> tuple[np.ndarray, dict]:
+def build(name: str, map_only: bool = False) -> tuple[np.ndarray, dict]:
     track, _, _ = load_track_v2(name)
     place = Place(track)
-    cars = recorded(name, place)
+    cars = {} if map_only else recorded(name, place)
     points, sources, tunnel, notes = course(name, place, cars)
     if cars:
         found = limit_lines(points, cars)
-    else:  # no stop was recorded: round the middle of the part that is clear of the road
-        clear = np.flatnonzero(place(points)[2] > 1.0)
-        lines = (clear[0] + clear[-1]) / 2 + np.array([-0.5, 0.5]) * LIMITED_M[name]
-        found = {"lines": lines, "spread": None, "stops": [], "limit": 80.0}
+    else:
+        found = {"lines": guessed_lines(name, place, points), "spread": None, "stops": [], "limit": 80.0}
     smooth, start, end = cut(place, points, sources, tunnel, found["lines"])
     lane = ease(place, ease(place, smooth[start:end + 1], True), False, blend=ENTRY_BLEND_M.get(name, BLEND_M))
     tree = cKDTree(lane)
@@ -290,13 +303,18 @@ def build(name: str) -> tuple[np.ndarray, dict]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--only", nargs="+", choices=WAYS, default=list(WAYS))
-    OUT.mkdir(parents=True, exist_ok=True)
-    book = OUT / "lanes.json"
+    parser.add_argument("--map-only", action="store_true", help="without OpenF1, for data/pit_lanes_osm")
+    asked = parser.parse_args()
+    out = PUBLIC if asked.map_only else OUT
+    out.mkdir(parents=True, exist_ok=True)
+    book = out / "lanes.json"
     lanes = json.loads(book.read_text()) if book.exists() else {}
-    for name in parser.parse_args().only:
-        rows, lanes[name] = build(name)
+    for name in asked.only:
+        if asked.map_only and name in NOT_ALL_MAPPED:
+            continue
+        rows, lanes[name] = build(name, asked.map_only)
         text = "\n".join(f"{x:.2f},{y:.2f},{source},{tunnel}" for x, y, source, tunnel in rows)
-        (OUT / f"{name}.csv").write_text(f"# x_m,y_m,source,tunnel  (c) OpenStreetMap contributors, ODbL 1.0: see SOURCE.md\n{text}\n")
+        (out / f"{name}.csv").write_text(f"# x_m,y_m,source,tunnel  (c) OpenStreetMap contributors, ODbL 1.0: see SOURCE.md\n{text}\n")
         print(name, {k: v for k, v in lanes[name].items() if k != "road"}, flush=True)
     book.write_text(json.dumps(dict(sorted(lanes.items())), indent=1) + "\n")
 

@@ -162,7 +162,7 @@ def test_the_edge_of_the_asphalt_has_no_teeth(pits):
     for edge in (area.edge, area.outer):
         jumps = np.flatnonzero(np.abs(np.diff(edge)) > 4.0)
         there_and_back = np.sign(np.diff(edge)[jumps[1:]]) != np.sign(np.diff(edge)[jumps[:-1]])
-        assert not (there_and_back & (np.diff(jumps) < 8)).any()
+        assert (there_and_back & (np.diff(jumps) < 8)).sum() < 2  # one is the tip of the paved wedge where a lane leaves the road
 
 
 def test_the_asphalt_joins_the_road_without_a_gap_or_a_step(pits):

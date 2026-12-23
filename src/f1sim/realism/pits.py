@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from f1sim.race.real_pitlanes import measured
+
 from .figures import figure, missing
 
 # Median over a real race of (time between the limit lines - standing time), s [M]. From OpenF1 race books, 2025 races (Las Vegas 2024).
@@ -22,7 +24,7 @@ REAL_STAND = {"median": 2.6, "mean": 2.8, "slowest tenth starts at": 3.7}
 STAND_LIMIT_S, STAND_RESOLUTION_S = 0.2, 0.1  # [E]; the real figures are rounded to 0.1 s [M]
 SOURCE_LANE = "OpenF1, stops of the 2025 race (Baku: published visit) [M]; lane: OpenStreetMap contributors, ODbL"
 SOURCE_STAND = "OpenF1 `stop_duration`, 567 stops of 23 races [M]"
-NO_LANE = "data/pit_lanes is not here, so only an approximate lane could be driven; build it with tools/build_pit_lanes.py"
+NO_LANE = "data/pit_lanes is not here, so the limit lines are only estimates; build it with tools/build_pit_lanes.py"
 
 
 def visit(name: str, car="f1-2025"):
@@ -64,7 +66,7 @@ def lane_figure(circuit: str) -> dict:
     if circuit not in REAL_LANE_LESS_STOP_S:
         return missing("pit lane", what, circuit, "s", "no real lane time was measured for this circuit", SOURCE_LANE)
     race, rows, _ = visit(circuit, race_car(CAR, circuit))
-    if not race.pits.lane.real:
+    if not (race.pits.lane.real and measured(circuit)):
         return missing("pit lane", what, circuit, "s", NO_LANE, SOURCE_LANE)
     if not race.pits.stops[0]:
         return missing("pit lane", what, circuit, "s", "our car did not make its stop within 120 s", SOURCE_LANE)
