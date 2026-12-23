@@ -16,9 +16,10 @@ ALONGSIDE_M, SIDE_ROOM_M = 1.5, 2.7    # sideways from which a car is alongside,
 BESIDE_S = np.array([0.0, 0.3, 0.6, 0.9])   # s ahead at which a driver checks that [E]
 
 
-def beside(drivers) -> np.ndarray:
+def beside(drivers, low: np.ndarray, high: np.ndarray) -> np.ndarray:
     """m to the left that each car moves over for one alongside, where their paths come too near each other shortly. The
-    racing line uses all of the road, and in a braking zone or a bend it is too late for another path."""
+    racing line uses all of the road, and in a braking zone or a bend it is too late for another path. `low`, `high`: how far beside its
+    path each car may be. What one cannot give at the edge of the road, the other gives (Monza, first chicane)."""
     sim, race, path = drivers.race.sim, drivers.race, drivers.expert.path
     length, move = drivers.paths.length, np.zeros(drivers.race.sim.n_cars)
     on = np.flatnonzero(race.running & ~race.absent & ~sim.held)
@@ -32,8 +33,11 @@ def beside(drivers) -> np.ndarray:
             goes = lambda k: drivers.paths.lateral(path[k], sim.s[k] + BESIDE_S * max(sim.v[k], 0.0)) + drivers.expert.aside[0, k]
             short = SIDE_ROOM_M - float((side * (goes(o) - goes(c))).min())
             if short > 0:
-                move[c] -= 0.5 * side * short
-                move[o] += 0.5 * side * short
+                now = drivers.expert.aside[0]
+                left, right = (o, c) if side > 0 else (c, o)
+                gives_left, gives_right = max(high[left] - now[left], 0.0), max(now[right] - low[right], 0.0)
+                move[left] += min(max(0.5 * short, short - gives_right), gives_left)
+                move[right] -= min(max(0.5 * short, short - gives_left), gives_right)
     return move
 
 

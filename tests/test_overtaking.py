@@ -66,7 +66,6 @@ def test_a_faster_car_gets_past_a_slower_one_without_contact():
     race.pits.own_call[:] = True  # nobody stops for tyres
     control = RaceControl(race)
     drivers = ObedientDrivers(race, control, pace=np.array([0.90, 0.985]), fast=True)
-    drivers._battery = None  # known gap: with the battery spent on it the two reach the first chicane level, and brush wheels at its apex
     while not race.finished and race.t < 400:
         race.step(drivers.act())
         control.update()

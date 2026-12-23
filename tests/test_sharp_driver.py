@@ -93,10 +93,13 @@ def test_two_cars_side_by_side_share_the_road():
     paths.length, paths.lateral = 5000.0, lambda path, s: np.full(np.shape(s), 0.0 if path == LINE else 2.2)
     expert.path, expert.aside = np.array([LINE, LEFT]), np.zeros((3, 2))
     drivers.race, drivers.paths, drivers.expert = race, paths, expert
-    move = beside(drivers)
+    anywhere = np.full(2, -9.0), np.full(2, 9.0)
+    move = beside(drivers, *anywhere)
     assert move[1] - move[0] == pytest.approx(SIDE_ROOM_M - 2.2) and move[0] < 0 < move[1]
+    at_the_edge = beside(drivers, np.full(2, -9.0), np.array([9.0, 0.0]))   # the left one has no road left: the other makes all the room
+    assert at_the_edge == pytest.approx([2.2 - SIDE_ROOM_M, 0.0])
     sim.s[1] = 120.0
-    assert not beside(drivers).any()
+    assert not beside(drivers, *anywhere).any()
 
 
 def test_a_lower_margin_plans_slower_everywhere():

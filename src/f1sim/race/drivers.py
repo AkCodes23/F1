@@ -205,7 +205,7 @@ class RaceDrivers(PathChoice):
             soon_low, soon_high = self._soon(v)
             low, high = np.maximum(low, np.minimum(soon_low, 0.0)), np.minimum(high, np.maximum(soon_high, 0.0))
             outside = np.maximum(sim.lateral - sim.left, -sim.lateral - sim.right) > OUTSIDE_M   # comes back by `Easing` alone
-            wanted = np.where(outside, expert.aside[0], np.clip(expert.aside[0] + beside(self), low, high))
+            wanted = np.where(outside, expert.aside[0], np.clip(expert.aside[0] + beside(self, low, high), low, high))
             self._held.forget(sim.held)
             expert.aside[:2] += self._held.step(expert.aside[0], wanted, wanted, sim.dt)
             return
