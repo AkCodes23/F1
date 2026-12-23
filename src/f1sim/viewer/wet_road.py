@@ -46,6 +46,9 @@ _FRAGMENT = "#version 130\n" + NOISE + """
 uniform sampler2D water;
 uniform vec4 eye;      // place of the camera, and how far one can see
 uniform vec4 light;    // colour of the sky near the horizon, and drops falling 0..1
+uniform vec4 flood;    // of the whole scene: share of floodlight
+uniform sampler2D flood_map;
+uniform vec4 flood_place;
 uniform float clock;
 in vec2 place;
 in vec3 world;
@@ -76,6 +79,14 @@ void main() {
     float drop = light.a > 0.0 && far < 30.0 ? rings(world.xz * 3.0) * film * light.a * (1.0 - far / 30.0) : 0.0;
     float clear = 1.0 - clamp(far / eye.w, 0.0, 1.0);  // the same haze as on the asphalt below
     colour = vec4(light.rgb * (shine + 0.16 * drop) * clear, dark * clear);
+    if (flood.x > 0.0) {   // lamps stand in the water as long streaks towards the camera, broken by its ripples
+        vec2 way = normalize(to.xz), aside = vec2(-way.y, way.x);
+        float across = dot(world.xz, aside) + 0.7 * (noise(world.xz * 2.3) - 0.5), row = floor(across / 6.5);
+        float streak = pow(0.5 + 0.5 * cos(6.2832 * (across / 6.5 + 0.3 * dice(vec2(row, 3.0)))), 9.0);
+        float broken = 0.45 + 0.55 * noise(vec2(across * 3.0, dot(world.xz, way) * 0.9));
+        float lamps = texture(flood_map, (world.xz - flood_place.xy) * flood_place.zw).r;
+        colour.rgb += flood.x * lamps * vec3(0.80, 0.84, 0.90) * streak * broken * (0.25 + 0.75 * shine) * film * pow(1.0 - flat_on, 1.5) * clear * 0.55;
+    }
 }
 """
 

@@ -114,7 +114,7 @@ void main() {
         if (alpha < 0.45) discard;
         alpha = 1.0; albedo = pow(seen.rgb, vec3(2.2)); normal = normalize(vec3(to_eye.x * 0.6, 0.55, to_eye.z * 0.6)); open = 0.75;
     } else if (kind == 6.0) {     // lamps and light panels shine by themselves
-        albedo = vec3(0.0); shining = pow(own.rgb * seen.rgb, vec3(2.2)) * matter.y;
+        albedo = vec3(0.0); shining = pow(own.rgb, vec3(2.2)) * matter.y;
     } else {
         albedo = pow(own.rgb * seen.rgb, vec3(2.2)); alpha *= seen.a; gloss = 0.02; tight = 24.0;
     }

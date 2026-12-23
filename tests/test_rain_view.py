@@ -52,6 +52,7 @@ import numpy as np
 from ursina import scene
 from f1sim.sim.weather import Weather
 from f1sim.viewer.grand_prix import RaceSession
+from f1sim.viewer import scene_light
 from f1sim.viewer.race import RaceView, open_window
 app = open_window("test", offscreen=True)
 
@@ -74,7 +75,7 @@ def advance(view, steps=10):
 DRY = WINDOW + """
 view = race()
 advance(view)
-assert view.rain.parts is None and not scene.hasColorScale()
+assert view.rain.parts is None and scene_light.cover() == 0
 plain = scene.findAllMatches("**").getNumPaths()
 view.draw(1.0, 0.0)
 before = picture()
@@ -88,7 +89,7 @@ view = race(rain=20, water=1.0)
 entities, nodes = len(scene.entities), scene.findAllMatches("**").getNumPaths()
 advance(view, 80)
 rain = view.rain
-assert rain.parts is not None and scene.getColorScale()[0] < 0.9
+assert rain.parts is not None and scene_light.cover() == 1
 assert len(scene.entities) == entities
 assert not rain.parts.spray.path.isHidden()
 assert rain.parts.road.updates <= 80 * 0.05 * 4 + 2
@@ -107,11 +108,11 @@ sky.change(rain=0)
 sky.water[:] = 0
 for _ in range(400):
     rain.draw(view.now, 0.1)
-assert not scene.hasColorScale() and rain.parts.root.isHidden()
+assert scene_light.cover() == 0 and rain.parts.root.isHidden()
 sky.change(rain=5)
 for _ in range(20):
     rain.draw(view.now, 0.1)
-assert scene.hasColorScale() and not rain.parts.root.isHidden()
+assert scene_light.cover() > 0 and not rain.parts.root.isHidden()
 
 # another circuit: nothing left behind, nothing twice
 view.change_track("Monza")
@@ -132,7 +133,7 @@ advance(view, 30)
 assert view.rain.parts is not None and len(scene.findAllMatches("**/rain")) == 1
 view.change_track("Monza")     # whose race starts dry again: the session keeps its first weather
 advance(view, 4)
-assert view.rain.parts is None and not scene.hasColorScale() and not len(scene.findAllMatches("**/rain"))
+assert view.rain.parts is None and scene_light.cover() == 0 and not len(scene.findAllMatches("**/rain"))
 """
 
 

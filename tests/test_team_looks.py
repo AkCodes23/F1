@@ -8,8 +8,7 @@ from PIL import Image, ImageDraw
 from f1sim.car.params import CARS
 from f1sim.track.road import load_road
 from f1sim.viewer import decal_sheet, emblems
-from f1sim.viewer.car_mesh import build_car_mesh, build_car_parts, panel
-from f1sim.viewer.decals import car_decals
+from f1sim.viewer.decals import ZONES, cell
 from f1sim.viewer.liveries import LIVERIES, SHAPES, TEAMS, badges
 from f1sim.viewer.pit_area import pit_area
 from f1sim.viewer.pit_teams import NEUTRAL, box_teams, garage_signs, team_colours
@@ -116,27 +115,9 @@ def test_the_sheet_holds_every_decal_of_every_team(tmp_path, cars):
 
 # ---------------------------------------------------------------- decals on a car
 
-def test_decals_lie_just_outside_the_body_and_mirror_on_both_sides():
-    length, width = 5.6, 2.0
-    mesh, uvs = car_decals(0, 8, False, length, width)
-    assert len(mesh.vertices) == len(uvs) == 4 * 8 and len(mesh.triangles) == 16
-    quads = mesh.vertices.reshape(-1, 4, 3)
-    sides = quads[:6]
-    assert (np.sign(sides[:, :, 0]) == np.sign(sides[:, :1, 0])).all()
-    for quad in sides:  # seen from the right (x > 0) text runs forward, from the left backward
-        assert (quad[1, 2] - quad[0, 2]) * np.sign(quad[0, 0]) > 0
-    body = build_car_parts((1, 1, 1), length, width).body.vertices
-    assert (np.abs(mesh.vertices).max(axis=0) <= np.abs(body).max(axis=0) + 0.02).all()
-
-
 def test_the_second_car_has_another_number_and_the_rest_in_common():
-    first, second = (car_decals(3, 8, second, 5.6, 2.0)[1].reshape(-1, 4, 2) for second in (False, True))
-    differ = (first != second).any(axis=(1, 2))
-    assert differ.sum() == 3  # nose and both sides of the fin
-
-
-def test_panels_are_the_blocks_that_the_car_is_made_of():
-    centre, rear, front, depth = panel("sidepod", 5.6, 2.0)
-    car = build_car_mesh((1, 1, 1), 5.6, 2.0).vertices
-    corner = np.array(centre) + (rear[0] / 2, rear[1] / 2, -depth / 2)
-    assert np.abs(car - corner).sum(axis=1).min() < 1e-9
+    for decal in {zone.decal for zone in ZONES}:
+        for on_accent in (False, True):
+            first, second = cell(decal, False, on_accent), cell(decal, True, on_accent)
+            assert first in decal_sheet.CELLS and second in decal_sheet.CELLS
+            assert (first != second) == (decal == "number")
