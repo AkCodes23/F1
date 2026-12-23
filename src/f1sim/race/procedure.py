@@ -10,7 +10,9 @@ others follow. Nobody passes before the line, and DRS stays shut for one lap mor
     Regulations for 2026, issue 04 (fia.com). The same articles of 2025 (44) could not be read in full.
 [R] DRS "after he has completed one (1) lap after the start or following a safety car period": 2025 Sporting Regulations, issue 1, 22.1 c
 [R] the safety car goes in, the leader dictates the pace, no passing before the line: control.py, B5.13
-[E] all speeds, where a leader goes, and the 20 s that the last row needs before the lights
+[M] public timing of 18 races of 2025, medians: a lap in the queue takes 1.5 times a race lap, a lap before the queue has formed 1.35 times; cars
+    cross the line 1.2 to 1.7 s apart in the queue, and 0.15 to 0.5 s apart at a restart (16 to 19 cars within 4 to 9 s)
+[E] all other speeds, where a leader goes, and the 20 s that the last row needs before the lights
 Left out: a delayed car getting its place back, cars that start from the pit lane, extra formation laps, a start behind the safety car.
 """
 from __future__ import annotations
@@ -21,14 +23,20 @@ import numpy as np
 
 from f1sim.sim.power_unit import PowerUnit
 
-from .control import RESTART, VSC, ControlParams
+from .control import CLOSE_M, CLOSE_S, KEEP_SPEED, QUEUE_M, RESTART, SAFETY_CAR, SC_ENDING, VSC, ControlParams
 from .red_flag import FORMATION, TAKE_M, StoppableControl
+from .trail import Trail
 
 FORMATION_SHARE = 0.70              # of the ideal speed [E]
 BEFORE_S = 300.0                    # on the race clock: longer than any formation lap takes
 WARMS = (0.04, 0.88)                # part of the lap on which drivers warm their tyres [E]
 LONGEST_LAP_S = 240.0               # a car that is not back by then is brought to its place [E]
 LEADER_SHARE = 0.55                 # of the ideal speed: the pace of the leader before it goes [E]
+NEUTRAL = dict(vsc_share=0.80, catch_share=0.95, sc_share=0.70)   # of the ideal speed, for the lap times below [M]
+QUEUE_S, RESTART_S = 1.4, 0.6        # wanted behind the car in front, in the queue and while the leader waits to go [F] to the gaps below
+BUNCH_UP = 0.5                      # of the lap before the safety car leaves the road: the leader slows the others down [E]
+CLOSING = 18.0                      # m/s^2 planned to slow down behind a car; a car in the next bend soon drives on [E]
+LOST = 3.0                          # times the gap at which a car counts as in the queue: it is out of it again [E]
 GOES = (0.1, 0.95)                  # part of the way from the entry of the pit lane to the line at which it goes [E]
 
 
@@ -40,7 +48,12 @@ class GrandPrixControl(StoppableControl):
         self.effort, self.warms = np.ones(n), np.zeros(n, dtype=bool)
         self._goes_at, self._drs_from = -np.inf, np.full(n, -np.inf)
         self._draw = np.random.default_rng([race.seed, 14])
+        if race.realism.rolling_restart and params == ControlParams(neutralise=params.neutralise):
+            params = replace(params, **NEUTRAL)
         super().__init__(race, params)
+        if race.realism.rolling_restart:
+            self._closing = CLOSING
+        self._trail = Trail(self._lap, len(self.ideal))
         self._usual = params
         if race.realism.formation_lap and race.t == 0 and not race.sim.v.any() and not race.sim.travelled.any():
             self._send_off()
@@ -126,9 +139,52 @@ class GrandPrixControl(StoppableControl):
         crossed = np.isinf(self._drs_from) & (self._drs_from > 0) & self._freed
         self._drs_from[crossed] = now[crossed] + self._lap
 
+    def _behind_car(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """In a queue cars keep a time behind the car in front (trail.py), and more than a safe distance."""
+        speed, accel, gap = super()._behind_car()
+        held = self._held_up()
+        if self.state not in (SAFETY_CAR, SC_ENDING, RESTART) or not self.race.realism.rolling_restart:
+            return speed, accel, gap
+        sim, now = self.race.sim, self.race.t
+        counts = self.present & ~self.passable & ~self.exempt
+        if held or self.state != RESTART:
+            wanted, pace = (RESTART_S, LEADER_SHARE) if held else (QUEUE_S, self.params.sc_share)
+            soon = self.ideal[self._trail.cell(sim.s + np.maximum(sim.v, 0.0) / KEEP_SPEED)]    # makes up for the slow reaction
+            by_time = np.where(counts & self._queued(), soon * pace * self._trail.share(sim.s, now, wanted), np.inf)
+            accel, speed = np.where(by_time < speed, 0.0, accel), np.minimum(speed, by_time)
+        self._trail.leave(sim.s[counts], sim.v[counts], now, sim.dt)
+        if np.isfinite(self._sc_d):
+            self._trail.leave(np.array([self._sc_d % self._lap]), np.array([self._sc_v]), now, sim.dt)
+        return speed, accel, gap
+
+    def _queued(self) -> np.ndarray:
+        """Cars that follow one: not the leader while the safety car is still waiting for it, or has gone in."""
+        if self._caught and self.state != RESTART and not self._held_up():
+            return np.ones(len(self.present), dtype=bool)
+        return np.arange(len(self.present)) != np.where(self.race.running, self.race.distance, -np.inf).argmax()
+
+    def _queue_gap(self, v: np.ndarray, front_v: np.ndarray) -> np.ndarray:
+        """The least distance: by the speed of the car in front, so that a car may come close to one that is in a bend."""
+        if not self.race.realism.rolling_restart:
+            return super()._queue_gap(v, front_v)
+        return CLOSE_M + CLOSE_S * np.maximum(front_v, 0.0)
+
+    def _queue(self) -> None:
+        """A car that falls well back, as after a stop, has to join again."""
+        if self.race.realism.rolling_restart:
+            order = np.argsort(self._to_sc, kind="stable")
+            order = order[self.present[order] & ~self.passable[order]]
+            self._joined[order[np.diff(self._to_sc[order], prepend=0.0) > LOST * QUEUE_M]] = False
+            self._joined[~self.present] = False
+        super()._queue()
+
     def _held_up(self) -> bool:
-        """The leader has not gone yet."""
-        return self.state == RESTART and self.race.realism.rolling_restart and self.race.distance[self.race.running].max(initial=0) < self._goes_at
+        """The leader sets the pace and has not gone yet: from the last part of the lap in which the safety car goes in."""
+        if not self.race.realism.rolling_restart or self.state not in (SC_ENDING, RESTART):
+            return False
+        if self.state == SC_ENDING:
+            return self._caught and self._in_at - self._sc_d < BUNCH_UP * self._lap
+        return self.race.distance[self.race.running].max(initial=0) < self._goes_at
 
     def update(self) -> None:
         super().update()
@@ -151,6 +207,9 @@ class GrandPrixControl(StoppableControl):
             share = share * self.effort
             self.speed_limit = self.speed_limit * self.effort
         elif self._held_up():
-            share = np.minimum(share, LEADER_SHARE)
-            self.speed_limit = np.minimum(self.speed_limit, LEADER_SHARE * self.ideal[self.race.sim.near])
+            race = self.race
+            leads = np.arange(len(share)) == np.where(race.running, race.distance, -np.inf).argmax()
+            own = np.where(leads, LEADER_SHARE, self.params.catch_share)
+            share = np.minimum(share, own)
+            self.speed_limit = np.minimum(self.speed_limit, own * self.ideal[race.sim.near])
         super()._limit_accel(share, before_next)
