@@ -6,11 +6,13 @@ from f1sim.car.condition_params import ConditionParams
 from f1sim.car.params import CARS, speed_profile
 from f1sim.car.race_car import race_car
 from f1sim.car.rules_2026 import CLIP_S, STORE_J, Car2026, electric_limit, straight_zones
+from f1sim.race.full_race import full_race
+from f1sim.race.models import ModelDrivers
+from f1sim.race.red_flag import race_control
 from f1sim.sim.batch import BatchSim
-from f1sim.sim.engine_map import EngineMap
 from f1sim.sim.expert import ExpertDriver
+from f1sim.sim.full import all_effects
 from f1sim.sim.motor_2026 import Motor2026, ideal_lap
-from f1sim.sim.ride import Ride
 from f1sim.track.road import load_road
 
 NEW, OLD = CARS["f1-2026"], CARS["f1-2025-calibrated"]
@@ -59,8 +61,9 @@ def test_an_ideal_lap_spends_no_more_than_it_has():
 
 
 def drive(laps=2, override=False):
-    motor = Motor2026()
-    sim = BatchSim(["Spielberg"], 1, race_car("f1-2026", "Spielberg"), wearing=True, effects=[EngineMap(), motor, Ride()])
+    effects = all_effects(corrected=True, rules_2026=True)
+    motor = next(e for e in effects if isinstance(e, Motor2026))
+    sim = BatchSim(["Spielberg"], 1, race_car("f1-2026", "Spielberg"), wearing=True, effects=effects)
     motor.override[:] = override
     driver, rows = ExpertDriver(sim, margin=0.85), []
     while sim.laps[0] < laps and not sim.off[0] and sim.t[0] < 90 * laps:
@@ -73,7 +76,7 @@ def drive(laps=2, override=False):
 def test_drives_whole_laps_within_the_rules():
     sim, (v, motor, clip, charge, back, wings) = drive()
     assert sim.laps[0] == 2 and not sim.off[0]
-    assert 66 < sim.last_lap[0] < 80                                      # pole 66.1; the rule driver is careful
+    assert 66 < sim.last_lap[0] < 82                                      # pole 66.1; at 85% of the grip that he has practised with
     assert (motor <= electric_limit(v) + 6e3).all()                      # the speed is one step younger than the power
     assert motor.max() > 340e3 and clip.max() > 100e3 and wings.any()
     assert charge.min() >= 0 and charge.max() <= 4e6 + 2e4 and back.max() <= 7e6 + 2e4
@@ -91,3 +94,32 @@ def test_only_for_its_own_car():
     assert isinstance(NEW, Car2026) and not isinstance(OLD, Car2026)
     with pytest.raises(ValueError, match="f1-2026"):
         BatchSim(["Spielberg"], 1, "f1-2025", wearing=True, effects=[Motor2026()])
+
+
+def test_what_the_motor_brakes_does_not_wait_for_warm_discs():
+    """The motor leaves the rear discs cold. Counted as weak brakes, that sent the car into every slow corner on its front tyres alone."""
+    effects = all_effects(corrected=True, rules_2026=True)
+    sim = BatchSim(["Spielberg"], 2, race_car("f1-2026", "Spielberg"), wearing=True, effects=effects)
+    state, bites = sim.condition.state, []
+    for full in (False, True):
+        for c in range(2):
+            sim.place(c, 100.0, 0.0, 30.0, 0.0)
+        state.disc_rear[:], state.charge[:] = 60.0, 4e6 if full else 1e6
+        sim.step(np.tile([0.0, -0.3], (2, 1)))
+        bites.append(sim.condition.outputs.brake_rear[0])
+    assert bites[0] > 0.98 > 0.9 > bites[1]      # a full store cannot take anything: then the discs do it all
+
+
+def test_a_field_races_and_uses_its_batteries():
+    race = full_race("Spielberg", 6, 4, "f1-2026", seed=1)
+    control = race_control(race)
+    drivers, store, laps = ModelDrivers(race, control, [None] * 6, fast=True), [], []
+    while not race.finished and race.t < 500:
+        race.step(drivers.act())
+        control.update()
+        store.append(race.sim.condition.state.charge / STORE_J)
+        laps.append(race.laps_done.copy())
+    store, laps = np.array(store), np.array(laps)
+    assert np.isfinite(race.finish_time).sum() >= 5
+    assert np.nanmin(race.best_lap) < 74
+    assert 0.2 < store[laps >= 1].mean() < 0.7

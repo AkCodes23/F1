@@ -429,13 +429,17 @@ Off by default, because no public data can check them: `all_effects(fuel_tank=Tr
 None of the three changes the lap of the careful rule driver by more than 0.01 s (Spielberg, Silverstone; 10 and 100 kg): they show at the limit.
 
 **`f1-2026`** (`car/rules_2026.py`, sources there): use `BatchSim([circuit], n, race_car("f1-2026", circuit), wearing=True,
-effects=[EngineMap(), Motor2026(), Ride()])`. The rules are [R]; it takes tyres, brakes and aero shape from `f1-2025-calibrated`. Downforce is 30% down, the
+effects=all_effects(corrected=True, rules_2026=True))`. The rules are [R]; it takes tyres, brakes and aero shape from `f1-2025-calibrated`. Downforce is 30% down, the
 one of two published figures (15, 30) that the poles of the fit circuits ask for. `python tools/check_2026.py`, ideal lap against pole:
 2026 -2.1% on average since the grip of 2026-12-23 (-3.6% before). What the new rules cost, ours less real: -1.2% on the fit circuits, -1.4% on Spa, Silverstone, Suzuka and
 Melbourne (-1.8 and -1.4% before): our car of 2026 is still too fast, most of all at Monza (0.5% slower than in 2025; really 3.8%). Likely causes, not separated: energy that
-real cars must save and a plan that is too good, drag, and tyres. The rule driver finishes four clean
-laps at a grip margin of 0.92 on Silverstone, Spa, Spielberg and Budapest; at 0.98 it goes off on all of them but Spielberg. Not there: races with it (PowerUnit's modes and Garage assume 2025), override given by the race,
-start rules, zones as the FIA draws them.
+real cars must save and a plan that is too good, drag, and tyres. **Races** (`full_race(circuit, 16, laps, "f1-2026")`, or the window with `--car f1-2026 --cars 16`; since 2026-12-23): all effects of the
+corrected car but the turbo, `Motor2026` in place of PowerUnit's battery modes, 0.23 kg of fuel per km and a tank of 70 kg [R], and `override` right
+behind a slower car. In five races of 6 to 8 laps at Spielberg, Monza and Budapest 78 of 80 cars finished [M]. Two things had stopped them. The
+driver had practised without most effects. And the motor does most of the rear braking, so the rear discs went cold; the model took that for weak rear
+brakes, the driver pressed harder, and the car went into slow corners on its front tyres and spun. Now only what the discs brake depends on their
+heat [P]. Battery: 58 to 62% on average in races of six laps, about 30 to 60% once the full store of the start is used. Not there: battery modes for a
+person who drives it, teams that differ, start rules of 2026, a turbo model, zones as the FIA draws them.
 
 ## How drivers use the battery (2026-12-23, after 0.2.0)
 
@@ -456,7 +460,6 @@ race times did not change measurably. One car alone, by battery energy spent a l
 Budapest, the next 2 MJ 0.55, 0 and 0.1 s. A lap without battery loses more than a full one wins, so the store fills slowly.
 Known gap: in a two-car trial in Monza (a car 2 s a lap faster, three laps) the cars reached the first chicane level and brushed wheels at its
 apex in 3 of 5 trials, in none without this battery use; `race/room.py` leaves too little room there. In full fields contacts did not rise.
-Not there: races of `f1-2026`. In a trial of 8 cars all of them went out, with this battery use and without it.
 
 ## Brakes, thin air and side wind (2026-12-23, after 0.2.0)
 
