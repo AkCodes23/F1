@@ -21,7 +21,7 @@ from f1sim.car.dynamic import AIR_DENSITY, COMBINED_CAP, GRAVITY
 from f1sim.car.params import CARS
 from f1sim.track.kerbs import STEP_M, kerb_types, load_kerbs
 from f1sim.track.road import WALLED
-from f1sim.track.runoff import load_runoff
+from f1sim.track.runoff import NAMES, load_runoff
 
 from .dynamics import pacejka
 
@@ -31,6 +31,7 @@ HOLDS_AT = np.linspace(0.0, 1.0, 101)
 TALL_M = 0.035           # a kerb is used up to where it is this high or deep: beyond, it breaks suspensions (track/kerbs.py)
 KEPT_M = 0.1             # m from the car's middle to the white line that the plan keeps [F]: what the driver strays by
 TALL_KEPT_M = 0.2        # m from the middle of the wheel to that place [E]
+SOFT_WITHIN_M, SOFT_KEPT_M = 1.2, 0.35   # grass or gravel this near the line: the outer wheel stays farther from it [E]
 WALL_KEPT_M = 0.4        # m between the car's side and a barrier [E]
 SMOOTH_M = 30.0          # over which the edges change
 
@@ -133,6 +134,10 @@ def edges(road, car, ground: bool = True) -> tuple[np.ndarray, np.ndarray]:
         steep = np.abs(kerb_types().heights) > TALL_M   # up or down: a wheel that drops off takes the rear's grip with it
         reach = np.where(steep.any(axis=1), steep.argmax(axis=1) * STEP_M, np.inf)[kerbs.kind]   # m that a wheel may go over it
         kept = np.maximum(kept, 0.5 * car.track_width - reach + TALL_KEPT_M)
+        band = (beside.until < SOFT_WITHIN_M).sum(axis=2, keepdims=True)
+        ground = np.take_along_axis(beside.surface, np.minimum(band, beside.surface.shape[2] - 1), axis=2)[..., 0]
+        soft = (ground != NAMES.index("asphalt")) & (kerb_types().width[kerbs.kind] < SOFT_WITHIN_M)
+        kept = np.maximum(kept, np.where(soft, SOFT_KEPT_M, 0.0))
         kept = np.maximum(kept, half + WALL_KEPT_M - beside.barrier)
     if track.name in WALLED:   # where its walls stand is less well known than elsewhere
         kept = np.maximum(kept, half)

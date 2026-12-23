@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from f1sim.car.dynamic import COMBINED_CAP, GRAVITY
+from f1sim.car.dynamic import AIR_DENSITY, COMBINED_CAP, GRAVITY
 
 from .dynamics import FORCE, pacejka
 from .limit_plan import HOLDS_AT, limits_of
@@ -21,6 +21,7 @@ from .limit_plan import HOLDS_AT, limits_of
 
 @dataclass(frozen=True)
 class HandParams:
+    preview_s: float = 0.10       # how far ahead the line's bend is read [F]
     path_gain: float = 2.5        # 1/s: how fast the car returns to its path [F]
     path_damping: float = 1.0
     most_return: float = 0.3      # share of the grip that may be spent on returning [F]
@@ -109,9 +110,34 @@ class SharpHands:
         return np.where(force >= 0, push, np.maximum(force, -hardest) / (car.brake_force * brakes))
 
 
+HEAVY_JUDGED_AT = 60.0     # m/s: the speed for which a driver judges a car heavy with fuel
+LOOSE_REAR = 1.0           # a rear with less grip than the front counts this much lower again: the car turns unstable there [E]
+WEAKEST_BRAKES = 0.3       # share of the braking torque below which the foot no longer presses harder [E]
+
+
+def heavy(sim) -> np.ndarray:
+    """Cornering grip left with the fuel on board: weight loads the tyres as much as it has to be turned, but the downforce
+    has to turn more mass."""
+    down = 0.5 * AIR_DENSITY * sim.car.lift_area * HEAVY_JUDGED_AT**2
+    return (GRAVITY + down / sim.mass) / (GRAVITY + down / sim.car.mass)
+
+
+def felt_grip(sim) -> np.ndarray:
+    """Share of the usual grip that tyres and fuel leave."""
+    out = sim.condition.outputs
+    rear = out.grip_rear - LOOSE_REAR * np.maximum(out.grip_front - out.grip_rear, 0.0)
+    return np.minimum(np.minimum(out.grip_front, rear) * heavy(sim), 1.0)
+
+
+def felt_brakes(sim) -> np.ndarray:
+    """Share of their torque that the discs give: cold ones bite badly, and a driver presses harder then."""
+    out, front = sim.condition.outputs, sim.car.brake_front
+    return np.maximum(front * out.brake_front + (1 - front) * out.brake_rear, WEAKEST_BRAKES)
+
+
 def _loaded(more, load) -> np.ndarray:
     """Grip of an axle whose load of `load` N includes `more` from braking or driving, against that at a steady speed."""
     return np.clip(load / np.maximum(load - more, 1.0), 0.5, 1.5)
 
 
-__all__ = ["HandParams", "PARAMS", "SharpHands"]
+__all__ = ["HandParams", "PARAMS", "LOOSE_REAR", "SharpHands", "felt_brakes", "felt_grip", "heavy"]

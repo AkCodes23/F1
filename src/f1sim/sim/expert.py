@@ -29,7 +29,7 @@ from f1sim.track.road import least_margin, load_road
 
 from .batch import BatchSim
 from .dynamics import FORCE
-from .hands import SharpHands
+from .hands import SharpHands, felt_brakes, felt_grip
 from .limit_plan import is_sharp, plan_speeds, usable
 from .practice import World, practised
 
@@ -288,8 +288,7 @@ class ExpertDriver:
         sim, k = self.sim, self.path
         v, place = np.maximum(sim.v, 1.0), self._locate()
         if self.feels_tyres:
-            out = sim.condition.outputs
-            self.trust = np.minimum(np.minimum(out.grip_front, out.grip_rear), 1.0)
+            self.trust, self.brakes = felt_grip(sim), felt_brakes(sim)
         bend = self._wanted_bend(v, place)
         if self.hands:
             self.hands.look(v, bend, self.trust)
@@ -325,7 +324,8 @@ class ExpertDriver:
         away, drift, push = self.aside
         wrong = self._astray(v, place) - drift / v
         reach = LOOK_BASE_M + LOOK_PER_SPEED * v
-        line = self._at(self._bend, place + PREVIEW_S * v / self._gap[k])
+        preview = self.hands.params.preview_s if self.hands else PREVIEW_S
+        line = self._at(self._bend, place + preview * v / self._gap[k])
         off = np.clip(self.offset - away, -FARTHEST_M, FARTHEST_M)
         if self.hands:
             bend = line + push / v**2 + self.hands.returning(v, off, wrong)

@@ -30,13 +30,14 @@ from .ride import Ride
 from .runoff import RunOff
 
 FOLDER = CACHE.parent / "practice"
-VERSION = 6              # raise it when the physics, the plan or the hands change
+VERSION = 9              # raise it when the physics, the plan or the hands change
 FIRST, TRIES = 0.95, (0.07, 0.03, 0.015, 0.01)   # share of the grip at first, and how far around the best it is tried
 CARS_OUT = 24
 LEAST, MOST = 0.80, 1.08 # share of the grip
 MOST_SLIP = np.radians(9.0)      # of the rear; the tyre holds most at 8.2 [E]
 LOST = np.radians(25.0)
 MOST_BEYOND_M = 0.55     # from the white line to the middle of the car; at 1.0 the lap does not count [R]
+ON_GRASS_M = -0.5        # the same where grass begins at the line: with 0.3 m of an outer wheel on it
 LEAST_PART_M = 60.0      # a shorter part of the lap belongs to the next one
 BLEND_M = 15.0           # over which the share goes from one part to the next
 WRONG_M, WRONG_MPS, WRONG_RAD = 0.3, 0.5, 0.005   # spread of the starts of the last test [E]
@@ -75,7 +76,7 @@ class Practice:
         The lap begins with its last part, which is driven again and timed at the end. A car that loses it is put back at the
         next part. nan: not timed, because of that or because the car came into the part from a mistake."""
         n, count = len(values), len(self.starts)
-        sim = self._sim(n)
+        sim = self._sim(n, wrong)
         driver = self._driver(sim, [self.share(v) for v in values])
         driver.feels_tyres = self._world.wearing
         length, places = sim.tracks[0].length, self.line.station_s[self.starts]
@@ -93,7 +94,7 @@ class Practice:
             step = np.maximum(sim.step(driver.act()), 0.0)
             gone, now = gone + step, now + sim.dt
             slip = np.abs(sim.force[:, FORCE["slip_rear"]])
-            bad = (slip > MOST_SLIP) | (metres_beyond(sim) > MOST_BEYOND_M) | sim.off
+            bad = (slip > MOST_SLIP) | (metres_beyond(sim) > (MOST_BEYOND_M if self._world.ground else ON_GRASS_M)) | sim.off
             for c in np.flatnonzero(alive):
                 k = part[c]
                 fine[c] &= not bad[c]
@@ -112,7 +113,7 @@ class Practice:
                     self._put(sim, driver, c, order[k + 1], wrong)
         return seconds, well
 
-    def _sim(self, n: int) -> BatchSim:
+    def _sim(self, n: int, wrong: float) -> BatchSim:
         ground = [RunOff()] if self._world.ground else []
         if not self._world.wearing:
             return BatchSim([self.name], n, self.car, effects=ground)
@@ -123,8 +124,9 @@ class Practice:
         else:
             effects = [e for e in all_effects(corrected=True) if ground or not isinstance(e, RunOff)]
         sim = BatchSim([self.name], n, self.car, wearing=True, effects=effects)
-        for c in range(n):
-            sim.fit(c, fuel=FUEL_KG)
+        most = sim.condition.car_params[0].max_fuel
+        for c in range(n):   # in the last test also with much fuel, for a race
+            sim.fit(c, fuel=FUEL_KG + wrong * (most - FUEL_KG) * c / n)
         return sim
 
     def _put(self, sim, driver, c: int, part: int, wrong: float) -> None:
