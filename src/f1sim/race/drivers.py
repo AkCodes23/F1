@@ -48,6 +48,8 @@ TIGHT_M = 1.0              # nearer than this, beyond GAP_M, the distance counts
 SURE_BRAKES = 0.6          # share of full braking a driver counts on behind another car
 WET_JUDGED_AT = 60.0       # m/s: the speed for which a driver judges a wet road
 TRUST_PER_S = 0.02         # grip a driver dares to add each second as the road improves
+EDGE_SEEN_S, EDGE_LOOKS = 1.5, 10   # s ahead that a driver beside his path looks at the edge, and in how many places [E]
+JOINING_CARE, JOINED_M = 0.80, 1.0      # share of the grip used until this near the line: from the pits a bend is tighter [E]
 PIT_BRAKING = 15.0         # m/s^2: brake for the pit lane when this much is needed
 STOP_SHORT_M = 14.0        # room to steer round a stranded car when stopping behind it
 CREEP = 4.0                # m/s past it
@@ -76,6 +78,7 @@ class RaceDrivers(PathChoice):
         self._easing = Easing(n)
         self._first_lap = race.laps_done < 1
         self._in_lane = np.zeros(n, dtype=bool)  # in the pit lane a step ago
+        self._joining = np.zeros(n, dtype=bool)  # out of it, and not on the line yet
         self._kept, self._held = edges(race.sim.roads[0], race.sim.car, race.sim.runoff is not None) if self.expert.hands else None, Held(n)
         self._shift = self._shifts() if self.expert.releases_brakes else None
         self._trail = Trail(n, self.paths.length)
@@ -126,6 +129,8 @@ class RaceDrivers(PathChoice):
                                        np.inf if self._closing is None else self._closing.nurses(c))
             grip[c] *= self._air(c, others, ahead[c]) * (self._style.dare if self._chasing[c] or self._attacks[c] else 1.0)
         self._boost.use(self._chasing)
+        self._joining &= np.abs(expert.offset) > JOINED_M
+        grip = np.where(self._joining, grip * JOINING_CARE, grip)
         expert.brakes = self._brakes()
         moved = (expert.path != path) | self._rejoining()
         if moved.any():
@@ -177,6 +182,7 @@ class RaceDrivers(PathChoice):
             return np.zeros(self.race.sim.n_cars, dtype=bool)
         left = self._in_lane & ~self.race.pits.inside
         self._in_lane = self.race.pits.inside.copy()
+        self._joining = (self._joining | left) & ~self._in_lane
         return left
 
     def _keep_on_road(self, v: np.ndarray) -> None:
@@ -191,6 +197,8 @@ class RaceDrivers(PathChoice):
         if self._kept is not None:
             left, right = (k[sim.near] for k in self._kept)
             low, high = np.minimum(right - sim.right - path, shift), np.maximum(sim.left - left - path, shift)
+            soon_low, soon_high = self._soon(v)
+            low, high = np.maximum(low, np.minimum(soon_low, 0.0)), np.minimum(high, np.maximum(soon_high, 0.0))
             outside = np.maximum(sim.lateral - sim.left, -sim.lateral - sim.right) > OUTSIDE_M   # comes back by `Easing` alone
             wanted = np.where(outside, expert.aside[0], np.clip(expert.aside[0] + beside(self), low, high))
             self._held.forget(sim.held)
@@ -198,6 +206,15 @@ class RaceDrivers(PathChoice):
             return
         expert.aside[0] = np.clip(expert.aside[0], np.minimum(EDGE_ROOM_M - sim.right - path, shift),
                                   np.maximum(sim.left - EDGE_ROOM_M - path, shift))
+
+    def _soon(self, v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The narrowest (least, most) m beside its path that each car finds within EDGE_SEEN_S: where a path crosses the road to
+        an apex, the edge comes nearer faster than a car beside it may be moved (a car that rejoins from the pits)."""
+        n, expert = self._bounds.shape[2], self.expert
+        first = (self.race.sim.s / STEP_M).astype(int)
+        places = (first[:, None] + np.linspace(0, EDGE_SEEN_S, EDGE_LOOKS)[None] * v[:, None] / STEP_M).astype(int) % n
+        low, high = self._bounds[:, expert.path[:, None], places]
+        return low.max(axis=1), high.min(axis=1)
 
     def _shifts(self) -> np.ndarray:
         """(3, paths, stations every STEP_M): `keep_on_road` for each path."""
@@ -208,6 +225,8 @@ class RaceDrivers(PathChoice):
         near = np.round(at / track.length * len(track.s)).astype(int) % len(track.s)
         places = [self.paths.lateral(path, at) for path in (LINE, LEFT, RIGHT)]
         kept = None if self._kept is None else [k[near] for k in self._kept]
+        if kept is not None:
+            self._bounds = np.stack([np.stack([kept[1] - right - place, left - kept[0] - place]) for place in places], axis=1)
         return np.stack([keep_on_road(place, left, right, kerb[near], STEP_M, kept) for place in places], axis=1)
 
     def _windy(self) -> np.ndarray | float:
