@@ -30,7 +30,7 @@ from .ride import Ride
 from .runoff import RunOff
 
 FOLDER = CACHE.parent / "practice"
-VERSION = 11             # raise it when the physics, the plan or the hands change
+VERSION = 12             # raise it when the physics, the plan or the hands change
 FIRST, TRIES = 0.95, (0.07, 0.03, 0.015, 0.01)   # share of the grip at first, and how far around the best it is tried
 CARS_OUT = 24
 LEAST, MOST = 0.80, 1.08 # share of the grip
