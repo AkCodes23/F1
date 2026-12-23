@@ -80,7 +80,7 @@ class SeasonPanel(Panel):
 
     def __init__(self, path: Path, season: Callable[[], Season | None] = lambda: None):
         super().__init__("season", (0.5, 0.5), layer=TOP_LAYER)
-        self.path, self._season, self._drawn = path, season, ()
+        self.path, self._season, self._drawn, self.note = path, season, (), None
         self.visible = False
 
     @property
@@ -114,8 +114,14 @@ class SeasonPanel(Panel):
         self.offset = (-self.size[0] / 2, -self.size[1] / 2 + 24)
         self.arrange()
         ground = Shape().rect(0, 0, *self.size, style.INK_SOLID, style.RADIUS)
+        self.note = Label(self.root, 280, 44, 19, "", style.AMBER, width=WIDTH - 640)
         self._words(error) if season is None else self._tables(ground, season)
         ground.node(self.root).setBin("fixed", self.layer - 1)
+
+    def say(self, text: str) -> None:
+        """What comes next in the season, which race control says too, but this panel lies over that."""
+        if self.note and self._season() is not None:
+            self.note.set(text)
 
     def _words(self, error: str) -> None:
         Label(self.root, 28, 42, 28, "Season", face="bold")
@@ -125,9 +131,10 @@ class SeasonPanel(Panel):
     def _tables(self, ground: Shape, season: Season) -> None:
         done = len(season.rounds)
         Label(self.root, 28, 42, 28, f"Season {season.year}", face="bold")
-        Label(self.root, WIDTH - 28, 42, 20, f"{done} of {len(season.calendar)} rounds, {season.laps} laps each", style.MUTED, align="right")
+        Label(self.root, WIDTH - 28, 42, 20, f"{done} of {len(season.calendar)} rounds, {season.laps} lap{'s' if season.laps > 1 else ''} each", style.MUTED, align="right")
         x = 28.0
-        self._heading(ground, x, ROUNDS_W, "CALENDAR", "WINNER")
+        self._heading(ground, x, ROUNDS_W, "CALENDAR", "")
+        Label(self.root, x + 402, 88, 16, "WINNER", style.MUTED)
         for k, stop in enumerate(rounds(season)):
             self._round(ground, stop, x, HEAD + (k + 0.5) * ROW_H)
         x += ROUNDS_W + GAP

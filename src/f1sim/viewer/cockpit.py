@@ -18,7 +18,7 @@ RATIO, MOST_TURN = 10.0, 200.0
 FIRST_LIGHT, SHIFT_RPM, LIGHTS = 9500.0, 11_700.0, 15
 MIDDLE, HUB_Y, RADIUS, RIM = WIDTH / 2, 118.0, 112.0, 26.0
 SHELL, GRIP, SCREEN = (0.13, 0.14, 0.17, 1.0), (0.24, 0.255, 0.30, 1.0), (0.01, 0.012, 0.02, 1.0)
-KNOBS = ((-62, -14, style.RED), (62, -14, style.GREEN), (-64, 12, style.BLUE), (64, 12, style.AMBER), (-46, 40, style.PURPLE), (46, 40, style.PAPER))
+KNOBS = ((-68, -30, style.RED), (68, -30, style.GREEN), (-69, -4, style.BLUE), (69, -4, style.AMBER), (-56, 44, style.PURPLE), (56, 44, style.PAPER))
 LEFT, RIGHT, TYRE_X = 26.0, 618.0, 838.0
 DELTA_FULL_S, DELTA_W = 1.0, 236.0
 WORN_FROM = 40.0                   # % of a tyre's wear from which its figure is amber, and from twice that red [E]
@@ -103,10 +103,12 @@ class Cockpit(Panel):
         for way in (-1, 1):  # the grips, with a lighter outer edge
             shape.arc(0, 0, RADIUS, RADIUS - RIM, 90 * way - 44, 90 * way + 40, GRIP)
             shape.arc(0, 0, RADIUS, RADIUS - 4, 90 * way - 44, 90 * way + 40, (0.42, 0.44, 0.50, 1.0))
-        shape.polygon([(-84, -76), (84, -76), (96, -50), (92, 46), (62, 84), (-62, 84), (-92, 46), (-96, -50)], SHELL)
+        for way in (-1, 1):
+            shape.rect(80 * way - 14, -34, 28, 60, GRIP, 5)
+        shape.polygon([(-78, -76), (78, -76), (84, -50), (80, 44), (56, 84), (-56, 84), (-80, 44), (-84, -50)], SHELL)
         shape.rect(-72, -66, 144, 14, SCREEN, 3)
         for x, y, tint in KNOBS:
-            shape.disc(x * 1.2, y, 8.5, SCREEN).disc(x * 1.2, y, 6, style.mix(tint, SHELL, 0.25))
+            shape.disc(x, y, 8.5, SCREEN).disc(x, y, 6, style.mix(tint, SHELL, 0.25))
         shape.rect(-3, -RADIUS + 16, 6, 14, style.RED)  # the mark at the top, to see how far it is turned
         shape.node(self.wheel)
         step = 140 / LIGHTS

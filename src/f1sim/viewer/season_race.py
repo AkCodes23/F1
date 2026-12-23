@@ -147,11 +147,16 @@ class SeasonRace(RaceSession):
         else:
             self.keys = KeyboardControl()
 
+    @property
+    def outlook(self) -> str:
+        """What comes next, for the season's panel."""
+        return self.message() + ("  (the first time at a circuit this takes minutes)" if self.coming is not None else "")
+
     def message(self) -> str:
         if self.trouble:
             return self.trouble
         if self.coming is not None:
-            return f"{self.coming.said}  (minutes, the first time at a circuit)"
+            return self.coming.said
         if self.kept:
             return "The season is over" if self.season.next_round is None else f"Saved. R: on to the {self.season.next_round.name}"
         return super().message()

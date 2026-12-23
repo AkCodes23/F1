@@ -139,6 +139,8 @@ class Hud:
                 self.close_sheets()
                 self.season.visible = True
             self._kept = getattr(session, "kept", False)
+            if self.season.visible and hasattr(session, "outlook"):
+                self.season.say(session.outlook)
         now = session.telemetry.latest(view.followed)
         if now:
             row = next(row for row in self.rows if row.car == view.followed)
@@ -164,14 +166,14 @@ class Hud:
             return place + ("box this lap" if getattr(self.session, "player_called", False) else "you are driving")
         if row.helped or self.tower.tall:
             return place + ("a helper is driving" if row.helped else row.detail)
-        return place + self._around(row)
+        return place + self._around(row, both=self.cockpit.visible)
 
-    def _around(self, row: Row) -> str:
-        """The cars next to this one in the race."""
+    def _around(self, row: Row, both: bool) -> str:
+        """The car ahead in the race; the one behind where there is room for `both`, or nobody ahead."""
         k = self.rows.index(row)
         after = self.rows[k + 1] if k + 1 < len(self.rows) else None
         words = [f"{row.ahead} to {self.rows[k - 1].name}"] if k and row.ahead.startswith("+") else []
-        if after and after.ahead.startswith("+") and after.status == RACING:
+        if (both or not words) and after and after.ahead.startswith("+") and after.status == RACING:
             words.append(f"{after.name} {after.ahead} behind")
         return "   ".join(words) or row.gap
 

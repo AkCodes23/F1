@@ -15,7 +15,7 @@ from .timing import OUT
 from .widgets import Label, Panel, Shape
 
 WIDTH, LEAST_H, MOST_H = 440.0, 190.0, 330.0
-GAP, HEAD_H, INSIDE = 12.0, 34.0, 20.0
+GAP, HEAD_H, INSIDE, TAG_H = 12.0, 32.0, 20.0, 26.0
 ROAD_W, LINE_W, PIT_W = 9.0, 3.5, 2.5
 STEP_M = 25.0                      # between two points of the drawing
 SECTORS = ((0.94, 0.30, 0.30, 1.0), (0.32, 0.62, 1.0, 1.0), (0.98, 0.84, 0.22, 1.0))   # red, blue and yellow, as on television
@@ -115,7 +115,7 @@ class TrackMap(Panel):
         self.root.getChildren().detach()
         self.highlight = self.root.attachNewNode("highlight")
         everything = self.centre if self.pit is None else np.vstack([self.centre, self.pit])
-        self.fit = fit(everything, INSIDE, HEAD_H + 8, WIDTH - 2 * INSIDE, self.size[1] - HEAD_H - 8 - INSIDE)
+        self.fit = fit(everything, INSIDE, HEAD_H + TAG_H, WIDTH - 2 * INSIDE, self.size[1] - HEAD_H - TAG_H - INSIDE)
         self.line = self.fit(self.centre)
         ground = Shape().rect(0, 0, *self.size, style.INK, style.RADIUS)
         for k, tint in enumerate(SECTORS):
