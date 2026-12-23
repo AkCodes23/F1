@@ -18,6 +18,9 @@ Work in progress after `0.1.0`. Nothing released yet.
 - Fixed `validate_corners` and `validate` for `f1-2025-calibrated`: they judged it on a slower line without circuit wings (Monza 82.74 s, now 78.15 s; real 78.79 s). `--line curvature` keeps the old way.
 - Road edges of ten circuits now vary along the lap and come from maps and older surveys, height of Austin and Miami from public lidar, and the ideal lap between walls keeps the whole car inside the lines.
 - Beside the road (`f1-2025-calibrated` only): gravel that traps slow cars, wet grass, gravel and kerbs, FIA kerb profiles by corner shared by physics and viewer (`data/runoff/kerbs.json`), published barriers (`walls.json`) and bumps at published places (`bumps.json`).
+- Pit lanes of 22 circuits from OpenStreetMap are in the repository (`data/pit_lanes_osm`, ODbL) and used where the measured ones are missing; limit lines and boxes there are estimates. `tools/build_pit_lanes.py --map-only` makes them without OpenF1.
+- Races of rule-based drivers need 30 to 40% less processor time, with the same numbers to the bit.
+- Fixed: a lapped car went back to the racing line in front of a car 15 m behind it (Spielberg, turn 6); the pit asphalt had teeth where a lane bends towards the road (Yas Marina).
 - Added a 30 fps Spielberg 3D viewer POV overtaking video (`docs/images/race-pov-battle.mp4`, `1280x720`, `7.65 MB`) and inline animated README preview (`docs/images/race-pov-preview.gif`, `640x360`, `4.29 MB`) linked from `README.md`.
 - Retrain all six active RL algorithms across 12 circuits on Modal so models drive without falling back to rules on unseen tracks.
 - Follow the opt-in car physics roadmap in `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md` and RL roadmap in `docs/CLOUD_RL_PLAN_2026-12-21.md`.

@@ -93,7 +93,7 @@ drivers belong to it.
 
 Open: pit loss under a safety car is not cheaper for the strategist; drivers do not yield to blue flags; floor damage is never mended;
 a damaged car is called in only 200 to 500 m before the pit entry; two wrecks within 9 m on both sides of the road block it (2 of 168
-arrangements tried); on the fast line two cars touched at Spa while side by side (1 of 9 dry races); pit lanes are the real ones (data/pit_lanes), Yas Marina's without its tunnel.
+arrangements tried); on the fast line two cars touched at Spa while side by side (1 of 9 dry races); pit lanes are the real ones (data/pit_lanes, else data/pit_lanes_osm), Yas Marina's without its tunnel.
 
 ## The corrected car in a race (2026-12-20)
 
@@ -343,6 +343,12 @@ Crashes while lapping, 20 seeds each unless said, before -> after: Spielberg 9 -
 each at Silverstone and Spielberg and 3 at Monza: cars out 33 -> 12, new touches 62 -> 45, passes 922 -> 964. A safety car of 500 s at
 Silverstone (seed 3, from lap 10 or 20): 58 and 46 stops -> 16 and 15, no car twice. Left: cars that stop in a
 queue behind a car on a flat tyre may still be run into (Monza seed 6).
+
+A lapped car off the line that reaches a corner stays off it while the faster one is within 0.6 s [E] (15 m before): Spielberg from
+s 500, 5 marshal posts -> 3. Over 13 meetings on four circuits nothing else changed: 1 to 4 posts, 10 s of blue flags in the mean, no contact.
+
+**Pit lanes for everybody** (`data/pit_lanes_osm`, `race/real_pitlanes.py`): the course of 22 lanes comes from OpenStreetMap alone and is
+published; limit lines and boxes there are estimates [E], 40 and 56 m off in the median. Where `data/pit_lanes` is present, it wins.
 
 ## The realism report (2026-12-22)
 
