@@ -64,7 +64,23 @@ Three segments, 16 to 12 to 8 cars (20 to 15 to 10 [R], scaled). Every car drive
 air, a slow car is in the way or moves over where there is room, tyres are warmed on the way, each run takes a set, drivers scatter and make mistakes, a
 stopped car brings a red flag. Fitted [F]: `COMMIT`, the grip that drivers keep back in each segment, because rubber alone gives less than a fifth of the real steps.
 
-QUALITABLE
+| % of a lap | P1-P8 | P1-P16 | Q1: P8 | Q1: P12 | Q1: P16 | Q1 to Q2 | Q2 to Q3 |
+|---|---|---|---|---|---|---|---|
+| real, 23 sessions, 16 cars [M] | 0.79 | 1.75 | 0.64 | 0.87 | 1.48 | -0.37 | -0.18 |
+| simulated, mean of 6 | 1.01 | 3.14 | 1.21 | 1.65 | 2.95 | -0.26 | -0.38 |
+| simulated, median of 6 | 1.00 | 2.51 | 1.18 | 1.54 | 2.26 | -0.24 | -0.50 |
+| simulated at Spielberg | 0.80 | 1.74 | 0.71 | 0.89 | 1.33 | 0.08 | -0.29 |
+
+Full length, seed 0, at Spielberg, Monza, Budapest, Silverstone, Suzuka and Catalunya (`tools/measure_qualifying.py`). The front half is about right. **The tail is
+too long**: on 24% (Spielberg) to 38% (Budapest) of the laps a driver has to hold back for more than 1.5 s because of other cars, most of all on twisty circuits such as Budapest, where a slow car that
+has moved over still counts as in the way. Real drivers get out of each other's way better. The best seat of each team, median gap to the fastest team:
+
+| | RBR | MER | MCL | FER | AUD | WIL | AMR | ALP |
+|---|---|---|---|---|---|---|---|---|
+| real, 22 circuits | 0.26 | 0.33 | 0 | 0.43 | 0.93 | 0.74 | 0.83 | 0.91 |
+| driven, 6 sessions | 0.50 | 0.62 | 0.00 | 0.20 | 0.75 | 1.10 | 1.10 | 1.11 |
+
+Six sessions say little about one team: with the traffic a single gap has an error of some tenths. Section 1 is the check of the cars.
 
 ## 4. Start and restart (`race/procedure.py`, `race/trail.py`)
 
