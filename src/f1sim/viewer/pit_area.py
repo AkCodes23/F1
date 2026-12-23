@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 from scipy.interpolate import LinearNDInterpolator
 from scipy.spatial import Delaunay, cKDTree
 
@@ -26,6 +27,7 @@ TAPER_M = 30.0                # the asphalt widens over this length before the e
 SHOULDER_M = 3.0              # from the middle of the lane to the edge of the asphalt on the entry and exit roads [E]
 STATION_M = 1.0
 FILL_M = 16.0                 # a gap to the road up to this wide is paved, as it mostly is beside a pit wall [E]
+FOLDS, BEND_SMOOTH = 0.95, 2  # asphalt on the inside of a bend ends before this share of its radius; stations of smoothing
 MERGE_M = 4.0                 # nearer to the road than this the lane passes over to the road's own height
 TUCK_M, TUCK_DROP_M = 0.3, 0.015  # the asphalt reaches this far under the road, so that no gap shows
 HALF_LANE_M, PAINT_M = 2.0, 0.2
@@ -98,8 +100,9 @@ class PitArea:
     def _pave(self) -> None:
         """Asphalt as far as the road where that is near, else a shoulder; the garages stand on the outer edge."""
         near, far = (self._road.reach(self._centre, sign * self._out) for sign in (-1, 1))
-        bend = np.gradient(np.unwrap(np.arctan2(self._ahead[:, 1], self._ahead[:, 0])), self.along) * self.lane.garage_side
-        near, far = (np.where(gap > 0.8 / np.maximum(inwards, 1e-6), np.inf, gap) for gap, inwards in ((near, -bend), (far, bend)))
+        heading = gaussian_filter1d(np.unwrap(np.arctan2(self._ahead[:, 1], self._ahead[:, 0])), BEND_SMOOTH, mode="nearest")
+        bend = np.gradient(heading, self.along) * self.lane.garage_side
+        near, far = (np.where(gap > FOLDS / np.maximum(inwards, 1e-6), np.inf, gap) for gap, inwards in ((near, -bend), (far, bend)))
         ease = lambda a, b: _smooth(np.clip((self.along - a) / (b - a), 0, 1))
         first, last = self.garages
         row = ease(first - TAPER_M, first) * (1 - ease(last, last + TAPER_M))

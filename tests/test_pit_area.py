@@ -156,6 +156,15 @@ def test_kerbs_do_not_cross_the_entry_or_exit_road(pits):
     assert not inside(corners(kept).mean(axis=1), corners(area.surface(road).mesh)).any()
 
 
+def test_the_edge_of_the_asphalt_has_no_teeth(pits):
+    """In the exit bend of Yas Marina it jumped between the road and the shoulder at every other metre."""
+    _, area = pits
+    for edge in (area.edge, area.outer):
+        jumps = np.flatnonzero(np.abs(np.diff(edge)) > 4.0)
+        there_and_back = np.sign(np.diff(edge)[jumps[1:]]) != np.sign(np.diff(edge)[jumps[:-1]])
+        assert not (there_and_back & (np.diff(jumps) < 8)).any()
+
+
 def test_the_asphalt_joins_the_road_without_a_gap_or_a_step(pits):
     road, area = pits
     mesh, n = area.surface(road).mesh, len(area.along)

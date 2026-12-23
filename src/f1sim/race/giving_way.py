@@ -28,6 +28,7 @@ SAFE_S = 1.2           # the car behind must not arrive sooner than this while t
 EASE, LIFT = -1.5, -10.0 # m/s^2 while the other goes by: up to ~1g off-throttle aero+engine lift [P]/[E]
 FORGET_S = 2.0         # s: with the other car further back than this, the matter is closed [E]
 BACK_M = 15.0          # with the other car further back than this at a corner, and not there within CROSS_S, the line is used again [E]
+BACK_S = 0.6           # s: ...or than this. A car this near is about to go by, also where neither is much faster (Spielberg, turn 6) [E]
 
 
 class GivingWay:
@@ -84,7 +85,7 @@ class GivingWay:
         v, back = max(sim.v[c], 1.0), -ahead[self.whom[c]]
         if self.side[c] != LINE:
             soon = drivers._closing is not None and drivers._closing.arrives_in(c, self.whom[c], back) < CROSS_S
-            if to_braking > 0 or back < BACK_M or soon:
+            if to_braking > 0 or back < max(BACK_M, BACK_S * sim.v[self.whom[c]]) or soon:
                 return self.side[c]
             self.side[c] = LINE
             self._could[c] = False
