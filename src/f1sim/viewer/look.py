@@ -62,8 +62,8 @@ def _day(theme, elevation: float, azimuth: float) -> Look:
 
 
 def _dusk(theme, elevation: float, azimuth: float) -> Look:
-    return Look(towards(8.0, azimuth), (1.05, 0.55, 0.26), (0.30, 0.31, 0.46), (0.10, 0.08, 0.07),
-                (0.93, 0.62, 0.43), (0.16, 0.22, 0.43), max(theme.clouds, 0.25), floodlit=0.45, exposure=1.05, elevation=elevation)
+    return Look(towards(8.0, azimuth), (1.85, 1.38, 1.02), (0.44, 0.42, 0.50), (0.13, 0.11, 0.10),
+                (0.93, 0.62, 0.43), (0.16, 0.22, 0.43), max(theme.clouds, 0.25), floodlit=0.45, exposure=1.15, elevation=elevation)
 
 
 def _night(theme, elevation: float) -> Look:

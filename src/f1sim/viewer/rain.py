@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import numpy as np
 from panda3d.core import (GeomNode, GeomTriangles, NodePath, OmniBoundingVolume, Shader,
                           TransparencyAttrib)
-from ursina import Entity, scene
+from ursina import scene
 
 from f1sim.sim.weather import Sky
 
