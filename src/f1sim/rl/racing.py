@@ -31,6 +31,7 @@ from f1sim.sim.batch import BatchSim
 from f1sim.sim.damage import Damage
 from f1sim.sim.dynamics import COND
 from f1sim.sim.expert import plan_for
+from f1sim.sim.practice import World
 from f1sim.sim.full import all_effects
 from f1sim.sim.limits import lost
 from f1sim.sim.power_unit import PowerUnit
@@ -419,6 +420,6 @@ def _race_sim(track: str, n_cars: int, car: str, seed: int) -> BatchSim:
 
 def _line_offsets(track: str, sim: BatchSim) -> np.ndarray:
     """m left of the centreline of the racing line, at every station of the road."""
-    line = plan_for(track, sim.car, fast=True).line
+    line = plan_for(track, sim.car, fast=True, world=World.of(sim)).line
     order = np.argsort(line.station_s)
     return np.interp(sim.tracks[0].s, line.station_s[order], line.offset[order], period=sim.tracks[0].length)

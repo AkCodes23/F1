@@ -403,8 +403,8 @@ effects=[EngineMap(), Motor2026(), Ride()])`. The rules are [R]; it takes tyres,
 one of two published figures (15, 30) that the poles of the fit circuits ask for. `python tools/check_2026.py`, ideal lap against pole:
 2025 -2.0% on average, 2026 -3.6%. What the new rules cost, ours less real: -1.8% on the fit circuits, -1.4% on Spa, Silverstone, Suzuka and
 Melbourne: our car of 2026 is still too fast, most of all at Monza (0.5% slower than in 2025; really 3.8%). Likely causes, not separated: energy that
-real cars must save and a plan that is too good, drag, and tyres. The rule driver finishes three laps on each of seven circuits, at a grip margin of
-0.85 (Budapest: 0.88); at 0.92 it goes off at Silverstone and Spa. Not there: races with it (PowerUnit's modes and Garage assume 2025), override given by the race,
+real cars must save and a plan that is too good, drag, and tyres. The rule driver finishes four clean
+laps at a grip margin of 0.92 on Silverstone, Spa, Spielberg and Budapest; at 0.98 it goes off on all of them but Spielberg. Not there: races with it (PowerUnit's modes and Garage assume 2025), override given by the race,
 start rules, zones as the FIA draws them.
 
 ## Tyres of 20 races, single brake discs, lock-ups (2026-12-22)
@@ -419,3 +419,20 @@ start rules, zones as the FIA draws them.
 
 The discs of one axle stay within 2 C of each other in a clean race: both calipers press equally, and a gap opens only past the limit of a tyre.
 What the tyre data can and cannot say: `docs/CALIBRATION.md`, "Tyre life".
+
+## The driver of the corrected car (2026-12-23)
+
+`f1-2025-calibrated` and `f1-2026` only (`limit_plan.is_sharp`); `f1` and `f1-2025` keep the old driver to the bit.
+- **Plan** (`sim/limit_plan.py`): the speed profile counts the drag of the turned front tyres and what the rear can still push at the front's limit;
+  the road's edge comes from `track/kerbs.py`: kerbs are used up to 3.5 cm high, half a car stays clear of walls [E].
+- **Hands** (`sim/hands.py`): the wheel sets the slip of the front tyres, with feedback on yaw and on the rear; the throttle eases when the rear
+  steps out more than the bend needs [E: gains].
+- **Practice** (`sim/practice.py`): 24 copies try a little more or less grip in every braking and every exit; the fastest clean one is kept and
+  checked from disturbed starts. Takes one to three minutes the first time, then `data/cache/practice` has it.
+- **In a race** (`race/room.py`): cars side by side leave 2.7 m between their middles [E]; nobody moves to a path that needs over 85% of the grip [E].
+
+Flying lap alone, fresh tyres, against the car's own ideal lap [M, `tools/measure_driver.py`]: Spielberg +4.9 -> +0.8%, Monza +5.3 -> +0.9%,
+Budapest +6.5 -> +1.0%, Sakhir +4.8 -> +0.6%; not used for tuning: Silverstone +5.4 -> +1.4%, Suzuka +5.7 -> +1.5%, Monaco +4.9 -> -0.6%,
+Jeddah +5.8 -> +1.5%. The ideal lap is that of a point without the drag of turned tyres, so zero is not the true limit.
+Against real laps the lap is now -5.0% (Sakhir) to +1.4% (Spielberg), faster than real on six of the eight: the grip of the tyres was
+fitted with a slower driver in mind (`docs/CALIBRATION.md`) and was not touched here.

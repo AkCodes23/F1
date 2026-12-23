@@ -239,21 +239,14 @@ class RealSimulator:
 
 def _alone(sim, policies: Sequence, pace: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
     """Drivers for cars that do not meet: the models, and for the others the rules with their share of the grip."""
-    from dataclasses import replace
-
-    from f1sim.car.dynamic import AIR_DENSITY
     from f1sim.sim.expert import ExpertDriver, plan_for
-    from f1sim.sim.weather import Sky
+    from f1sim.sim.hands import in_this_air
+    from f1sim.sim.practice import World
 
     from .paths import GRIP_LEVELS
 
-    plan_car = sim.car
-    sky = next((e for e in getattr(sim, "effects", ()) if isinstance(e, Sky)), None)
-    if sky is not None and sim.car.dynamic:
-        ratio = sky.weather.density / AIR_DENSITY
-        if abs(ratio - 1.0) > 1e-4:
-            plan_car = replace(sim.car, drag_area=sim.car.drag_area * ratio, lift_area=sim.car.lift_area * ratio)
-    expert = ExpertDriver(sim, levels=[[plan_for(sim.names[0], plan_car, grip, True)] for grip in GRIP_LEVELS])
+    plan_car = in_this_air(sim)
+    expert = ExpertDriver(sim, levels=[[plan_for(sim.names[0], plan_car, grip, True, World.of(sim))] for grip in GRIP_LEVELS])
     expert.level[:] = np.interp(-pace * GRIP_LEVELS[0], -np.array(GRIP_LEVELS), np.arange(len(GRIP_LEVELS)))
     models = np.array([policy is not None for policy in policies])
 
