@@ -34,7 +34,7 @@ import numpy as np
 from numba import njit, prange
 from scipy.linalg import expm
 
-from f1sim.car.dynamic import AIR_DENSITY, GRAVITY
+from f1sim.car.dynamic import AIR_DENSITY, GRAVITY, DynamicCar
 from f1sim.track.road import KERB_WIDTH_M
 
 from . import kernel
@@ -290,8 +290,6 @@ class Ride(Effect):
         `places`: the same for the places where it is rougher, see bump_table."""
         self.params, self._bumps, self._places = (p := params), bumps, places
         self._static = np.array([p.static_front, p.static_rear])
-        self._stiff = np.array([p.stiff_front, p.stiff_rear])
-        self._damp = np.array([p.damp_front, p.damp_rear])
         self._best = np.array([p.best_front, p.best_rear])
         self._lag = p.flow_lag if p.porpoising else 0.0
 
@@ -300,6 +298,11 @@ class Ride(Effect):
         self._arms = np.array([car.cg_to_front, car.cg_to_front - car.wheelbase])  # m ahead of the centre of mass
         self._weight_share = np.array([-self._arms[1], self._arms[0]]) / car.wheelbase
         self._aero_share = np.array([car.aero_front, 1 - car.aero_front])
+        # The springs above are for the downforce of "f1-2025". A team with more of it fits stiffer ones, to ride as high [E]
+        firm = car.lift_area / DynamicCar.lift_area
+        self._stiff = firm * np.array([self.params.stiff_front, self.params.stiff_rear])
+        self._damp = np.sqrt(firm) * np.array([self.params.damp_front, self.params.damp_rear])
+        self._usual_stiff = firm * np.array([STANDARD.stiff_front, STANDARD.stiff_rear])
         self._rest = car.mass * GRAVITY * self._weight_share  # N on the axles at which the static heights hold
         self._motion = self._solve_motion(car, sim.dt / SUBSTEPS)
         self._gain = self._reference_gain(car)
@@ -384,7 +387,7 @@ class Ride(Effect):
         """Makes the lift factors 1 for the standard set-up at the reference speed."""
         p = replace(self.params, **{name: getattr(STANDARD, name) for name in SETUP})
         down = 0.5 * AIR_DENSITY * p.reference_speed**2 * car.lift_area * self._aero_share
-        return 1 / self._flow(np.array([p.static_front, p.static_rear]) - down / np.array([p.stiff_front, p.stiff_rear]))
+        return 1 / self._flow(np.array([p.static_front, p.static_rear]) - down / self._usual_stiff)
 
     def _flow(self, height) -> np.ndarray:
         return np.array([floor_flow(h, best, self.params.stall_sharpness) for h, best in zip(height, self._best)])
