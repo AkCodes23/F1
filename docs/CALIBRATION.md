@@ -435,6 +435,7 @@ Spielberg +0.6%, -5.3%; Sakhir -5.5%, +25.4%; Montreal -1.3%, +7.0%; Shanghai -1
 
 - **Drag, wing level and electric power fading on long straights**: all three lower the acceleration at high speed.
 - **Grip, downforce and load sensitivity**: very different mixes (downforce area 5.6 to 9 m2) fit the corner speeds equally well.
+  Published figures decide since 2026-12-23.
 - **Brakes or driver**: a real driver who brakes below the limit looks like a weaker car. The same holds for traction.
 - **Corners on the seven circuits with estimated widths.** Their slow corners are 12% too fast, most likely through the widths.
 - **What is wrong in slow corners.** Roads redrawn from the laps of 14 drivers were tried in three ways on 12 or 13 circuits (the inner edge, both
@@ -451,7 +452,7 @@ Spielberg +0.6%, -5.3%; Sakhir -5.5%, +25.4%; Montreal -1.3%, +7.0%; Shanghai -1
   Cornering forces, edge use and road widths cannot be read from these paths. This explains forces of up to 1.5 times the car's limit at Spielberg.
 - What that changes here: the 0 m that the ideal line keeps from the car's centre to the white line is now an assumption, not a measurement.
   1 m of road is worth 0.9 to 3.4% of lap time (above), so part of the tyre grip found could be an error in this number.
-  The grip was fitted to speeds and times, not to the paths, and was not fitted again.
+  The grip is fitted to speeds and times, not to the paths. Fitted again with 0.7 and 1.0 m on 2026-12-23, the car got worse (above).
 - One lap per circuit, different cars, drivers, years, wind, temperature and tyres. The check group is two laps and five hard stops.
 - Some events cannot be matched after a change, so a few rows compare slightly different sets.
 - Hills are taken out of the accelerations. Wind, altitude and air density are not: Spielberg's thin air makes its drag area look small.
@@ -464,15 +465,19 @@ Spielberg +0.6%, -5.3%; Sakhir -5.5%, +25.4%; Montreal -1.3%, +7.0%; Shanghai -1
 
 ## Races with this car
 
+**2026-12-23, 16 cars, 8 laps, seeds 1 to 3** (`tools/race_event_log.py`), hits between cars with the old -> new grip: Monza 3, 8, 0 -> 0, 0, 1; Spielberg 0, 0, 0 -> 0, 0, 0.
+Nobody retired. Penalties in the six races 16 -> 19. The new races were run before the asphalt factors were fitted again.
+
+**Round 2.**
 8 cars, 3 laps, tyre wear, all effects, race control, our drivers; today's line against the faster one at Spa and Spielberg, dry with
 seeds 0 to 2 and in 8 mm/h of rain with seed 0, with and without the effects made for the corrected car. The faster line never had more
 cars out: none in the 12 dry pairs, and in the rain 2 against 2 at Spa with the new effects and none otherwise. These races used
-the values above on both circuits, not wings per circuit.
+the values of round 2 on both circuits, not wings per circuit.
 
 ## Next steps
 
-1. A faster driver: medium and fast corners, where it gives away 7 to 12% of the time. Do not add grip to the car for that.
-2. Wings per circuit, from the drag column above.
+1. Slow corners, 9% too fast on average with a wide scatter: measured road edges at Sakhir, Baku, Melbourne and Miami come before any other change to the car.
+2. A friction law for loads above 6000 N, so that more downforce still helps at 300 km/h.
 3. Find how close a real driver comes to the ideal lap from something better than simulated drivers on one circuit.
 4. Judge pace on a circuit whose shape fits the real lap better than Spielberg's.
 
