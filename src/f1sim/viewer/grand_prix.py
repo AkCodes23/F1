@@ -305,6 +305,7 @@ def _run_season(parser, args) -> None:
     from .season_race import SeasonRace, open_season
     try:
         open_season(args.season, args.laps, args.cars, args.seed)
+        print("The sessions before the race come first. That takes minutes at a circuit where nobody has practised yet.")
         session = SeasonRace(args.season, args.log)
     except (OSError, ValueError) as error:
         parser.error(str(error))
