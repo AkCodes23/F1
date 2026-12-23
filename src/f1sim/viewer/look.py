@@ -69,7 +69,7 @@ def _dusk(theme, elevation: float, azimuth: float) -> Look:
 def _night(theme, elevation: float) -> Look:
     glow = np.clip(theme.buildings / 200, 0.15, 1.0)       # a city lights its own haze
     horizon = np.array([0.055, 0.060, 0.090]) * (1 - glow) + np.array([0.205, 0.150, 0.135]) * glow
-    return Look(towards(62.0, 145.0), (2.75, 2.80, 2.82), (0.034, 0.038, 0.054), (0.036, 0.036, 0.040), _t(horizon), (0.012, 0.016, 0.040),
+    return Look(towards(62.0, 145.0), (2.20, 2.25, 2.28), (0.034, 0.038, 0.054), (0.036, 0.036, 0.040), _t(horizon), (0.012, 0.016, 0.040),
                 0.35 * theme.clouds, floodlit=1.0, exposure=1.05, elevation=elevation)
 
 

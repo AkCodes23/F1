@@ -471,4 +471,5 @@ with and without a window is the same to the last bit. Light, colours, camera pl
 Spielberg, 16 cars, chase view, [M] on a processor only: before 51 draw calls and 413,000 triangles in sight, 0.17 ms of
 Python per frame for `RaceView.draw`; now 43 to 44 calls, 308,000 (low) to 356,000 triangles, 0.6 to 0.8 ms. The passes for
 shadow maps are not in these counts. **Frames per second on a real graphics card are not measured**; drawn by the processor,
-low takes as long as before, medium and high 5 to 8 times as long.
+low takes about as long as before (0.4 s at 960 x 540 from behind a car), medium and high 6 to 8 times as long there and
+over 20 times from a television camera, so a machine without a graphics card needs low.
