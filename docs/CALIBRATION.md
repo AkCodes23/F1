@@ -58,6 +58,20 @@ Whoever changes the car must run `tools/fit_tyre_roads.py` and then `tools/make_
 - More or less engine power: the pull on straights gives 618 kW on the fit and 632 kW on the check circuits; the car has 625.
 - A rear wing that bends at high speed: above 310 km/h the car already pulls slightly too hard.
 
+## One best temperature for all dry tyres (2026-12-23)
+
+Real compounds have different working ranges; Pirelli last published them for 2019 (`car/compounds.py`). Moving the best temperatures apart like the middles of those ranges (+14 C for the
+C1 to -14 C for the C6 around the 101 C of today), fully or in part, with the roads fitted again each time (`tools/fit_tyre_roads.py`), against real races [M]:
+
+| Moved apart by | Losses per lap in range, of 42 | Pace gaps in range, of 22 | Gaps in range if the grip steps were fitted again too, at best | Scatter of the gaps |
+|---|---|---|---|---|
+| 0 (as it is) | 35 | 11 | 20 | 0.29 s |
+| 30% | 33 | 5 | 18 | 0.49 s |
+| 60% | 30 | 5 | 13 | 0.75 s |
+| 100% | 30 | 5 | 10 | 1.12 s |
+
+Worse at every step, so one temperature stays. The likely reason: teams set pressures and blankets so that each tyre comes near its own range, which the simulator does not do.
+
 ## Slow corners: a known limit (2026-12-23)
 
 Measured again against up to 14 cars per circuit, 182 corners, ours read at the samples of each car, median over the cars [M]. The error is real, not a matter of one lap: the 14 cars differ

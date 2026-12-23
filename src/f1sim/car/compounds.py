@@ -28,7 +28,8 @@ Marks: [R] published, [F] fitted to published figures or to measured race laps, 
   abrasion: three classes read from the wording of Pirelli's previews [E], the step between them [F]. Only those three circuits rest on it.
 One ideal temperature for all six is the simplest choice [E]. Pirelli last published working ranges for the tyres of 2019: C1 110-140 C,
 C2 110-135, C3 105-135, C4 90-120, C5 85-115 [R, pitpass.com/63916]. Moving the ideals apart like the middles of those ranges, fully or by
-60%, made the pace gaps between circuits worse (scatter 0.33 and 0.16 for 0.10 s) and the losses no better; by 30% changed nothing.
+60%, made the pace gaps between circuits worse (scatter 0.33 and 0.16 for 0.10 s) and the losses no better; by 30% changed nothing. Tried again on the
+car of 2026-12-23 with the roads fitted anew each time: worse at 30, 60 and 100% (docs/CALIBRATION.md, "One best temperature").
 """
 from __future__ import annotations
 
