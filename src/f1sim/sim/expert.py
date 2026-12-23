@@ -236,6 +236,7 @@ class ExpertDriver:
         pad = lambda get, plans=self.plans: np.stack([np.resize(get(p), size) for p in plans])
         self._n = np.array([len(p.line.s) for p in self.plans])
         self._gap = np.array([p.line.length for p in self.plans]) / self._n
+        self.stations = [p.line.station_s.tolist() for p in self.plans]  # for a search of one place
         self._x, self._y = pad(lambda p: p.line.points[:, 0]), pad(lambda p: p.line.points[:, 1])
         self._bend, self._heading = pad(lambda p: p.line.curvature), pad(lambda p: p.heading)
         self._speeds = [pad(lambda p: p.speed, plans) for plans in levels]

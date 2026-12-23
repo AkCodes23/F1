@@ -6,6 +6,8 @@ reach (tools/lapping_study.py, docs/FEATURES.md "Lapping"). Both sides look at t
 """
 from __future__ import annotations
 
+from bisect import bisect_left
+
 import numpy as np
 
 from .paths import LINE
@@ -67,5 +69,5 @@ class Closing:
         if not trouble.flat[c] or trouble.broken_down[c]:
             return False
         expert, sim = d.expert, d.race.sim
-        here = np.searchsorted(expert.plans[LINE].line.station_s, sim.s[c]) % expert._n[LINE]
+        here = bisect_left(expert.stations[LINE], sim.s[c]) % expert._n[LINE]
         return bool(sim.v[c] < CREEPS * expert._speeds[0][LINE, here])

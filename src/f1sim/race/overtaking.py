@@ -50,6 +50,7 @@ class DrivingStyle:
     closing: float = 1.0
     faster: float = 0.015
     alongside_s: float = ALONGSIDE_S
+    commits_s: float = ALONGSIDE_S   # as alongside_s, for the driver who attacks: with more he goes back into line before braking
     late_move_s: float = LATE_MOVE_S
     boost_s: float = BOOST_S
     boost_least: float = BOOST_LEAST
@@ -68,6 +69,7 @@ AGGRESSIVE = DrivingStyle(
     closing=0.45,
     faster=0.008,
     alongside_s=0.34,
+    commits_s=0.34,
     late_move_s=2.8,
     boost_s=1.4,
     boost_least=0.10,
@@ -161,7 +163,7 @@ def attack(ahead: float, v: float, closing: float, to_braking: float, car_length
     s = style or STANDARD
     in_s, near = to_braking / max(v, 1.0), car_length + FOLLOW_M + s.follow_s * v + PULL_OUT_M
     later = later if pulled_out or in_s < s.late_move_s else 0.0  # until then the slipstream is worth more
-    alongside = ahead - max(closing, 0.0) * min(in_s, lasts_s) - later < s.alongside_s * v
+    alongside = ahead - max(closing, 0.0) * min(in_s, lasts_s) - later < s.commits_s * v
     return alongside and (pulled_out or ahead < near + PULL_OUT_S * max(closing, 0.0))
 
 

@@ -45,6 +45,8 @@ class Paths:
 
     def lateral(self, path, s) -> np.ndarray:
         """Metres left of the centreline of `path` at arc length `s`."""
+        if isinstance(s, float):  # one place: the same sum without the cost of an array
+            return self._lateral[path, int(s % self.length / STEP_M) % len(self._s)]
         return self._lateral[path, (np.asarray(s) % self.length / STEP_M).astype(int) % len(self._s)]
 
 

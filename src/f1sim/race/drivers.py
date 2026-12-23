@@ -6,6 +6,8 @@ Rules, not learning. They go round a wreck, spare a damaged car, and park one th
 """
 from __future__ import annotations
 
+from bisect import bisect_left
+
 import numpy as np
 
 from f1sim.car.params import CARS
@@ -17,7 +19,7 @@ from f1sim.sim.limit_plan import edges
 from f1sim.sim.practice import World
 from f1sim.sim.weather import Sky
 
-from .braking import BrakingRoom
+from .braking import BrakingRoom, sharpest, slowest
 from .closing import Closing
 from .easing import EDGE_ROOM_M, Easing, Held, keep_on_road
 from .lessons import Lessons
@@ -78,6 +80,7 @@ class RaceDrivers:
         drawn = np.random.default_rng(race.seed).normal(PACE_MEAN, self._style.pace_spread, n).clip(0.92, 1.0)
         self.pace = drawn if pace is None else np.asarray(pace, dtype=float)
         self._easing = Easing(n)
+        self._first_lap = race.laps_done < 1
         self._in_lane = np.zeros(n, dtype=bool)  # in the pit lane a step ago
         self._kept, self._held = edges(race.sim.roads[0], race.sim.car, race.sim.runoff is not None) if self.expert.hands else None, Held(n)
         self._shift = self._shifts() if self.expert.releases_brakes else None
@@ -104,7 +107,7 @@ class RaceDrivers:
         length = self.paths.length
         ahead = (sim.s[None, :] - sim.s[:, None] + length / 2) % length - length / 2  # [me, other]
         there = ~race.absent
-        self._stranded, self._parking = race.stranded, race.trouble.broken_down
+        self._stranded, self._parking, self._first_lap = race.stranded, race.trouble.broken_down, race.laps_done < 1
         expert.trust[:] = self._feel()
         if self.lessons:
             self.lessons.update(race.t, sim.s, self._undisturbed(ahead), self._sliding())
@@ -362,13 +365,13 @@ class RaceDrivers:
     def _straight(self, c: int, seconds: float = STRAIGHT_S) -> bool:
         expert = self.expert
         steps = int(seconds * max(self.race.sim.v[c], 0.0) / expert._gap[LINE]) + 1
-        here = np.searchsorted(expert.plans[LINE].line.station_s, self.race.sim.s[c])
-        return bool(np.abs(expert._bend[LINE, (here + np.arange(steps)) % expert._n[LINE]]).max() < STRAIGHT)
+        here = bisect_left(expert.stations[LINE], self.race.sim.s[c])
+        return sharpest(expert._bend[LINE], here, steps, expert._n[LINE]) < STRAIGHT
 
     def _follow(self, c: int, others: np.ndarray, ahead: np.ndarray) -> float:
         """Highest acceleration that keeps a safe gap to every car in this car's way."""
         sim, path = self.race.sim, self.expert.path[c]
-        near = (self._style.chase_s if self._chasing[c] else self._style.follow_s) + FIRST_LAP_S * (self.race.laps_done[c] < 1)
+        near = (self._style.chase_s if self._chasing[c] else self._style.follow_s) + FIRST_LAP_S * self._first_lap[c]
         v, brakes = sim.v[c], SURE_BRAKES * float(sim.car._at("stop", max(sim.v[c], 1.0)))
         most = np.inf
         for o in others:
@@ -406,11 +409,11 @@ class RaceDrivers:
         front = [ahead[o] for o in others if ahead[o] > sim.car.length]
         if not front:
             return 1.0
-        here = np.searchsorted(expert.plans[LINE].line.station_s, sim.s[c])
+        here, planned = bisect_left(expert.stations[LINE], sim.s[c]), expert._speeds[0][LINE]
         steps = int(2.0 * max(sim.v[c], 0.0) / expert._gap[LINE]) + 1
-        slowest = expert._speeds[0][LINE, (here + np.arange(steps)) % expert._n[LINE]].min()
-        gap = max(min(front) * min(slowest / max(sim.v[c], 1.0), 1.0), sim.car.length)
+        slow = slowest(planned, planned, 0.0, here, steps, expert._n[LINE])
+        gap = max(min(front) * min(slow / max(sim.v[c], 1.0), 1.0), sim.car.length)
         start, rate = self._dirty
         lost = start * np.exp(-rate * gap)
-        lift = 0.5 * 1.2 * sim.car.lift_area * slowest**2
+        lift = 0.5 * 1.2 * sim.car.lift_area * slow**2
         return 1.0 - lost * lift / (lift + 9.81 * sim.car.mass)
