@@ -40,7 +40,7 @@ def test_the_medium_is_the_measure_of_grip_so_that_wet_tyres_keep_their_crossove
         p = for_circuit(name)
         assert p.compound_grip[MEDIUM] == 1.0
         assert p.compound_grip[SOFT] > 1.0 > p.compound_grip[HARD]
-        for field in ("compound_grip", "ideal_temp", "grain_rate", "ageing_rate"):
+        for field in ("ideal_temp", "grain_rate", "ageing_rate"):
             assert getattr(p, field)[3:] == getattr(base, field)[3:]
 
 

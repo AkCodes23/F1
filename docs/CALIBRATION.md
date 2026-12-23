@@ -635,3 +635,20 @@ hard: in the race a softer tyre gains 0.22 s a step, ours 0.34 (22 gaps).
 (github.com/MoYuSOwO/stintegy-evo/pull/98). Spa and SaoPaulo have the same rating and 0.2% and 4.7% of error. Left-out error of the ideal lap on these nine: constant 2.05%,
 rating 2.05%, compound of the weekend 2.11%, both 2.09%. No help, so nothing was adopted. Ratings of Spielberg, Suzuka, Montreal and
 Catalunya were not found as text.
+
+## Rain tyres (2026-12-23)
+
+Pirelli says that intermediates take over from slicks when laps are 110 to 112% of a dry one, and wets from intermediates at 118% [R]. The dry
+grip of the two treaded tyres was fitted to that on `f1-2025`. The calibrated car holds less, so the same water costs it more time and both
+changes came late. Ideal laps on eight circuits (Spielberg, Silverstone, Melbourne, Spa, Monza, Sao Paulo, Montreal, Suzuka):
+
+| Grip of intermediate, wet (medium = 1) | Slick to intermediate | Intermediate to wet |
+|---|---|---|
+| 0.95, 0.90 (before) | 113.5% (111.3 to 115.7) | 120.1% |
+| 0.98, 0.93 (now, `TREADED_GRIP`) | 111.1% (109.4 to 112.9) | about 118% |
+
+- **Check with real races, few and rough [M]:** Melbourne 2025, laps on both tyres were equal at 109 to 110% of the best slick lap of the race;
+  Silverstone 2025, teams changed at 110 to 111%. The best slick lap of a race is not a dry lap of the same fuel, so 1% either way means nothing.
+- **Races:** 8 wet races with 16 cars each way (Melbourne, Silverstone). Running or finished at the end: 110 of 128 cars now, 107 before. No difference.
+- **Not changed:** how much grip a depth of water takes (`sim/weather.py`), which real data here cannot give, and what the pit wall believes
+  (`race/strategy.py`). Its table agrees within 0.5% for treaded tyres up to 1 mm and is up to 3% too kind to slicks on a wet road.

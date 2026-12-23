@@ -2,7 +2,7 @@
 
 By [AkCodes23](https://github.com/AkCodes23). Copyright © 2026 AkCodes23. No commercial use without permission ([licence](#licences-and-notices)).
 
-> **Version 0.2.8 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism, cloud RL training and the public API are still changing. Expect breaking changes before 1.0. The 0.2.x versions improve the simulator and the car; [version 0.3 will be work on the RL side](#versions-and-roadmap).
+> **Version 0.2.9 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism, cloud RL training and the public API are still changing. Expect breaking changes before 1.0. The 0.2.x versions improve the simulator and the car; [version 0.3 will be work on the RL side](#versions-and-roadmap).
 
 ![An Aston Martin on the kerb and an Alpine beside it at Spielberg in low evening sun, a full grandstand and mountains behind](docs/images/hero-banner.jpg)
 
@@ -164,7 +164,7 @@ Press `Tab` to switch cars, `T` to toggle telemetry, `P` (or `1` to `0`) to flip
 | Line | About | State |
 | --- | --- | --- |
 | 0.3.x | Reinforcement learning: all six algorithms trained again on today's car, across 12 circuits, with better observations and rewards | Planned, nothing done yet |
-| 0.2.x | Simulator and car: physics, race drivers, race window | Current, `0.2.8` |
+| 0.2.x | Simulator and car: physics, race drivers, race window | Current, `0.2.9` |
 | 0.1.x | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every upgrade has its own number in the [changelog](CHANGELOG.md).

@@ -5,7 +5,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 | Line | About | State |
 | --- | --- | --- |
 | [0.3.x](#03x-reinforcement-learning-planned) | Reinforcement learning: how the drivers learn | Planned, nothing done yet |
-| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.8` |
+| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.9` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every version from `0.2.0` on is a [published release](https://github.com/AkCodes23/F1/releases).
@@ -16,6 +16,7 @@ Every version from `0.2.0` on is a [published release](https://github.com/AkCode
 
 Version 0.3 will be work on the RL side. Nothing of it is done yet.
 
+- Fix the practice step of the rule-based driver (see the known gaps of 0.2.0) and measure every circuit again.
 - Train all six active algorithms again. Their models learned an older car, and those from before 0.2.1 also learned stronger brakes.
 - Train across 12 circuits, so that models drive on circuits they have never seen without falling back to rules.
 - Better observations and rewards, and training in the cloud, as in [docs/CLOUD_RL_PLAN_2026-12-21.md](docs/CLOUD_RL_PLAN_2026-12-21.md).
@@ -26,9 +27,17 @@ RL work that was done before stays listed under the version in which it happened
 
 Still to come in this line:
 
-- Fix the practice step of the rule-based driver (see the known gaps of 0.2.0) and measure every circuit again.
 - More car engineering: aerodynamics, brakes and power unit.
 - The opt-in car physics of `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
+
+### [0.2.9] - 2026-12-23: rain tyres that take over when Pirelli says
+
+#### Changed
+- Intermediate and wet tyres of `f1-2025-calibrated` and `f1-2026` hold about 3% more. They were fitted on the older `f1-2025`. On the calibrated car intermediates now beat slicks once laps are 111% of a dry one (before: 113.5%), and full wets beat intermediates at 118% (before: 120%), mean of eight circuits. Pirelli says 110 to 112% and 118%. Dry tyres and `f1-2025` are unchanged ([docs/CALIBRATION.md](docs/CALIBRATION.md)).
+
+#### Added
+- A test that holds the calibrated car to those two figures.
+- A best temperature of its own for every dry tyre was tried and rejected: tyre life and pace then fit real races worse ([docs/CALIBRATION.md](docs/CALIBRATION.md)).
 
 ### [0.2.8] - 2026-12-23: five more effects in races
 

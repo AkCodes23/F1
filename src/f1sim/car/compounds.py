@@ -60,6 +60,10 @@ SLICKS = (  # between compounds wear and ageing follow one fitted law: the first
 IDEAL_TEMP = 101.0                     # C, dry tyres [E]; with the cooling of ConditionParams the 16 circuits average this
 WEAR_ENERGY = (90.0e6, 180.0e6)        # J, the unit of Slick.wear
 
+# Intermediate and wet, share of the medium's on a dry road [F]: on this car intermediates then take over from slicks at 111% of the dry lap time
+# and wets from them at 118%, mean of eight circuits; Pirelli says 110 to 112 and 118 (sim/weather.py). ConditionParams was fitted on "f1-2025"
+TREADED_GRIP = (0.98, 0.93)
+
 AGEING_DOUBLING = 23.4                 # C hotter for twice the ageing [F]; 10 C, as in rubber cure, left tyres new on a cold night
 
 SMOOTH, NORMAL, ROUGH = 0.59, 1.0, 1.69  # loss on that asphalt: classes [E], step [F]
@@ -134,12 +138,12 @@ def compounds_at(name: str) -> tuple[str, str, str]:
 
 def for_circuit(name: str, base: ConditionParams = ConditionParams(), slicks: tuple[int, int, int] | None = None,
                 road: float | None = None) -> ConditionParams:
-    """`base` with the tyres and the asphalt of a circuit. Engine, weather and the two wet tyres stay those of `base`.
+    """`base` with the tyres and the asphalt of a circuit. Engine, weather and, but for their grip, the two wet tyres stay those of `base`.
     `slicks`: other soft, medium and hard than those of 2025, as (C5, C4, C3); for races of earlier years.
     `road`: another factor for the asphalt than Circuit.road, for tools/fit_tyre_roads.py.
 
     Grip is a share of the medium's, whichever compound that is: the grip of the car was measured on what each circuit got,
-    and the wet tyres were fitted against a medium of 1.
+    and the treaded tyres were fitted against a medium of 1.
     """
     circuit = _circuit(name)
     road = circuit.road if road is None else road
@@ -151,7 +155,7 @@ def for_circuit(name: str, base: ConditionParams = ConditionParams(), slicks: tu
 
     return replace(
         base,
-        compound_grip=slots("compound_grip", (tyre.grip / rubber[1].grip for tyre in rubber)),
+        compound_grip=(*(tyre.grip / rubber[1].grip for tyre in rubber), *TREADED_GRIP),
         ideal_temp=slots("ideal_temp", (IDEAL_TEMP for _ in rubber)),
         wear_rate=(*(tyre.wear * road for tyre in rubber), *(rate * longer for rate in base.wear_rate[len(rubber):])),
         grain_rate=slots("grain_rate", (tyre.grain for tyre in rubber)),
