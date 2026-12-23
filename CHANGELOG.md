@@ -2,6 +2,18 @@
 
 All notable changes to F1 RL Sim are recorded here in reverse chronological order. The project is currently under active development at version `0.2.0`. Every future feature, fix, or breaking change goes under `[Unreleased]` first.
 
+## [0.2.5] - 2026-12-23
+
+The car of 2026 races.
+
+### Added
+- Races of 16 cars of 2026, in the window with `python -m f1sim.viewer.grand_prix --car f1-2026 --cars 16`: weather, pit stops, damage, safety cars, tyres and fuel as for the corrected car. There are no battery modes for a person who drives it yet.
+
+### Fixed
+- Cars of 2026 spun in slow corners from the second lap on. Their motor does most of the rear braking and leaves the rear discs cold, and the model counted that as weak rear brakes. 78 of 80 cars now finish races of 6 to 8 laps at Spielberg, Monza and Budapest. In a trial before the fix all 8 cars went out.
+- The rule-based driver practises the car of 2026 with everything that a race simulates. The first race at a circuit takes a few minutes longer for that.
+- The car of 2026 no longer recharges on the straights with charge to spare: its battery works at about 30 to 60% instead of 70 to 80%.
+
 ## [Unreleased]
 
 ### Added
