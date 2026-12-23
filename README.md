@@ -16,9 +16,9 @@ The simulation core depends only on NumPy, SciPy, Numba, and Gymnasium. The 3D v
 
 In a race window, trained algorithms share a 16-car grid alongside rule-based baseline cars. Toggle the pit-wall panel with `T` to inspect ten live telemetry pages, or log every channel to disk with `--log`.
 
-[![Film of a fight at Monza: a Mercedes and a Ferrari side by side out of the first chicane, then the Mercedes pulls ahead](docs/images/race-monza-duel.webp)](docs/images/race-monza-duel.mp4)
+[![Film of a fight at Monza: a Mercedes and a Ferrari side by side out of the first chicane, then the Mercedes pulls ahead](docs/images/race-monza-duel.webp)](docs/images/race-monza-duel.mp4?raw=true)
 
-A fight for fifth place on the last lap of a simulated race of 16 cars at Monza. The Mercedes runs beside the Ferrari through the first chicane, takes the place on the way out and is clear before the second. Places, gaps, speeds and engine sound come from the simulation. The pictures are ray-traced in Blender like the one at the top, with light and trees added. [Watch the film with sound (44 s, 1280x720, 17 MB)](docs/images/race-monza-duel.mp4).
+A fight for fifth place on the last lap of a simulated race of 16 cars at Monza. The Mercedes runs beside the Ferrari through the first chicane, takes the place on the way out and is clear before the second. Places, gaps, speeds and engine sound come from the simulation. The pictures are ray-traced in Blender like the one at the top, with light and trees added. The picture above plays the whole film without sound. [Download it with sound (44 s, 1280x720, 9.5 MB)](docs/images/race-monza-duel.mp4?raw=true).
 
 This is the race window itself, which draws in real time:
 
