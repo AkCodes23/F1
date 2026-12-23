@@ -21,6 +21,8 @@ CAR_SHARE, FOV = 0.21, (3.5, 58.0) # how much of the picture's width a car takes
 CAR_LONG_M = 5.6
 LEAD_M = 2.0                       # the picture has more room in front of the car than behind it
 PAN_S, ZOOM_S, SPEED_S = 0.18, 0.55, 0.35         # how softly a camera follows [E]
+LOST = 3.2                         # the picture is at least this many times as wide as the car is away from its middle
+FAR_OFF = 14.0                     # degrees that a car may at most be away from where the camera aims
 STAY_M = 12.0                      # a camera keeps a car this much longer than its stretch, so that two do not flicker
 CELL_M = 3.0                       # of the map of what hides a car
 
@@ -157,7 +159,8 @@ class Follower:
             speed = (target - self._last) / dt
             self._speed = speed if self._new else self._speed + (speed - self._speed) * (1 - np.exp(-dt / SPEED_S))
             self._new = False
-            self.at = self.at + self._speed * dt + (target - self.at) * (1 - np.exp(-dt / self._soft))
+            expected = self.at + self._speed * dt
+            self.at = expected + (target - expected) * (1 - np.exp(-dt / self._soft))
             self._last = target.copy()
         return self.at
 
@@ -183,8 +186,13 @@ class Operator:
         wide = 2.0 + (CAR_LONG_M - 2.0) * across
         fov = np.clip(2 * np.degrees(np.arctan2(wide / CAR_SHARE / 2, far)), *FOV)
         self._fov = fov if camera != self.camera else self._fov + (fov - self._fov) * (1 - np.exp(-dt / ZOOM_S))
-        self.camera = camera
-        return looking(eye, self._aim.go(target, dt), float(self._fov))
+        self.camera, aim, car = camera, self._aim.go(target, dt), np.array([x, height + 0.4, y])
+        lost = _between(aim - eye, car - eye)
+        if lost > FAR_OFF:             # right below the camera: the hand has to be quicker
+            aim = self._aim.at = aim + (target - aim) * (1 - FAR_OFF / lost)
+            lost = _between(aim - eye, car - eye)
+        self._fov = min(max(self._fov, fov * 0.8, LOST * lost), FOV[1])     # whoever is losing the car zooms out at once
+        return looking(eye, aim, float(self._fov))
 
 
 class Helicopter:
@@ -203,6 +211,11 @@ class Helicopter:
         self._turn = (self._turn + HELI_TURN * dt) % (2 * np.pi)
         eye = middle + (HELI_OUT_M * np.cos(self._turn), HELI_UP_M, HELI_OUT_M * np.sin(self._turn))
         return looking(eye, 0.5 * (car + middle) + 6.0 * ahead, HELI_FOV)
+
+
+def _between(a, b) -> float:
+    """Degrees between two directions."""
+    return float(np.degrees(np.arccos(np.clip(a @ b / (np.linalg.norm(a) * np.linalg.norm(b)), -1, 1))))
 
 
 def looking(eye, target, fov: float) -> Shot:

@@ -201,7 +201,7 @@ def front_wing(d: Detail) -> Solid:
         parts.append(endplate(side))
         if d.small:
             parts += [box((side * 0.42, 0.155, 2.52), (0.006, 0.05, 0.16), CARBON, NOSE), box((side * 0.70, 0.150, 2.45), (0.006, 0.05, 0.16), CARBON, NOSE),
-                      rod([(side * 0.965, 0.21, 2.44), (side * 1.0, 0.18, 2.32), (side * 0.985, 0.15, 2.18)], 0.003, 0.030, 6, CARBON, NOSE, chord=(0, 1, 0))]
+                      rod([(side * 0.962, 0.21, 2.44), (side * 0.972, 0.18, 2.32), (side * 0.968, 0.15, 2.18)], 0.003, 0.030, 6, CARBON, NOSE, chord=(0, 1, 0))]
     return join(parts)
 
 
