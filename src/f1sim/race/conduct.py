@@ -19,6 +19,7 @@ from .paths import LEFT, RIGHT
 from .radio import Radio
 from .starts import Starts
 from .team_orders import TeamOrders
+from .warming import Warming
 
 
 class RacingDrivers(ObedientDrivers):
@@ -33,6 +34,7 @@ class RacingDrivers(ObedientDrivers):
         self.orders = TeamOrders(self) if real.team_orders else None
         self.way = GivingWay(self) if real.blue_flags or real.team_orders else None
         self.radio = Radio(self) if real.radio else None
+        self.warming = Warming(self) if real.formation_lap and hasattr(control, "warms") else None
         self._nobody = np.zeros(n, dtype=bool)
         self._begun = 1 if self.starts else 0
         self.know_cars()
@@ -61,6 +63,9 @@ class RacingDrivers(ObedientDrivers):
             self.form.update()
         if self.radio:
             self.radio.update()
+        if self.warming:
+            self.warming.update(self.control.warms)
+            self.control.effort = self.warming.effort
         return self.launched(super().act())
 
     def launched(self, actions: np.ndarray, by_hand: int | None = None) -> np.ndarray:
@@ -101,6 +106,8 @@ class RacingDrivers(ObedientDrivers):
     def _keep_on_road(self, v: np.ndarray) -> None:
         if self.form and self.form.mistaken.any() and self.expert.releases_brakes:  # else nothing keeps it on the road
             self.expert.aside = self.expert.aside + self.form.aside()
+        if self.warming:
+            self.expert.aside = self.expert.aside + self.warming.aside
         super()._keep_on_road(v)
 
     def _undisturbed(self, ahead: np.ndarray) -> np.ndarray:

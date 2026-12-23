@@ -189,12 +189,12 @@ class SessionDrivers(ModelDrivers):
     def __init__(self, race, control: SessionControl, policies, **options):
         super().__init__(race, control, policies, **options)
         self.orders = LetThemBy(self)
-        self.way, self.warming = ClearingOff(self), Warming(self)
+        self.way, self.warm_up = ClearingOff(self), Warming(self)
 
     def act(self) -> np.ndarray:
         control = self.control
-        self.warming.update((control.mode == OUT) & control.present & self.race.running & ~control.asked)
-        control.effort = self.warming.effort * self.way.slower
+        self.warm_up.update((control.mode == OUT) & control.present & self.race.running & ~control.asked)
+        control.effort = self.warm_up.effort * self.way.slower
         return super().act()
 
     def _in_the_way(self, c: int, others: np.ndarray) -> np.ndarray:
@@ -222,5 +222,5 @@ class SessionDrivers(ModelDrivers):
         return super()._undisturbed(ahead) & (self.control.mode == PUSH)
 
     def _keep_on_road(self, v: np.ndarray) -> None:
-        self.expert.aside = self.expert.aside + self.warming.aside
+        self.expert.aside = self.expert.aside + self.warm_up.aside
         super()._keep_on_road(v)
