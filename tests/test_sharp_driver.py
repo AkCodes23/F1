@@ -15,6 +15,7 @@ from f1sim.sim.limits import metres_beyond
 from f1sim.sim.practice import World
 from f1sim.sim.runoff import RunOff
 from f1sim.track.road import load_road
+from f1sim.validate import REFERENCE
 from f1sim.validate_car import ideal_on
 
 CAR = race_car("f1-2025-calibrated", "Spielberg")
@@ -25,6 +26,7 @@ def test_only_the_corrected_cars_are_driven_this_way():
     assert ExpertDriver(BatchSim(["Spielberg"], 1, "f1-2025")).hands is None
 
 
+@pytest.mark.skipif(not (REFERENCE / "Spielberg.csv").exists(), reason="the ideal lap opens its flap where a real lap did (tools/fetch_real_laps.py)")
 def test_alone_he_is_within_one_and_a_half_percent_of_the_cars_ideal_lap_and_keeps_the_track_limits():
     sim = BatchSim(["Spielberg"], 1, CAR, effects=[RunOff()])
     driver, widest, most = ExpertDriver(sim), -9.0, 0.0

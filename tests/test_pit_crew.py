@@ -22,7 +22,7 @@ def stop(race, *cars, gap_m=40.0, seconds=60.0):
     race.cleared[[c for c in range(race.sim.n_cars) if c not in cars]] = True   # nobody stands at the exit
     for k, c in enumerate(cars):
         pits.calls[c] = HARD
-        pits._take(c, pits.lane.limit_start + 150.0 - k * gap_m)
+        pits._take(c, min(pits.lane.limit_start + 150.0, pits.lane.box_d.min() - 60.0) - k * gap_m)   # a lane from a map has early boxes
         race.sim.v[c] = pits.lane.speed_limit
     for _ in range(int(seconds / race.sim.dt)):
         for c in sorted(np.flatnonzero(pits.inside), key=lambda c: -pits._d[c]):

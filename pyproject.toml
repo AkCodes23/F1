@@ -1,6 +1,6 @@
 [project]
 name = "f1sim"
-version = "0.1.0"
+version = "0.2.0"
 description = "Headless Formula 1 physics and reinforcement-learning simulator with a 3D Ursina viewer"
 readme = "README.md"
 license = { file = "LICENSE" }

@@ -1,10 +1,18 @@
 # Changelog
 
-All notable changes to F1 RL Sim are recorded here in reverse chronological order. The project is currently under active development at version `0.1.0`. Every future feature, fix, or breaking change goes under `[Unreleased]` first.
+All notable changes to F1 RL Sim are recorded here in reverse chronological order. The project is currently under active development at version `0.2.0`. Every future feature, fix, or breaking change goes under `[Unreleased]` first.
 
 ## [Unreleased]
 
-Work in progress after `0.1.0`. Nothing released yet.
+Planned:
+
+- Retrain all six active RL algorithms across 12 circuits on Modal so models drive without falling back to rules on unseen tracks.
+- Follow the opt-in car physics roadmap in `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md` and RL roadmap in `docs/CLOUD_RL_PLAN_2026-12-21.md`.
+
+## [0.2.0] - 2026-12-23
+
+The car, the circuits, the racing and the race window, checked against real data. New physics is for `f1-2025-calibrated` and `f1-2026`;
+`f1` and `f1-2025` drive as in 0.1.0. Models trained on `f1-2025-calibrated` before this version learned an older car.
 
 - `f1-2025-calibrated` (and `f1-2026`): published downforce and load sensitivity, tyre friction fitted again (x 0.85). Ideal laps are 1.3% faster than real on 23 circuits (2.9% before), driven laps 0.1% on eight (1.8%); slow corners 9% too fast (13%). Tyre wear and pit plans fitted again (`docs/CALIBRATION.md`).
 - Race window: synthesised sound (engine note follows rpm, tyres, wind, other cars with Doppler), track map, steering wheel with pedals, a season to play round by round (`--season`), and a key list that is made from the keys themselves (`H`); every simulated telemetry channel is on a page again. `--drive` with 16 other cars now says that 15 is the most instead of crashing.
@@ -29,8 +37,6 @@ Work in progress after `0.1.0`. Nothing released yet.
 - Fixed (`f1-2025-calibrated`): a driver no longer changes to a line that leads it off the road, and sees in every bend, not only before one, that the path of a car beside comes into its own.
 - Fixed: a lapped car went back to the racing line in front of a car 15 m behind it (Spielberg, turn 6); the pit asphalt had teeth where a lane bends towards the road (Yas Marina).
 - Added a 30 fps Spielberg 3D viewer POV overtaking video (`docs/images/race-pov-battle.mp4`, `1280x720`, `7.65 MB`) and inline animated README preview (`docs/images/race-pov-preview.gif`, `640x360`, `4.29 MB`) linked from `README.md`.
-- Retrain all six active RL algorithms across 12 circuits on Modal so models drive without falling back to rules on unseen tracks.
-- Follow the opt-in car physics roadmap in `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md` and RL roadmap in `docs/CLOUD_RL_PLAN_2026-12-21.md`.
 
 ## [0.1.0] - 2026-12-21
 

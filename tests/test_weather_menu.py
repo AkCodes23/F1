@@ -1,7 +1,7 @@
 """The weather menu in the race window, off-screen, in a process of its own."""
 import pytest
 
-from tests.test_race_view import TOWER, run
+from test_race_view import TOWER, run
 
 pytest.importorskip("ursina")
 

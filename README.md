@@ -1,6 +1,6 @@
 # F1 RL Sim
 
-> **Version 0.1.0 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism effects, cloud RL training, and public APIs are still evolving. Expect breaking changes before 1.0.
+> **Version 0.2.0 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism effects, cloud RL training, and public APIs are still evolving. Expect breaking changes before 1.0.
 
 ![Two unbranded open-wheel Formula 1 cars racing wheel to wheel on an alpine mountain circuit at golden hour](docs/images/hero-banner.jpg)
 
