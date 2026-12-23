@@ -36,6 +36,8 @@ from .practice import World, practised
 MARGIN = 0.98             # share of the grip that the plan uses
 LINE_MARGINS_M = (1.0, 1.5, 2.0, 2.5)  # car centre to white line; the first that leaves LEAST_ROOM_M is used
 LEAST_ROOM_M = 0.5        # checked the way the simulator decides who is off, which is stricter inside hairpins
+SHARP_MARGINS_M = (0.0, 0.35, 0.7, 1.0)   # tried in turn for the corrected car's line
+SHARP_BEYOND_M = 0.5       # m that this line may lie outside the usable road [E]
 PREVIEW_S = 0.10          # the wheel and the tyres need this long to answer
 PEDAL_PREVIEW_S = 0.05
 LOOK_BASE_M, LOOK_PER_SPEED = 6.0, 0.25   # distance over which an error beside the line is taken out
@@ -115,11 +117,11 @@ def _safe_line(name: str, dynamic: bool):
     return _with_room(track, lambda margin: _line(name, dynamic, margin))
 
 
-def _with_room(track, line_at):
+def _with_room(track, line_at, margins=LINE_MARGINS_M, least=LEAST_ROOM_M):
     """The line of the first margin that leaves room on the road, or of the last."""
-    for margin in LINE_MARGINS_M:
+    for margin in margins:
         line = line_at(margin)
-        if _least_room(track, line) >= LEAST_ROOM_M:
+        if _least_room(track, line) >= least:
             break
     return line
 
@@ -157,7 +159,10 @@ def plan_for(name: str, car, margin: float = MARGIN, fast: bool = False, world: 
 
 
 def sharp_line(name: str, car, ground: bool = True):
-    return cached_fast_line(usable(load_road(name, car), car, ground), car, 0.0)
+    """The fastest over all of the usable road. The search can step across the point of a very tight hairpin (Shanghai); then a
+    line that keeps more margin is taken."""
+    road = usable(load_road(name, car), car, ground)
+    return _with_room(road.track, lambda margin: cached_fast_line(road, car, margin), SHARP_MARGINS_M, -SHARP_BEYOND_M)
 
 
 @lru_cache(maxsize=32)

@@ -15,9 +15,12 @@ from types import SimpleNamespace
 import numpy as np
 
 from f1sim.viewer import cameras
+from f1sim.viewer.landscape import BARRIER_M
 from f1sim.viewer.sound import Sound
 from f1sim.viewer.sound_bank import RATE, sound, write_wav
 from f1sim.viewer.sound_mix import Voice
+from f1sim.viewer.trackside import barrier_distances
+from f1sim.viewer.tv_cameras import Operator, TvCameras
 
 FRAMES_PER_S, PIECE_S = 60, 0.1
 
@@ -63,7 +66,8 @@ class Listener:
     def __init__(self, session, view: str, followed: int):
         self.session, self.sim, self.view, self.followed = session, session.sim, view, followed
         self.play, self.track = SimpleNamespace(blend=1.0, rate=1), session.sim.roads[0].track
-        self.spots, self.yaw = cameras.Spots(self.track, np.zeros(len(self.track.s))), None
+        flat = np.zeros(len(self.track.s))
+        self.towers = Operator(TvCameras(self.track, flat, barrier_distances(self.track, BARRIER_M)))
         self.before = self.now = self._places()
         self.look()
 
@@ -79,7 +83,7 @@ class Listener:
         place = self.before + self.play.blend * (self.now - self.before)
         pose = (*place[self.followed], 0.0, 0.0)
         self.shot = {cameras.ONBOARD: lambda: cameras.onboard(pose), cameras.CHASE: lambda: cameras.chase(pose, pose[3]),
-                     cameras.TRACKSIDE: lambda: cameras.trackside(pose, self.spots.nearest(self.sim.s[self.followed]))}[self.view]()
+                     cameras.TRACKSIDE: lambda: self.towers.film(np.array([*place[self.followed], 0.0, 0.0]), float(self.sim.s[self.followed]), self.sim.dt)}[self.view]()
 
 
 def render(session, seconds: float, view: str = cameras.CHASE, followed: int = 0) -> tuple[np.ndarray, np.ndarray, float]:

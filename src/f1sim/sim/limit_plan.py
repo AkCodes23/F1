@@ -33,6 +33,7 @@ KEPT_M = 0.1             # m from the car's middle to the white line that the pl
 TALL_KEPT_M = 0.2        # m from the middle of the wheel to that place [E]
 SOFT_WITHIN_M, SOFT_KEPT_M = 1.2, 0.35   # grass or gravel this near the line: the outer wheel stays farther from it [E]
 WALL_KEPT_M = 0.4        # m between the car's side and a barrier [E]
+INSIDE_BEND = 0.85       # of the radius of the middle of the road: the inside edge of a line stays this far from its centre at most [E]
 SMOOTH_M = 30.0          # over which the edges change
 
 
@@ -152,7 +153,11 @@ def edges(road, car, ground: bool = True) -> tuple[np.ndarray, np.ndarray]:
 def usable(road, car, ground: bool = True):
     """The same Road between the `edges`, for a search of a line that may use all of it."""
     left, right = edges(road, car, ground)
-    return replace(road, track=replace(road.track, w_left=road.track.w_left - left, w_right=road.track.w_right - right))
+    track = road.track
+    # Beyond the middle of a hairpin the inside edge would turn back on itself, and a line could cross it unseen.
+    most_left, most_right = (INSIDE_BEND / np.maximum(way * track.curvature, 1e-9) for way in (1, -1))
+    return replace(road, track=replace(track, w_left=np.minimum(track.w_left - left, most_left),
+                                       w_right=np.minimum(track.w_right - right, most_right)))
 
 
 __all__ = ["COMBINED_CAP", "HOLDS_AT", "edges", "is_sharp", "limits_of", "plan_speeds", "profile", "usable"]

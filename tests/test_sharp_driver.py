@@ -100,3 +100,11 @@ def test_two_cars_side_by_side_share_the_road():
 def test_a_lower_margin_plans_slower_everywhere():
     fast, slow = plan_for("Spielberg", CAR), plan_for("Spielberg", CAR, 0.86)
     assert (slow.speed <= fast.speed + 1e-9).all() and slow.speed.min() < fast.speed.min()
+
+
+@pytest.mark.parametrize("name", ["Shanghai", "Spa", "Monaco"])
+def test_the_line_goes_round_the_tightest_corners_and_not_across_their_inside(name):
+    from f1sim.sim.expert import _least_room, sharp_line
+    from f1sim.sim.limit_plan import usable
+    car = CARS["f1-2025-calibrated"]
+    assert _least_room(usable(load_road(name, car), car).track, sharp_line(name, car)) > -0.5
