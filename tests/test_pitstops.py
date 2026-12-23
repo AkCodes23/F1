@@ -181,20 +181,20 @@ def test_safety_car_and_vsc_lower_current_pit_loss_without_changing_future_pit_l
     race = Race("Spielberg", cars=2, laps=20, wearing=True, pits=True, fuel=30.0)
     control = RaceControl(race)
     green = race.pits.situation(0)
-    assert green.pit_loss == pytest.approx(green.pit_loss_later)
+    assert green.pit_loss == pytest.approx(green.pit_loss_later[0])
 
     control.state = VSC
     control._instruct()
     vsc = race.pits.situation(0)
     assert vsc.pit_loss < green.pit_loss - 1.0
-    assert vsc.pit_loss_later == pytest.approx(green.pit_loss_later)
+    assert vsc.pit_loss_later[0] == pytest.approx(green.pit_loss_later[0])
 
     control.state = SAFETY_CAR
     control.timed[:] = True
     control._instruct()
     sc = race.pits.situation(0)
     assert sc.pit_loss <= vsc.pit_loss
-    assert sc.pit_loss_later == pytest.approx(green.pit_loss_later)
+    assert sc.pit_loss_later[0] == pytest.approx(green.pit_loss_later[0])
 
     # Under green a slightly used soft stays out, under a deep SC discount stopping pays off.
     race.sim.condition.state.compound[0] = SOFT

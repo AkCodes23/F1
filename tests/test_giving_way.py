@@ -95,19 +95,24 @@ def test_clear_side_excludes_lapping_cars_physical_lateral_side():
     race = full_race("Sakhir", 2, 12, realism=Realism(blue_flags=True))
     race.pits.own_call[:] = True
     lap = race.sim.tracks[0].length
-    race.place(0, 3 * lap + 4240.0, 0.0, 60.0)
-    race.place(1, 2 * lap + 4300.0, 0.0, 60.0)
-    control = RaceControl(race)
-    drivers = RacingDrivers(race, control, pace=np.array([0.98, 0.94]), fast=True)
+    race.place(0, 3 * lap, 0.0, 60.0)
+    drivers = RacingDrivers(race, RaceControl(race), pace=np.array([0.98, 0.94]), fast=True)
+
+    def room(at):
+        """m between the racing line and each half of the road where the car would make way."""
+        places = at + np.linspace(0.7 * 60.0, 3.0 * 60.0, 6)
+        line = drivers.paths.lateral(LINE, places)
+        return [np.abs(drivers.paths.lateral(side, places) - line).min() for side in (LEFT, RIGHT)]
+
+    # Where both halves are clear of the line depends on the track data: it was at 4300 m once, and is not any more
+    at = next(at for at in np.arange(100.0, lap, 25.0) if min(room(at)) > IN_WAY_M + 0.1)
+    race.place(0, 3 * lap + at - 60.0, 0.0, 60.0)
+    race.place(1, 2 * lap + at, 0.0, 60.0)
+    control = drivers.control
     control.update()
     drivers.way.update(np.zeros(2, dtype=bool), np.full(2, -1))
     assert drivers.way.wanted[1]
     drivers.expert.path[0] = LINE
-    places = race.sim.s[1] + np.linspace(0.7 * 60.0, 3.0 * 60.0, 6)
-    line_ahead = drivers.paths.lateral(LINE, places)
-    left_room = np.abs(drivers.paths.lateral(LEFT, places) - line_ahead).min()
-    right_room = np.abs(drivers.paths.lateral(RIGHT, places) - line_ahead).min()
-    assert left_room > IN_WAY_M and right_room > IN_WAY_M
 
     line_at_0 = float(drivers.paths.lateral(LINE, race.sim.s[0]))
     race.sim.lateral[0] = line_at_0 + 1.0

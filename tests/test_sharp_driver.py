@@ -1,0 +1,92 @@
+"""The driver of the corrected car: his plan, his practice, his hands, and the room he leaves (sim/limit_plan.py and on)."""
+import numpy as np
+import pytest
+
+from f1sim.car.params import CARS
+from f1sim.car.race_car import race_car
+from f1sim.race.easing import BACK_MPS, Held
+from f1sim.race.paths import LEFT, LINE
+from f1sim.race.room import SIDE_ROOM_M, beside
+from f1sim.sim import practice
+from f1sim.sim.batch import BatchSim
+from f1sim.sim.expert import ExpertDriver, plan_for, sharp_line
+from f1sim.sim.limit_plan import KEPT_M, edges, is_sharp
+from f1sim.sim.limits import metres_beyond
+from f1sim.sim.practice import World
+from f1sim.sim.runoff import RunOff
+from f1sim.track.road import load_road
+from f1sim.validate_car import ideal_on
+
+CAR = race_car("f1-2025-calibrated", "Spielberg")
+
+
+def test_only_the_corrected_cars_are_driven_this_way():
+    assert [is_sharp(CARS[name]) for name in ("f1", "gt3", "f1-2025", "f1-2025-calibrated", "f1-2026")] == [False] * 3 + [True] * 2
+    assert ExpertDriver(BatchSim(["Spielberg"], 1, "f1-2025")).hands is None
+
+
+def test_alone_he_is_within_one_percent_of_the_cars_ideal_lap_and_keeps_the_track_limits():
+    sim = BatchSim(["Spielberg"], 1, CAR, effects=[RunOff()])
+    driver, widest, most = ExpertDriver(sim), -9.0, 0.0
+    while sim.laps[0] < 2 and not sim.off[0] and sim.t[0] < 200:
+        sim.step(driver.act())
+        widest, most = max(widest, metres_beyond(sim)[0]), max(most, abs(sim.force[0, 3]))
+    assert sim.laps[0] == 2 and widest < 0.8 and np.degrees(most) < 10
+    assert sim.last_lap[0] < 1.01 * ideal_on("Spielberg", CAR, 0.0).lap_s
+
+
+def test_he_uses_the_road_up_to_the_line_but_keeps_off_deep_kerbs_walls_and_grass():
+    road = load_road("Spielberg", CAR)
+    assert min(side.min() for side in edges(road, CAR)) == pytest.approx(KEPT_M)
+    assert max(side.max() for side in edges(road, CAR)) > 0.5                     # its double kerbs are 5 cm deep
+    assert min(side.min() for side in edges(road, CAR, ground=False)) > 0.8       # no wheel on the grass
+    assert min(side.min() for side in edges(load_road("Monaco", CAR), CAR)) >= 0.5 * CAR.width
+
+
+def test_practice_takes_the_fastest_share_below_which_nothing_went_wrong():
+    shares = np.linspace(0.9, 1.0, 11)
+    seconds, well = (shares - 0.96) ** 2, np.ones(11, dtype=bool)
+    assert practice._fastest(shares, seconds, well) == pytest.approx(0.96)
+    well[4] = False
+    assert practice._fastest(shares, seconds, well) < 0.94
+
+
+def test_practice_is_kept_on_disk_and_mended(tmp_path, monkeypatch):
+    runs = []
+    monkeypatch.setattr(practice.Practice, "run", lambda self: runs.append(1) or np.full(len(self.starts), 0.9))
+    line, road = sharp_line("Spielberg", CAR), load_road("Spielberg", CAR)
+    from f1sim.sim.expert import _along
+    ask = lambda world=World(): practice.practised("Spielberg", CAR, line, _along(road, line, CAR)[::-1], None, world, tmp_path)
+    assert np.allclose(ask(), 0.9) and np.allclose(ask(), 0.9) and len(runs) == 1
+    next(tmp_path.iterdir()).write_text("{")
+    ask()
+    ask(World(ground=False))
+    assert len(runs) == 3
+
+
+def test_a_target_beyond_the_edge_comes_back_without_a_jump():
+    held, places = Held(1), []
+    for _ in range(40):
+        places.append(3.0 + held.step(np.array([3.0]), np.array([-1.0]), np.array([1.0]), 0.05)[0, 0])
+    assert np.abs(np.diff([3.0, *places])).max() <= BACK_MPS * 0.05 + 1e-9 and places[-1] == pytest.approx(1.0)
+
+
+def test_two_cars_side_by_side_share_the_road():
+    class Two:
+        pass
+    drivers, sim, race, paths, expert = Two(), Two(), Two(), Two(), Two()
+    sim.n_cars, sim.s, sim.v, sim.lateral = 2, np.array([100.0, 101.0]), np.array([30.0, 30.0]), np.array([0.0, 2.2])
+    sim.held = race.absent = np.zeros(2, dtype=bool)
+    race.sim, race.running = sim, np.ones(2, dtype=bool)
+    paths.length, paths.lateral = 5000.0, lambda path, s: np.full(np.shape(s), 0.0 if path == LINE else 2.2)
+    expert.path, expert.aside = np.array([LINE, LEFT]), np.zeros((3, 2))
+    drivers.race, drivers.paths, drivers.expert = race, paths, expert
+    move = beside(drivers)
+    assert move[1] - move[0] == pytest.approx(SIDE_ROOM_M - 2.2) and move[0] < 0 < move[1]
+    sim.s[1] = 120.0
+    assert not beside(drivers).any()
+
+
+def test_a_lower_margin_plans_slower_everywhere():
+    fast, slow = plan_for("Spielberg", CAR), plan_for("Spielberg", CAR, 0.86)
+    assert (slow.speed <= fast.speed + 1e-9).all() and slow.speed.min() < fast.speed.min()

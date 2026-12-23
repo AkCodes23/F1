@@ -3,7 +3,8 @@
     .venv/Scripts/python.exe tools/build_runoff.py [--only NAME ...]
 
 Needs data/local (tools/fetch_maps.py). Every STEP_M along the road a ray goes out on either side, across the mapped
-gravel, race-road areas and barriers. What the map lacks is an estimate [E], see `BESIDE` and data/runoff/SOURCE.md.
+gravel, race-road areas and barriers. Published barriers (data/runoff/walls.json) win over the map; what both lack is an
+estimate [E], see `BESIDE` and data/runoff/SOURCE.md. Run it again after a change of the roads in data/tracks_v2.
 Prints how much is mapped, and how the width of the road compares with mapped areas.
 """
 import argparse
@@ -16,14 +17,13 @@ from scipy.ndimage import gaussian_filter1d, maximum_filter1d, median_filter
 from scipy.spatial import cKDTree
 
 from f1sim.track.catalog_v2 import CIRCUITS, WAITING, load_track_v2
-from f1sim.track.runoff import MOST_BANDS, STEP_M, road_key
+from f1sim.track.runoff import LEAST_BARRIER_M, MOST_BANDS, STEP_M, VERGE_M, road_key
 
 OUT = DATA / "runoff"
 REACH_M = 60.0            # a barrier further from the edge is not the one a car meets
-LEAST_BARRIER_M = 1.5     # the road's own width is no better known than this [E]
+STAND_M = 3.0             # the barrier stands at least this far in front of a mapped grandstand [E]
 SAME_SIZE = 0.02          # share by which the map's scale may differ from the road's; 0.003 at most is seen
 THIN_M = 1.0              # strips narrower than this are left out
-VERGE_M = 1.0             # beyond the line the asphalt goes on this far at least, see SOURCE.md [E]
 GAP_M = 40.0              # holes in a mapped barrier shorter than this are bridged
 BEND = 1 / 300            # 1/m: sharper is a corner with a run-off outside
 BEFORE_M, AFTER_M = 40.0, 80.0   # the run-off begins this far before the bend and ends this far behind it [E]
@@ -43,7 +43,7 @@ BESIDE = {
     "Montreal": ([(T, 0)], [(A, 0)], 3, 10), "Austin": ([(A, 3), (T, 0)], [(A, 0)], 10, 35),
     "Monaco": ([(A, 0)], [(A, 0)], 1.5, 3), "Singapore": ([(A, 0)], [(A, 0)], 1.5, 6),
     "Jeddah": ([(A, 0)], [(A, 0)], 1.5, 6), "Baku": ([(A, 0)], [(A, 0)], 1.5, 6),
-    "Shanghai": ([(A, 4), (T, 0)], [(A, 12), (G, 0)], 10, 35), "MexicoCity": ([(T, 0)], [(A, 0)], 8, 25),
+    "Shanghai": ([(A, 4), (T, 0)], [(A, 0)], 10, 35), "MexicoCity": ([(T, 0)], [(A, 0)], 8, 25),
     "SaoPaulo": ([(T, 0)], [(A, 0)], 6, 20), "Imola": ([(T, 0)], [(T, 2), (G, 0)], 6, 20),
     "Lusail": ([(A, 3), (G, 0)], [(A, 3), (G, 0)], 15, 35), "Zandvoort": ([(T, 0)], [(T, 2), (G, 0)], 6, 18),
     "Miami": ([(A, 0)], [(A, 0)], 3, 12), "LasVegas": ([(A, 0)], [(A, 0)], 1.5, 8),
@@ -56,7 +56,11 @@ PUBLISHED = {
     "Budapest": [(1966, 2200, 1, [(G, 4), (A, 0)])],
     "Spielberg": [(2614, 2880, -1, [(A, 2), (G, 0)]), (3708, 3890, 1, [(A, 1), (G, 2.5), (A, 0)]),
                   (3940, 4090, 1, [(A, 1), (G, 2.5), (A, 0)])],
+    "Shanghai": [(870, 1070, -1, [(A, 6), (G, 0)]), (3190, 3500, 1, [(A, 6), (G, 0)])],  # see walls.json
 }
+WALLS = json.loads((OUT / "walls.json").read_text(encoding="utf8"))["places"]
+SIDE = {"left": 1, "right": -1}
+SOURCE = {"R": "published", "derived": "derived", "E": "estimate"}
 
 
 def dense(points: np.ndarray, step: float = 1.0) -> np.ndarray:
@@ -151,6 +155,26 @@ def bridged(values: np.ndarray) -> np.ndarray:
     return out
 
 
+def published(name, side, at, away, source) -> tuple[np.ndarray, np.ndarray]:
+    """The same with the barriers of walls.json, which may stand nearer than LEAST_BARRIER_M."""
+    for place in WALLS.get(name, ()):
+        if SIDE[place["side"]] == side:
+            here = (at >= place["from"]) & (at <= place["to"])
+            away, source = np.where(here, place["m"], away), np.where(here, SOURCE[place["mark"]], source)
+    return away, source
+
+
+def before_stands(ways, start, way, width, away, source) -> tuple[np.ndarray, np.ndarray]:
+    """A barrier that nobody mapped stands in front of a grandstand that somebody did."""
+    stands = [p for t, p in ways if t.get("building") == "grandstand"]
+    if not stands:
+        return away, source
+    hits = np.min([crossings(start, way, p).min(1) for p in stands], axis=0) - width
+    front = np.where(hits > 0, np.maximum(hits - STAND_M, LEAST_BARRIER_M), np.inf)
+    nearer = (source == "estimate") & (front < away)
+    return np.where(nearer, front, away), np.where(nearer, "derived", source)
+
+
 def barriers(name, seen, limit, outside) -> tuple[np.ndarray, np.ndarray]:
     """(m beyond the edge, source) per ray of one side."""
     guess = np.where(outside, BESIDE[name][3], BESIDE[name][2]).astype(float)
@@ -222,8 +246,11 @@ def build(name: str) -> tuple[list[str], dict]:
         outside = maximum_filter1d(turning, size, mode="wrap", origin=int((AFTER_M - BEFORE_M) / 2 / step))[i] > 0
         inner = np.where(bend[i] * side > 0, np.abs(track.curvature[i]), 0.0)
         room = np.where(inner > 0, 0.8 / np.maximum(inner, 1e-9) - width, np.inf)
-        barrier, source = barriers(name, seen, other_road(track, at, start, way, width), outside)
-        ground = np.maximum(np.minimum(barrier, room), LEAST_BARRIER_M)  # the bands end where they would meet; no wall is there
+        limit = other_road(track, at, start, way, width)
+        barrier, source = before_stands(ways, start, way, width, *barriers(name, seen, limit, outside))
+        barrier, source = published(name, side, at, barrier, source)
+        barrier = np.minimum(barrier, np.maximum(limit, LEAST_BARRIER_M))
+        ground = np.maximum(np.minimum(barrier, room), np.minimum(barrier, LEAST_BARRIER_M))  # the bands end where they would meet; no wall is there
         sand, tar = inside(start, way, traps), inside(start, way, paved)
         widths += [t[0][1] - w for t, w in zip(tar, width) if t and t[0][0] == 0]
         for k in range(n):
@@ -232,10 +259,11 @@ def build(name: str) -> tuple[list[str], dict]:
             beyond = [[(a - width[k], b - width[k]) for a, b in p[k]] for p in (sand, tar)]
             found, origin = bands(usual, *beyond, ground[k])
             cells = [f"{kind},{edge:.1f}" for kind, edge in found] + [","] * (MOST_BANDS - len(found))
-            rows.append(f"{at[k]:.1f},{side},{','.join(cells)},{barrier[k]:.1f},{origin},{source[k]}")
+            rows.append(f"{at[k]:.1f},{side},{','.join(cells)},{width[k]:.2f},{barrier[k]:.1f},{origin},{source[k]}")
     parts = [r.split(",") for r in rows]
     share = lambda column, kind: round(float(np.mean([p[column] == kind for p in parts])), 3)
-    report |= {"barrier_mapped": share(-1, "osm"), "barrier_bridged": share(-1, "bridged"), "surface_mapped": share(-2, "osm"),
+    report |= {"barrier_mapped": share(-1, "osm"), "barrier_bridged": share(-1, "bridged"),
+               "barrier_published": share(-1, "published"), "barrier_derived": share(-1, "derived"), "surface_mapped": share(-2, "osm"),
                "gravel_somewhere": round(float(np.mean([G in p for p in parts])), 3),
                "barrier_m": [round(float(v), 1) for v in np.percentile([float(p[-3]) for p in parts], (5, 50, 95))]}
     if widths:
@@ -251,7 +279,7 @@ def main() -> None:
     book = OUT / "circuits.json"
     about = json.loads(book.read_text()) if book.exists() else {}
     head = ("# (c) OpenStreetMap contributors, ODbL 1.0: see SOURCE.md\n# s_m,side (+1 left),"
-            + ",".join(f"surface{k},until{k}_m" for k in range(1, MOST_BANDS + 1)) + ",barrier_m,surface_source,barrier_source\n")
+            + ",".join(f"surface{k},until{k}_m" for k in range(1, MOST_BANDS + 1)) + ",road_m,barrier_m,surface_source,barrier_source\n")
     for name in parser.parse_args().only:
         rows, about[name] = build(name)
         (OUT / f"{name}.csv").write_text(head + "\n".join(rows) + "\n", encoding="utf8")

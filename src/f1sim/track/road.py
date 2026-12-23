@@ -20,6 +20,10 @@ SMOOTH_M = 60.0      # heights come from a real car's position log; crests need 
 KERB_GRIP = 0.95     # share of the asphalt's grip, estimate
 GRASS_GRIP = 0.50    # estimate; many circuits have asphalt run-off instead, which this does not know
 
+# Where race walls stand along the lines on most of the lap. A car's centre may come 1 m closer to a line than to a wall.
+WALLED = ("Monaco", "Singapore", "Jeddah", "Baku", "LasVegas")
+HALF_CAR_M = 1.0     # half of the 2 m that the rules allow [R]
+
 ONLY_CURRENT = {name: c for name, c in catalog_v2.CIRCUITS.items() if name not in catalog.CIRCUITS}
 
 
@@ -43,6 +47,13 @@ def reference_lap(name: str, car) -> float:
     """Real lap to compare with: the fastest of 2023-2025, or pole of 2019-20 on an older layout."""
     circuit = circuits(car)[name]
     return circuit.pole_s if hasattr(circuit, "pole_s") else circuit.fastest_lap_s
+
+
+def least_margin(name: str, margin: float) -> float:
+    """`margin` (m from the car's centre to the white line), but between walls the whole car stays inside the line [P].
+
+    The wall stands behind the line, how far is not known: half a metre would let the car come so much closer [E]."""
+    return max(margin, HALF_CAR_M) if name in WALLED else margin
 
 
 def load_road(name: str, car) -> Road:
@@ -79,4 +90,4 @@ def flattened(road: Road) -> Road:
     return Road(road.track, flat, flat, flat, flat, road.kerb, np.zeros(len(flat), dtype=bool))
 
 
-__all__ = ["GRASS_GRIP", "KERB_GRIP", "KERB_WIDTH_M", "Road", "circuits", "flattened", "load_road", "reference_lap"]
+__all__ = ["GRASS_GRIP", "KERB_GRIP", "KERB_WIDTH_M", "Road", "circuits", "flattened", "least_margin", "load_road", "reference_lap"]

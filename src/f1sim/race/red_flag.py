@@ -21,7 +21,7 @@ from f1sim.sim.weather import Sky
 
 from .control import GREEN, VSC, ControlParams, RaceControl
 
-RED = 6                     # follows the states of control.py
+RED, FORMATION = 6, 7       # follow the states of control.py; procedure.py has the second
 ROOM_M = 2.6                # a gap this wide lets a car through; less, and the road is blocked [E]
 TOGETHER_M = 12.0           # wrecks within this length of road block it together [E]
 BLOCKED_S = 3.0             # as long as race control takes for any decision [E]
@@ -37,6 +37,9 @@ LEAST_LAPS = 2              # laps left for the leader on the grid that make a r
 
 def race_control(race, params: ControlParams = ControlParams()) -> RaceControl:
     """Race control as the features of this race want it."""
+    if race.realism.formation_lap or race.realism.rolling_restart:
+        from .procedure import GrandPrixControl
+        return GrandPrixControl(race, params)
     return StoppableControl(race, params) if race.realism.red_flags and params.neutralise else RaceControl(race, params)
 
 
@@ -117,7 +120,7 @@ class StoppableControl(RaceControl):
 
     def _direct(self, now: np.ndarray, called: int) -> None:
         if self.state != RED:
-            why = self._why()
+            why = self._why() if self.race.realism.red_flags and self.params.neutralise else ""
             if not why:
                 return super()._direct(now, called)
             self.stop(why)
@@ -131,10 +134,14 @@ class StoppableControl(RaceControl):
         self.state = VSC                # the same speed and no passing
         super()._instruct()
         self.state = RED
+        self._slow_for_places(np.ones(len(self._slot), dtype=bool))
+
+    def _slow_for_places(self, who: np.ndarray) -> None:
+        """These cars get slow enough in time to roll to their places on the grid."""
         v, gap = np.maximum(self.race.sim.v, 0.0), np.maximum(self._to_slot() - TAKE_M, 1.0)
         needed = (v**2 - LAST_MPS**2) / (2 * gap)
-        self.most_accel = np.where(needed > SLOW_DOWN, np.minimum(self.most_accel, -needed), self.most_accel)
-        self.most_accel = np.where((v < LAST_MPS) & (gap <= 1.0), np.maximum(self.most_accel, 0.0), self.most_accel)
+        self.most_accel = np.where(who & (needed > SLOW_DOWN), np.minimum(self.most_accel, -needed), self.most_accel)
+        self.most_accel = np.where(who & (v < LAST_MPS) & (gap <= 1.0), np.maximum(self.most_accel, 0.0), self.most_accel)
 
     def _to_slot(self) -> np.ndarray:
         """m along the road to each car's place on the grid; inf for cars without one."""

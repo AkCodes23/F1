@@ -1,11 +1,12 @@
 """Runs the sessions of a weekend: the rules are those of weekend.py, the driving is done by a `Simulator`.
 
 `run_weekend` asks the simulator for two things only, laps in qualifying and a race, so a test can use a fake one.
-`RealSimulator` does it with BatchSim and Race and the drivers of viewer/field.py. What it leaves out:
+A simulator with a `contest` runs the whole qualifying itself, after practice: `TeamSimulator` of team_weekend.py.
+`RealSimulator` does it with BatchSim and Race and the drivers of viewer/field.py. What it leaves out, and the other one has:
   - In qualifying every car is alone on the road, fresh, light and dry, and stops after its first timed lap: the car is always
     the same there, so another lap would give the same time. Three segments therefore mostly repeat one order.
   - There is no practice, and nobody changes the set-up, so parc ferme has nothing to forbid.
-  - A race cannot start cars from the pit lane: they start from the last places [E].
+Neither can start cars from the pit lane: they start from the last places [E].
 """
 from __future__ import annotations
 
@@ -71,6 +72,8 @@ def run_weekend(simulator: Simulator, event: Round, team_of: Mapping[int, str], 
         if name in weekend.laps:
             _race(simulator, weekend, event, name, [seed, event.number, weekend.sessions.index(name)],
                   penalties if name == "race" else None)
+        elif hasattr(simulator, "contest"):
+            simulator.contest(weekend, event.track, _chance([seed, event.number, weekend.sessions.index(name)]))
         else:
             _qualify(simulator, weekend, event.track)
     classified, rest = weekend.qualifying["qualifying"].classification()
@@ -104,10 +107,14 @@ def _feed(session: Qualifying, start: float, laps: Iterable[TimedLap]) -> None:
 def _race(simulator: Simulator, weekend: Weekend, event: Round, name: str, seed: Sequence[int],
           penalties: Mapping[int, int] | None) -> None:
     planned = weekend.laps[name]
-    chance = int(np.random.SeedSequence(seed).generate_state(1)[0] >> 1)  # its own luck for every race of every season
-    done = simulator.race(event.track, start_order(weekend.grid(name, penalties=penalties)), planned, chance)
+    done = simulator.race(event.track, start_order(weekend.grid(name, penalties=penalties)), planned, _chance(seed))
     laps = {car: min(int(n), planned) for car, n in done.laps.items()}
     weekend.finish(name, done.order, laps, fastest_lap=done.fastest_lap, stopped=done.stopped)
+
+
+def _chance(seed: Sequence[int]) -> int:
+    """Its own luck for every session of every season."""
+    return int(np.random.SeedSequence(seed).generate_state(1)[0] >> 1)
 
 
 # ---------------------------------------------------------------- the real simulator
@@ -239,21 +246,14 @@ class RealSimulator:
 
 def _alone(sim, policies: Sequence, pace: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
     """Drivers for cars that do not meet: the models, and for the others the rules with their share of the grip."""
-    from dataclasses import replace
-
-    from f1sim.car.dynamic import AIR_DENSITY
     from f1sim.sim.expert import ExpertDriver, plan_for
-    from f1sim.sim.weather import Sky
+    from f1sim.sim.hands import in_this_air
+    from f1sim.sim.practice import World
 
     from .paths import GRIP_LEVELS
 
-    plan_car = sim.car
-    sky = next((e for e in getattr(sim, "effects", ()) if isinstance(e, Sky)), None)
-    if sky is not None and sim.car.dynamic:
-        ratio = sky.weather.density / AIR_DENSITY
-        if abs(ratio - 1.0) > 1e-4:
-            plan_car = replace(sim.car, drag_area=sim.car.drag_area * ratio, lift_area=sim.car.lift_area * ratio)
-    expert = ExpertDriver(sim, levels=[[plan_for(sim.names[0], plan_car, grip, True)] for grip in GRIP_LEVELS])
+    plan_car = in_this_air(sim)
+    expert = ExpertDriver(sim, levels=[[plan_for(sim.names[0], plan_car, grip, True, World.of(sim))] for grip in GRIP_LEVELS])
     expert.level[:] = np.interp(-pace * GRIP_LEVELS[0], -np.array(GRIP_LEVELS), np.arange(len(GRIP_LEVELS)))
     models = np.array([policy is not None for policy in policies])
 

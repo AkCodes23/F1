@@ -5,8 +5,8 @@ import pytest
 from f1sim.sim.batch import BatchSim
 from f1sim.sim.ride import Ride
 from f1sim.sim.road_bumps import bump_at, bump_table, road_bump
-from f1sim.track.bumps import BUMPS, USUAL, bumps_at
-from f1sim.track.catalog_v2 import CIRCUITS, WAITING
+from f1sim.track.bumps import BUMPS, USUAL, bump_places, bumps_at
+from f1sim.track.catalog_v2 import CIRCUITS, WAITING, load_track_v2
 
 
 def shaken(track, bumps):
@@ -49,3 +49,24 @@ def test_the_table_is_the_same_road():
     table = bump_table([lap], [0.001])[0]
     for place in (0.0, 0.1, 1234.567, lap - 0.01, lap + 1.5, -1.6):
         assert bump_at(table, place, lap) == pytest.approx(road_bump(place, lap, 0.001), abs=1.5e-5)
+
+
+@pytest.mark.parametrize("name", ("Austin", "Singapore", "Baku", "SaoPaulo", "Monaco"))
+def test_bumps_lie_at_the_named_places_and_the_lap_stays_as_rough_as_its_class(name):
+    lap, places, size = load_track_v2(name)[0].length, bump_places(name), bumps_at(name)
+    table = bump_table([lap], [size], [places])[0]
+    at = np.linspace(0, lap, len(table))
+    named = np.zeros(len(at), dtype=bool)
+    for start, end, height in places:
+        assert 0 <= start < end <= lap
+        here = (at > start) & (at < end)
+        named |= here
+        assert 0.6 * height < np.abs(table[here]).max() <= 1.02 * height
+    assert table[named].std() > 1.3 * table[~named].std() > 0
+    assert table.std() == pytest.approx(size, rel=0.1)
+    assert table[0] == pytest.approx(table[-1])
+
+
+def test_a_circuit_without_named_places_keeps_its_even_road():
+    assert bump_places("Monza") == ()
+    np.testing.assert_array_equal(bump_table([5793.2], [0.0005], [()]), bump_table([5793.2], [0.0005]))

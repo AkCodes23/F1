@@ -2,6 +2,7 @@
 
 Measured 2026-12-20. The car "f1-2025" was left as it is: old results and trained drivers belong to it.
 
+    python -m f1sim.realism                       every error of the car that races, on all circuits, with a limit for each (see FEATURES.md)
     python -m f1sim.calibrate                     the calibrated car: ideal and driven laps against real ones
     python -m f1sim.calibrate --car f1-2025       another car
     python -m f1sim.calibrate --tyres             the fit of the tyre grip (some minutes)
@@ -10,6 +11,9 @@ Measured 2026-12-20. The car "f1-2025" was left as it is: old results and traine
 
 The figures here are fitted to OpenF1 laps (openf1.org). The raw laps are not in this repository; fetch them for your
 own use with `tools/fetch_real_laps.py`.
+
+**The driven laps below are those of the driver before 2026-12-23.** The new one is about 4 to 5% faster (see FEATURES.md, "The driver of the
+corrected car"); the ideal laps have not changed. The share of the ideal lap that the tyre fit assumed has not been looked at again.
 
 There were two rounds. Round 1 set power, drag, flap, brakes and traction, and left the tyres alone because our racing line
 was too slow to judge them. Round 2 came after the line of least lap time (`track/fast_line.py`). It is made anew for every car
@@ -114,6 +118,34 @@ high; these laps cannot tell.
 | Baku | width estimated | 100.20 | 90.76 | 93.85 | 96.55 | 99.54 |
 
 Lap time was never fitted.
+
+## Which ideal lap
+
+Found 2026-12-22: `validate_corners --car f1-2025-calibrated` gave 82.74 s at Monza and 66.78 s at Spielberg, the table above 78.57 and 64.18.
+Same car, same speed calculation. What differs, one step at a time, ideal lap in s:
+
+| | Monza | Spielberg |
+|---|---|---|
+| `validate_corners` and `validate` before: line of least curvature, 0.7 m from the white lines, one set of wings | 82.74 | 66.78 |
+| flap placed by metres along the road instead of by share of the lap | 82.79 | 66.83 |
+| the line of least lap time (`track/fast_line.py`) instead of that of least curvature | 80.07 | 65.07 |
+| the car's centre up to the white line instead of 0.7 m from it: `calibrate`, and the table above | 78.57 | 64.17 |
+| the wings of the circuit (`car/wings.py`), which the car has in every race | **78.15** | **64.33** |
+| Real | 78.79 | 63.97 |
+
+So two thirds of the gap is the line, one third the margin, and the wings hardly matter for the lap (at Monza they take 0.4 s off, at Spielberg they add 0.2).
+**The last row is the car's limit**, and `f1sim.realism` uses it, for three reasons:
+
+- A limit is the best that can be done. The line of least curvature is not: with "f1-2025" its ideal lap at Spielberg is 64.73 s, and the trained driver fasttd3 drove
+  that car round in 63.05 s.
+- The grip of this car was fitted on the fastest line with 0 m. Judged on a slower line it looks 5% too slow, and more grip would be the wrong answer.
+- The car that races has the wings of the circuit.
+
+`validate_corners` and `validate` now do the same for the corrected car and give the same laps. `--line curvature` brings the old numbers back. For "f1-2025" nothing changed: it
+was fitted on that line, and only there its numbers mean something. `calibrate` and `validate_car` still use one set of wings, because the fit did.
+
+Not certain: the 0 m is an assumption [E] (see "Noise and method"), worth 1.5 s at Monza and 0.9 s at Spielberg. The search for the line ends up to 0.4 s apart from
+different starts [M]. The air of the circuit is not in it: the report shows that lap beside it.
 
 ## How the grip was found
 
@@ -228,6 +260,68 @@ best places and the MGU-H always feeding the motor.
 The end got worse at Suzuka (2.9 to 3.7), better at Silverstone. A constant 625 kW shows the same error at Suzuka, so it may be the drag
 there. Speeds cannot tell engine, motor and losses (`DRIVELINE`) apart, only their sum and its shape along a straight.
 
+## Why the ideal lap was too fast in slow corners (2026-12-22)
+
+One thing changed at a time on the old roads, everything else kept (ideal lap with the circuit's own wings, one start line, so the
+base differs by up to 0.3% from the report). Slow = corners the real car takes below 150 km/h; "speed" is our slowest speed there against
+the real one. Real laps [M], changes [E].
+
+| Changed | Sakhir (measured widths) | MexicoCity (measured) | Baku (10 m all round) | Singapore (10 m all round) |
+|---|---|---|---|---|
+| nothing | -5.3%, speed +21.0% | -5.0%, +12.8% | -6.5%, +24.9% | -8.4%, +22.7% |
+| line kept 1 m further inside | +1.16 s: -4.0%, +16.2% | +1.86 s: -2.6%, +6.4% | +2.70 s: -3.8%, +14.9% | +2.68 s: -5.4%, +12.1% |
+| road centre from the map | +0.26 s: -5.0% | -0.08 s | +2.15 s: -4.3%, +17.3% | +2.61 s: -5.5%, +12.5% |
+| all grip -5% | +1.66 s: -3.4% | +1.51 s: -3.0% | +1.66 s: -4.8% | +1.87 s: -6.3% |
+| traction -10% | +0.40 s | +0.46 s | +0.34 s | +0.47 s |
+| no height, no banking | -0.16 s | +0.09 s | -0.09 s | -0.06 s |
+| drag of steering 10 times | +0.11 s | +0.71 s | +0.33 s | +0.49 s |
+| tyre compound of that weekend | -4.5% | -5.3% | -6.8% | not run |
+| air density of that place | -5.4% | -4.8% | -6.5% | not run |
+
+Checked apart: slip angle and yaw inertia of a two-axle car on the same line cost 0.4% at Monza and 0.2% at Sakhir and change slow corners by
+at most 1 km/h, so the point-mass ideal lap is not the cause. At Austin the measured edges agree with the mapped road surface to 1 to 2 m
+(5 m at one outer edge), yet the lap is 3.8% too fast.
+
+What follows:
+
+- **Between walls** (Baku, Singapore, Monaco, Jeddah) the road was the error: the centre was up to 8 m off, and the line let the
+  middle of the car run on the white line, half a car inside the wall. Both are repaired below, except Monaco's centre.
+- **On measured roads** (Sakhir, MexicoCity, SaoPaulo, Austin) geometry is not the cause. The harder compound explains 0.8% at Sakhir and
+  Suzuka and 0.6% at SaoPaulo. The rest is grip at low speed or room that drivers leave; a real lap alone cannot separate the
+  two (1 m of room and 3.5% of grip do the same to the lap time). Neither was changed to fit.
+
+### After the new edges (2026-12-22)
+
+Edges come from maps, older surveys and published figures, never from lap times (`data/tracks_v2/SOURCE.md`, "Widths and edges"). Ideal lap
+against the real one; "slow" is the mean error of our slowest speed in corners of the band "slow". Same report before and after
+(`python -m f1sim.realism --quick`, centre of the car on the white line at most); the last column also keeps the whole car inside the walls
+(`least_margin`, 1.0 m), as `validate_car` now does.
+
+| Circuit | Lap before | Lap after | Slow before | Slow after | Lap, car inside the walls |
+|---|---|---|---|---|---|
+| Baku | -6.5% | -6.3% | +33.3% | +36.7% | **-3.5%**, slow +23.6% |
+| Singapore | -8.5% | -6.4% | +24.6% | +21.4% | **-3.4%**, slow +11.3% |
+| Monaco (road kept) | -8.7% | -8.7% | +22.9% | +22.9% | **-3.7%**, slow +12.0% |
+| Jeddah | -5.4% | -6.1% | +11.9% | +10.5% | **-3.4%**, slow +7.3% |
+| Melbourne | -2.2% | **-5.6%** | -1.3% | +8.1% | |
+| Catalunya | -3.6% | -3.4% | +0.6% | -0.8% | |
+| YasMarina | -2.6% | -2.1% | +7.5% | +11.2% | |
+| Imola | -2.9% | -2.7% | +2.2% | +1.0% | |
+| Lusail | -1.7% | -1.6% | +5.8% | +5.6% | |
+| Zandvoort | -2.2% | -1.7% | +10.0% | +10.6% | |
+| Miami | -3.7% | **-4.0%** | +20.8% | +19.5% | |
+| Austin (heights only) | -3.8% | -3.6% | +6.1% | +4.7% | |
+
+Roads not changed, lap and slow corners: Monza -0.8%, +11.4%; Silverstone -2.2%, +8.7%; Spa -0.2%, -2.2%; Suzuka -3.1%, +8.4%; Budapest -3.0%, +4.9%;
+Spielberg +0.6%, -5.3%; Sakhir -5.5%, +25.4%; Montreal -1.3%, +7.0%; Shanghai -1.7%, +3.7%; MexicoCity -5.3%, +10.0%; SaoPaulo -4.7%, +9.0%.
+
+- **The goal of 3% is not met** on Melbourne, Catalunya, Austin, Miami, Monaco, Singapore, Jeddah, Baku, Suzuka, Sakhir, MexicoCity and SaoPaulo.
+- Melbourne passed before only because errors cancelled: with 11 m all round turn 1 was 21 km/h and turn 6 61 km/h too slow, other bends
+  too fast. On the measured road (13 to 15 m there) nearly all of it is too fast, like Sakhir and MexicoCity.
+- What is left is no longer the road alone: on the twelve roads measured from the start the lap is on average 2.6% too quick, slow corners most. Not tested:
+  whether that is tyre grip at low speed, room that drivers leave, or both.
+- To do elsewhere: compare each circuit with the compound of its weekend, and let the report use `least_margin`.
+
 ## What the data cannot decide
 
 - **Drag, wing level and electric power fading on long straights**: all three lower the acceleration at high speed.
@@ -272,3 +366,41 @@ the values above on both circuits, not wings per circuit.
 2. Wings per circuit, from the drag column above.
 3. Find how close a real driver comes to the ideal lap from something better than simulated drivers on one circuit.
 4. Judge pace on a circuit whose shape fits the real lap better than Spielberg's.
+
+## Tyre life (2026-12-22)
+
+**No cliff in the data.** Within the stints of 21 dry races (OpenF1, fuel taken out), the loss per lap fell with age for 15 of 42 tyres, rose for
+5 and did not change measurably for 22 (95%, whole stints drawn again) [M]. The simulated tyre behaves alike: heat takes most at first. So a `life` of 70
+laps in `race/tyre_plans.py` ("never falls off faster than it always lost") is neither an error of the wear model nor of the conversion;
+the straight line of the pit wall costs 0.15 s per race against the exact curve. Teams stop because of the steady loss, long before any cliff.
+Drivers stop before a tyre is finished, so the data cannot show what comes after.
+
+**Eight races were on disk but unused.** With the old factors only 4 of their 16 tyres fell in the 95% range. Now each circuit has its own:
+
+| Loss per lap of age | before | after |
+|---|---|---|
+| the 25 tyres judged so far, in the 95% range | 19 | 21 |
+| the same, over all ways to measure | 23 | 22 |
+| all 42 tyres | 24 | 36 |
+| stints shorter than the longest real one, same circuits | 2 | 2 (Jeddah C3 48 of 49, YasMarina C3 41 of 42) |
+| ... circuits added | - | 1 (SaoPaulo C3 40 of 52) |
+
+These are fits: each circuit has one free number. The only blind test is how compounds differ: fitted to the 12 old races, one step
+softer loses 1.30 times as much in the 8 new ones, really 1.34 +- 0.17. A life counts to 2.5 s of loss [E]; SaoPaulo's real C3 lost more than that itself.
+
+**Nothing known beforehand predicts a circuit.** Error on a circuit left out of the fit, s per lap (same 42 tyres): one constant 0.033, abrasion class
+0.034, sliding energy per lap 0.033, road temperature 0.036, lap length 0.034, start pressures 0.035. On the 13 circuits with a published abrasion
+rating (1 to 5): constant 0.034, rating 0.036, without Sakhir 0.019 and 0.020. How strongly heat ages the rubber (doubling every 12 C to never) moves it only
+between 0.031 and 0.037. So energy and temperature were not made the driver of wear. What is left are compounds that swap places between
+races: Montreal's C5, Singapore's C3, and mediums that lose twice as much as hards in YasMarina and Shanghai. No law with one step for all can hold both.
+
+**Strategy.** The best plan on the simulated tyres (circuit's pit loss, race distance) has as many stops as most cars really made in 14 of 20 races
+[M, OpenF1 stints], 13 before. Mexico City and Sao Paulo became two-stop races, as they were; Miami became one too, which it was not. Wrong:
+Budapest, Miami, Singapore, YasMarina (two for one, by 3 to 4 s), Imola (one for two), Montreal (safety car stops). The plans use the soft, real teams the
+hard: in the race a softer tyre gains 0.22 s a step, ours 0.34 (22 gaps).
+
+**Grip of the asphalt** (goal: explain the 5% at Sakhir, MexicoCity, SaoPaulo). Pirelli's rating of asphalt grip, 1 to 5 [R, second hand]: Sakhir 3
+(pitpass.com/71965), MexicoCity 2, Austin 3 (coffeecornermotorsport.com), Budapest 3 (blog.f1livepulse.com), SaoPaulo, Monza, Spa, Shanghai 3, Silverstone 4
+(github.com/MoYuSOwO/stintegy-evo/pull/98). Spa and SaoPaulo have the same rating and 0.2% and 4.7% of error. Left-out error of the ideal lap on these nine: constant 2.05%,
+rating 2.05%, compound of the weekend 2.11%, both 2.09%. No help, so nothing was adopted. Ratings of Spielberg, Suzuka, Montreal and
+Catalunya were not found as text.

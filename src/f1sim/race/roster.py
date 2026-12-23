@@ -9,6 +9,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import numpy as np
+
+from f1sim.car.team_cars import SAME, TEAM_CARS, TeamCar
+
 from .teams import team_count
 
 PATTERNS = ("spine", "nose", "sweep", "halves", "bands", "tail")
@@ -79,3 +83,13 @@ def line_up(n_cars: int, labels: list[str] | None = None) -> list[dict]:
                         "number": number, "second": bool(second), "body": list(livery.body), "accent": list(livery.accent),
                         "text": list(livery.text), "pattern": PATTERNS.index(livery.pattern)})
     return entries
+
+
+def field_cars(n_cars: int) -> tuple[TeamCar, ...]:
+    """The car of each entry of a field. The invented teams of a full grid have no data, so theirs are all the same."""
+    return tuple(TEAM_CARS.get(badges(n_cars)[c % team_count(n_cars)].team, SAME) for c in range(n_cars))
+
+
+def driver_gaps(n_cars: int) -> np.ndarray:
+    """% of a lap that each driver of a field is slower than the best that its car did."""
+    return np.array([car.drivers[c // team_count(n_cars) % 2] for c, car in enumerate(field_cars(n_cars))])

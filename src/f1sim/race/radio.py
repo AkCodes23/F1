@@ -7,7 +7,7 @@ import numpy as np
 
 from .control import GREEN, RESTART, SAFETY_CAR, SC_ENDING, VSC, VSC_ENDING
 from .pit_crew import LONGEST_CLEAN_S, WHEELS
-from .red_flag import RED
+from .red_flag import FORMATION, RED
 from .slow_stops import STUCK_S
 
 SHOWN_S = 5.0          # how long a line stays up [E]
@@ -17,7 +17,8 @@ AGAIN_S = 40.0         # the same kind of line is not said again sooner [E]
 TYRES = ("softs", "mediums", "hards", "intermediates", "wets")
 CONTROL = {RED: "Red flag. Slow down and come back to the grid", SAFETY_CAR: "Safety car is out. No passing",
            SC_ENDING: "Safety car comes in this lap", VSC: "Virtual safety car. Keep your speed down",
-           VSC_ENDING: "Virtual safety car is ending", RESTART: "Race on at the line. No passing before it"}
+           VSC_ENDING: "Virtual safety car is ending", RESTART: "Race on at the line. No passing before it",
+           FORMATION: "Formation lap. Tyres and brakes up to temperature"}
 
 
 class Line(NamedTuple):
