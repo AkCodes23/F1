@@ -447,6 +447,8 @@ Values, sources, tables and what failed: `docs/CALIBRATION.md`, "Grip and downfo
 - **Clock** (`validate_traces.CLOCK_S`): OpenF1's speeds come 0.06 s after its positions [M].
 - **Report** (`realism/lap.py`): between walls the whole ideal car stays inside, as everywhere else in the program.
 - **Tyres**: asphalt factors and pit wall plans made again for the new car.
+- **Starts** (`race/starts.py`): with a free road the clutch, no longer the careful foot of the new driver, sets the throttle up to 100 km/h, at 0.98 of the traction
+  [F]: 0 to 100 km/h in a median of 3.2 s (published 3.1 to 3.2; 3.3 with the old grip, 3.55 with the new one before this).
 - **Practice** (`sim/practice.py`): a part of the lap that keeps going wrong now brings down the braking before it too. Without this the new car never got
   through Mexico City's first corners.
 
