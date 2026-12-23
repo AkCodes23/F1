@@ -6,12 +6,14 @@ shader puts in place. So shadows fall on the road, on kerbs and walls, on other 
 from __future__ import annotations
 
 import numpy as np
-from panda3d.core import (ColorBlendAttrib, FrameBufferProperties, GeomNode, GeomTriangles, GraphicsOutput, GraphicsPipe, NodePath,
-                          OmniBoundingVolume, PTA_LVecBase4f, SamplerState, Shader, Texture, WindowProperties)
+from panda3d.core import (ColorBlendAttrib, GeomNode, GeomTriangles, GraphicsOutput, LVecBase4f, NodePath, OmniBoundingVolume, PTA_LVecBase4f, SamplerState,
+                          Shader, Texture)
 
+from .sun_map import depth_map, look_at, sun_axes
 from .widgets import make_geom
 
 SHADOW_SIZE = 2048
+NOWHERE = -500.0          # m, the height of what is not there
 REACH_M = 34.0            # half the width of the map
 DEEP_M = 60.0             # and half its depth
 STRENGTH = 0.93
@@ -71,10 +73,11 @@ void main() {
 class CarShadows:
     """`path` holds the soft patches and belongs under the scene; the map is drawn into a buffer of its own."""
 
-    def __init__(self, window: GraphicsOutput, parent: NodePath, cars: int, solid, stretch, sun_way):
-        """`solid`: (vertices, triangles) of a coarse car. `stretch`: of the drawn cars against it."""
-        self.cars = cars
-        self.map, self.buffer = _depth_buffer(window)
+    def __init__(self, window: GraphicsOutput, parent: NodePath, cars: int, solid, stretch, sun_way, size: int = SHADOW_SIZE):
+        """`solid`: (vertices, triangles) of a coarse car. `stretch`: of the drawn cars against it. `size`: points
+        along a side of the map, 0 for the soft patches only."""
+        self.cars, self._size, self._scene = cars, size, parent
+        self.map, self.buffer = depth_map(window, "car shadows", size, -100) if size else (None, None)
         self._places, self._ways = (PTA_LVecBase4f.emptyArray(cars) for _ in range(2))
         vertices, triangles = np.asarray(solid[0]) * stretch, np.asarray(solid[1])
         self.root = NodePath("shadow casters")
@@ -84,9 +87,10 @@ class CarShadows:
         self._caster.setShader(Shader.make(Shader.SL_GLSL, vertex=_MAP_VERTEX.replace("CARS", str(cars)), fragment=_MAP_FRAGMENT))
         self._caster.setTwoSided(True)
         self.path = self._patches(parent, vertices, triangles)
-        self._axes = _axes(np.asarray(sun_way, float))
+        self._axes = sun_axes(sun_way)
         if self.buffer:
-            _look_at(self.buffer, self.root)
+            parent.setShaderInput("car_shadows", self.map)
+            look_at(self.buffer, self.root)
         for path in (self._caster, self.path):
             path.setShaderInputs(places=self._places, ways=self._ways)
 
@@ -114,17 +118,19 @@ class CarShadows:
         path.setBin("fixed", -20)      # after the road and its paint, before water and spray
         return path
 
-    def show(self, scene: NodePath, pose: np.ndarray, middle) -> None:
-        """After the cars were placed. `middle`: the place in the world, (x, up, y), around which shadows are sharp."""
+    def show(self, scene: NodePath, pose: np.ndarray, middle, soft_only=None) -> None:
+        """After the cars were placed. `middle`: the place in the world, (x, up, y), around which shadows are sharp.
+        `soft_only`: those that throw no sharp shadow. One that is lower than NOWHERE is not drawn."""
         x, y, height, heading, climb, lean = pose[:, :6].T
         near = np.hypot(x - middle[0], y - middle[2]) < REACH_M * 1.6
+        near = np.where(height < NOWHERE, -1.0, near & ~soft_only if soft_only is not None else near)
         _fill(self._places, np.column_stack([x, height, y, near]))
         _fill(self._ways, np.column_stack([np.cos(heading), climb, np.sin(heading), lean]))
         right, up, ahead = self._axes
-        texel = 2 * REACH_M / SHADOW_SIZE      # move by whole points of the map, so that edges do not crawl
+        texel = 2 * REACH_M / max(self._size, 1)      # move by whole points of the map, so that edges do not crawl
         middle = np.asarray(middle, float)
         middle = middle - right * ((middle @ right) % texel) - up * ((middle @ up) % texel)
-        values = {"shadow_x": (*(right / REACH_M), STRENGTH if self.buffer else 0.0), "shadow_y": (*(up / REACH_M), 0.0),
+        values = {"shadow_x": (*(right / REACH_M), STRENGTH if self.buffer else 0.0), "shadow_y": (*(up / REACH_M), 0.75 / max(self._size, 1)),
                   "shadow_z": (*(ahead / DEEP_M), 0.0), "shadow_at": tuple(map(float, middle))}
         for path in (scene, self._caster):
             path.setShaderInputs(**values)
@@ -135,18 +141,11 @@ class CarShadows:
         if self.buffer:
             self.buffer.getEngine().removeWindow(self.buffer)
             self.buffer = None
+        self._scene.setShaderInput("shadow_x", LVecBase4f(1, 0, 0, 0))
 
 
 def _fill(array, rows: np.ndarray) -> None:
     memoryview(array).cast("B")[:] = rows.astype("<f4").tobytes()
-
-
-def _axes(sun: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """(across, up, away from the light) of the map."""
-    away = -sun / np.linalg.norm(sun)
-    right = np.cross([0.0, 1.0, 0.0], away)
-    right /= np.linalg.norm(right)
-    return right, np.cross(away, right), away
 
 
 def _repeated(vertices, shares, triangles, cars: int):
@@ -160,32 +159,3 @@ def _everywhere(path: NodePath) -> NodePath:
     path.node().setBounds(OmniBoundingVolume())    # the shader moves the points: the library cannot know
     path.node().setFinal(True)
     return path
-
-
-def _depth_buffer(window) -> tuple[Texture, GraphicsOutput | None]:
-    """A picture that only holds depth. Where the graphics card has no such buffers there are no sharp shadows."""
-    depth = Texture("car shadows")
-    depth.setFormat(Texture.FDepthComponent)
-    depth.setMinfilter(SamplerState.FTShadow if hasattr(SamplerState, "FTShadow") else SamplerState.FT_shadow)
-    depth.setMagfilter(SamplerState.FTShadow if hasattr(SamplerState, "FTShadow") else SamplerState.FT_shadow)
-    depth.setWrapU(SamplerState.WM_clamp)
-    depth.setWrapV(SamplerState.WM_clamp)
-    wanted = FrameBufferProperties()
-    wanted.setDepthBits(24)
-    wanted.setRgbColor(False)
-    size = WindowProperties.size(SHADOW_SIZE, SHADOW_SIZE)
-    buffer = window.getEngine().makeOutput(window.getPipe(), "car shadows", -100, wanted, size, GraphicsPipe.BFRefuseWindow, window.getGsg(), window)
-    if buffer is None:
-        return depth, None
-    buffer.addRenderTexture(depth, GraphicsOutput.RTMBindOrCopy, GraphicsOutput.RTPDepth)
-    buffer.setClearColorActive(False)
-    buffer.setClearDepthActive(True)
-    return depth, buffer
-
-
-def _look_at(buffer, root: NodePath) -> None:
-    from panda3d.core import Camera, OrthographicLens
-    lens = OrthographicLens()
-    lens.setFilmSize(2 * REACH_M, 2 * REACH_M)
-    region = buffer.makeDisplayRegion()
-    region.setCamera(root.attachNewNode(Camera("sun", lens)))

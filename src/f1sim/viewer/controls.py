@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Callable
 
 from . import style
-from .cameras import CHASE, ONBOARD, TRACKSIDE
+from .cameras import CHASE, HELICOPTER, ONBOARD, TRACKSIDE
 from .widgets import Label, Panel, Shape
 
 BAR_H, GROUP_GAP, TOP_LAYER = 40.0, 8.0, 40
@@ -12,9 +12,9 @@ MENU_COLUMNS, CELL_W, CELL_H = 3, 330.0, 44.0
 KEY_W, KEY_ROW_H, HELP_W = 190.0, 32.0, 620.0
 BANNER_H, BANNER_Y = 46.0, 92.0
 BANNERS = {"flag": (style.AMBER, style.DARK_TEXT), "green": (style.GREEN, style.DARK_TEXT), "penalty": (style.RED, style.PAPER)}
-VIEW_KEYS = (("Click a car or its row", "see it from on board"), ("Click the lap counter", "other columns on the timing board"), ("C", "on board, chase or trackside view"), ("Tab", "next car"),
+VIEW_KEYS = (("Click a car or its row", "see it from on board"), ("Click the lap counter", "other columns on the timing board"), ("C", "on board, chase, television or helicopter view"), ("Tab", "next car"),
              ("T", "telemetry"), ("P or 1 to 0", "telemetry page"), ("L", "racing line and braking points"),
-             ("- and +", "playback speed"), ("M", "circuits"), (", and .", "previous and next circuit"),
+             ("- and +", "playback speed"), ("Q", "picture quality: low, medium or high"), ("M", "circuits"), (", and .", "previous and next circuit"),
              ("Amber dot", "the rule-based helper drives for this AI now"), ("R", "start again, or the next race"), ("H", "this list"), ("Esc", "close, or quit"))
 DRIVE_KEYS = (("W or Up", "throttle"), ("S, Down or Space", "brake"), ("A D or Left Right", "steer"))
 BOX_KEYS = (("B", "call for new tyres"), ("E", "battery: last the race, full power or recharge"))
@@ -26,7 +26,7 @@ class Toolbar(Panel):
     """One line of buttons at the top right. `actions`: what each button name does."""
 
     def __init__(self, actions: dict[str, Callable]):
-        groups = [[("Circuits", 96)], [(ONBOARD, 96), (CHASE, 76), (TRACKSIDE, 100)], [("-", 38), ("rate", 78), ("+", 38)],
+        groups = [[("Circuits", 96)], [(ONBOARD, 96), (CHASE, 76), (TRACKSIDE, 100), (HELICOPTER, 108)], [("-", 38), ("rate", 78), ("+", 38)],
                   [("Telemetry", 108)], [("Keys", 64)]]
         groups = [[(name, w)] for name, w in (("Box", 72), ("Drive", 72), ("Weather", 96)) if name in actions] + groups
         width = sum(w for group in groups for _, w in group) + GROUP_GAP * (len(groups) - 1)

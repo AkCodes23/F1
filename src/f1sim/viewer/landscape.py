@@ -12,10 +12,13 @@ from scipy.spatial import cKDTree
 
 from f1sim.track.mesh import MeshData, find_crossings, visual_height
 
+from .floodlights import NONE, feet_of, masts
+from .foliage import cards, crowd
 from .landmarks import landmarks
+from .look import look_of
 from .pit_area import pit_area
 from .runoff_ground import runoff_ground
-from .shapes import EMPTY, at, boxes, merge, quads, shadows, trees
+from .shapes import EMPTY, at, boxes, merge, quads, shadows
 from .themes import THEMES
 from .trackside import FENCE_BACK_M, barriers, boards, fences, sides
 
@@ -23,15 +26,13 @@ VERGE_M, BARRIER_M, STREET_BARRIER_M = 14.0, 17.0, 3.5
 BARRIER_ROOM_M = 0.2  # from the painted or loose ground to the barrier
 BEHIND_FENCE_M = 3.0  # from the catch fence to anything that stands behind it
 STREET_FRONT_M = 34.0  # from a street circuit's edge to the middle of the nearest buildings
-STAND_LENGTH_M, STAND_ROWS, ROW_DEPTH_M, ROW_RISE_M, SEAT_M = 50.0, 12, 0.95, 0.62, 0.8
+STAND_LENGTH_M, STAND_ROWS, ROW_DEPTH_M, ROW_RISE_M = 50.0, 12, 0.95, 0.62
 STAND_SETBACK_M = 24.0
 CORNER_STANDS = 7
 GANTRY_M = 6.0  # after the line
 WINDOW_TILE_M = 14.0  # the facade texture is four floors
 GROUND_TILE_M = 9.0
 CITY_HEIGHT_M = 60.0  # taller themes put their buildings further away, as a skyline
-SHIRTS = np.array([(0.85, 0.12, 0.12), (0.95, 0.95, 0.95), (0.12, 0.25, 0.65), (0.98, 0.55, 0.08),
-                   (0.10, 0.10, 0.12), (0.95, 0.85, 0.20), (0.10, 0.55, 0.45)])
 PAINT = np.array([(0.93, 0.91, 0.86), (0.80, 0.72, 0.62), (0.72, 0.78, 0.84), (0.95, 0.95, 0.95), (0.70, 0.50, 0.42)])
 
 
@@ -53,13 +54,17 @@ def build_landscape(track, name: str, teams=None) -> dict[str, Part]:
     lines = sides(track, site.gap, setback, area)
     site.fence(np.column_stack([line.away for line in lines]))
     pits, feet = area.solids(teams) if area else (EMPTY, None)
-    stands = _stands(track, site, rng, area)
+    look = look_of(name)
+    stands, people = _stands(track, site, rng, area)
     large, spots = landmarks(track, site, theme, np.random.default_rng(zlib.crc32(name.encode()) + 1))
+    lights = masts(track, lines, lambda p: (site.gap(p) > BARRIER_ROOM_M) & site.free(p, 0.6)) if look.floodlit else NONE
     walls, roofs = _buildings(track, site, theme, rng)
-    forest, shade = _trees(track, site, theme, rng)
+    forest, shade = _trees(track, site, theme, rng, look.sun_way)
+    steel_foot, lamp_foot = feet_of(lights)
     barrier = np.column_stack([line.away for line in lines]) - BARRIER_ROOM_M
     return {"shadows": Part(shade), "stands": Part(stands), "pits": Part(pits, foot=feet),
-            "gantry": Part(_gantry(track, area)), "barriers": Part(barriers(lines, theme.street)), "trees": Part(forest),
+            "gantry": Part(_gantry(track, area)), "barriers": Part(barriers(lines, theme.street)), "trees": forest, "crowd": people,
+            "masts": Part(lights.steel, foot=steel_foot), "lamps": Part(lights.lamps, foot=lamp_foot),
             "fences": Part(*fences(lines)), "boards": Part(*boards(lines)),
             "walls": walls, "roofs": roofs, "bridge": Part(_bridge(track, theme)),
             "runoff": Part(runoff_ground(track, float(barrier.max()), area, theme.runoff, barrier)),
@@ -129,7 +134,7 @@ def _sides(track):
     return (track.left, track.normal), (track.right, -track.normal)
 
 
-def _stands(track, site, rng, area) -> MeshData:
+def _stands(track, site, rng, area) -> tuple[MeshData, Part]:
     """Grandstands along the start straight and outside the biggest corners."""
     spots = [(k * (STAND_LENGTH_M + 6), -area.lane.side if area else 1) for k in range(-3, 4)]
     bend = np.abs(track.curvature)
@@ -139,7 +144,9 @@ def _stands(track, site, rng, area) -> MeshData:
         spots += [(track.s[i] + shift, outside) for shift in (-45, 15)]
         away = np.abs((track.s - track.s[i] + track.length / 2) % track.length - track.length / 2)
         bend = np.where(away < 250, 0, bend)
-    return merge([_stand(*frame, rng) for s, side in spots if (frame := _stand_frame(track, site, s, side))])
+    made = [_stand(*frame, rng) for s, side in spots if (frame := _stand_frame(track, site, s, side))]
+    people = Part(merge([rows for _, rows, _ in made]), np.vstack([uvs for *_, uvs in made] or [np.zeros((0, 2))]))
+    return merge([stand for stand, *_ in made]), people
 
 
 def _stand_frame(track, site, s, side):
@@ -150,22 +157,23 @@ def _stand_frame(track, site, s, side):
     return (front, forward, out) if site.claim(footprint, 6.0, BARRIER_M + 1.5) else None
 
 
-def _stand(front, forward, out, rng) -> MeshData:
-    rows, depth = np.arange(STAND_ROWS), STAND_ROWS * ROW_DEPTH_M
+def _stand(front, forward, out, rng) -> tuple[MeshData, MeshData, np.ndarray]:
+    """Steps, roof and walls; the people on it, and their uvs."""
+    rows, depth, half = np.arange(STAND_ROWS), STAND_ROWS * ROW_DEPTH_M, STAND_LENGTH_M / 2
     step_height = 1.2 + rows * ROW_RISE_M
-    steps = boxes(at(front + out * ((rows + 0.5) * ROW_DEPTH_M)[:, None], 0.0), forward,
-                  np.column_stack([np.full(STAND_ROWS, STAND_LENGTH_M), step_height, np.full(STAND_ROWS, ROW_DEPTH_M)]),
-                  (0.62, 0.63, 0.66))
-    r, c = np.nonzero(rng.random((STAND_ROWS, int(STAND_LENGTH_M / SEAT_M))) < 0.82)
-    seat = front + out * ((r + 0.5) * ROW_DEPTH_M)[:, None] + forward * ((c + 0.5) * SEAT_M - STAND_LENGTH_M / 2)[:, None]
-    crowd = boxes(at(seat, step_height[r]), forward, (0.48, 0.75, 0.3), SHIRTS[rng.integers(len(SHIRTS), size=len(r))])
-    heads = boxes(at(seat, step_height[r] + 0.75), forward, (0.22, 0.26, 0.22), (0.78, 0.58, 0.45))
+    middle = front + out * ((rows + 0.5) * ROW_DEPTH_M)[:, None]
+    steps = boxes(at(middle, 0.0), forward, np.column_stack([np.full(STAND_ROWS, STAND_LENGTH_M), step_height, np.full(STAND_ROWS, ROW_DEPTH_M)]),
+                  (0.66, 0.67, 0.69))
+    people, uvs = crowd(middle - forward * (half - 0.4), middle + forward * (half - 0.4), step_height, rng)
     top = 1.2 + depth / ROW_DEPTH_M * ROW_RISE_M + 4.2
-    back = boxes(at((front + out * (depth + 0.3))[None], 0), forward, (STAND_LENGTH_M, top, 0.4), (0.82, 0.84, 0.87))
-    roof = boxes(at((front + out * depth * 0.55)[None], top), forward, (STAND_LENGTH_M + 1, 0.35, depth + 2), (0.92, 0.93, 0.95))
-    ends = np.linspace(-STAND_LENGTH_M / 2 + 1, STAND_LENGTH_M / 2 - 1, 6)[:, None]
-    posts = boxes(at(front + out * depth * 0.75 + forward * ends, 0), forward, (0.3, top, 0.3), (0.55, 0.57, 0.6))
-    return merge([steps, crowd, heads, back, roof, posts])
+    parts = [steps, boxes(at((front - out * 0.12)[None], 0), forward, (STAND_LENGTH_M, 2.1, 0.12), (0.16, 0.20, 0.30)),   # its front wall
+             boxes(at((front + out * (depth + 0.3))[None], 0), forward, (STAND_LENGTH_M, top, 0.4), (0.82, 0.84, 0.87)),
+             boxes(at((front + out * depth * 0.55)[None], top), forward, (STAND_LENGTH_M + 1, 0.35, depth + 2), (0.92, 0.93, 0.95)),
+             boxes(at((front - out * 0.55)[None], top - 0.35), forward, (STAND_LENGTH_M + 1, 0.9, 0.15), (0.75, 0.12, 0.14))]   # edge of the roof
+    ends = np.linspace(-half + 1, half - 1, 6)[:, None]
+    for share, wide in ((0.75, 0.30), (0.02, 0.18)):
+        parts.append(boxes(at(front + out * depth * share + forward * ends, 0), forward, (wide, top, wide), (0.55, 0.57, 0.6)))
+    return merge(parts), people, uvs
 
 
 def _gantry(track, area) -> MeshData:
@@ -195,12 +203,13 @@ def _scatter(track, site, rng, count, near, far, radius) -> np.ndarray:
     return points[site.free(points, radius) & site.behind_fence(points)][:count]
 
 
-def _trees(track, site, theme, rng) -> tuple[MeshData, MeshData]:
+def _trees(track, site, theme, rng, sun) -> tuple[Part, MeshData]:
     spots = _scatter(track, site, rng, theme.trees, BARRIER_M + 8, 330, 5.0)
     n = len(spots)
     height = rng.uniform(8, 17, n) * (0.75 if theme.tree_kind == "palm" else 1.0)
     tint = rng.uniform(0.78, 1.22, (n, 1)) * rng.uniform(0.93, 1.07, (n, 3))
-    return trees(theme.tree_kind, spots, height, rng.uniform(0, 2 * np.pi, n), tint), shadows(spots, height)
+    mesh, uvs = cards(theme.tree_kind, spots, height, rng.uniform(0, 2 * np.pi, n), tint)
+    return Part(mesh, uvs, np.repeat(spots, len(mesh.vertices) // max(n, 1), axis=0)), shadows(spots, height, sun)
 
 
 def _buildings(track, site, theme, rng) -> tuple[Part, Part]:

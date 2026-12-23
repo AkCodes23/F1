@@ -8,10 +8,9 @@ from __future__ import annotations
 from ursina import Shader
 from ursina.vec2 import Vec2
 
-from .car_shadow import SHADOW_SIZE
 from .light_shader import with_light
 
-PLAIN, GROUND, ROAD, RUBBER, HOUSE, LEAVES, LAMP, PAVED = (float(k) for k in range(8))
+PLAIN, GROUND, ROAD, RUBBER, HOUSE, LEAVES, LAMP, PAVED, PAINTED, CROWD = (float(k) for k in range(10))   # what `matter` begins with
 
 _VERTEX = """#version 140
 uniform mat4 p3d_ModelViewProjectionMatrix;
@@ -103,6 +102,16 @@ void main() {
         alpha = 1.0; albedo = pow(seen.rgb, vec3(2.2)) * pow(own.rgb, vec3(2.2)) * 1.9;
         normal = normalize(vec3(to_eye.x * 0.5, 0.75, to_eye.z * 0.5)); open = 0.55 + 0.45 * uvs.y;
         shining = albedo * sun_rgb * (1.0 - flood.x) * 0.22 * pow(max(dot(-to_eye, sun_way), 0.0), 3.0);   // sun through the crown
+    } else if (kind == 8.0) {     // paint on the road, and kerbs: worn, dusty, black where tyres cross it
+        vec3 fine = texture(p3d_Texture0, world.xz / 1.7).rgb, wide = texture(p3d_Texture0, world.zx / 11.0).rgb;
+        float near = exp(-far / 45.0);
+        albedo = pow(own.rgb, vec3(2.2)) * (0.80 + 0.45 * near * (fine.g - 0.5) + 0.25 * (wide.b - 0.5));
+        albedo = mix(albedo, vec3(0.030), matter.y * smoothstep(0.50, 0.85, 0.55 * wide.r + 0.45 * wide.b + 0.12 * fine.r));
+        gloss = 0.05; tight = 20.0;
+    } else if (kind == 9.0) {     // people, with nothing between their heads
+        alpha *= seen.a;
+        if (alpha < 0.45) discard;
+        alpha = 1.0; albedo = pow(seen.rgb, vec3(2.2)); normal = normalize(vec3(to_eye.x * 0.6, 0.55, to_eye.z * 0.6)); open = 0.75;
     } else if (kind == 6.0) {     // lamps and light panels shine by themselves
         albedo = vec3(0.0); shining = pow(own.rgb * seen.rgb, vec3(2.2)) * matter.y;
     } else {
@@ -110,7 +119,7 @@ void main() {
     }
 
     float floods = flood_at(world.xz), shade = 1.0;
-    if (far < 160.0) shade = in_sun(world, normal);
+    if (far < 420.0) shade = in_sun(world, normal);
     vec3 light = lit(albedo, normal, open, shade, floods) + shining;
     if (gloss > 0.0) {            // a low sun and lamps make even dry asphalt shine
         vec3 half_way = normalize(sun_way + to_eye);
@@ -122,10 +131,10 @@ void main() {
 }
 """
 
-world_shader = Shader(name="world_shader", language=Shader.GLSL, vertex=_VERTEX, fragment=with_light(_FRAGMENT, SHADOW_SIZE))
+world_shader = Shader(name="world_shader", language=Shader.GLSL, vertex=_VERTEX, fragment=with_light(_FRAGMENT))
 world_shader.default_input = {"texture_scale": Vec2(1, 1), "texture_offset": Vec2(0, 0), "matter": (0.0, 0.0, 0.0, 0.0)}
 
-SKY_VERTEX = """#version 140
+_SKY_VERTEX = """#version 140
 uniform mat4 p3d_ModelViewProjectionMatrix;
 uniform vec3 middle;
 in vec4 p3d_Vertex;
@@ -134,7 +143,7 @@ out vec3 way;
 out vec2 uvs;
 void main() { gl_Position = p3d_ModelViewProjectionMatrix * p3d_Vertex; way = p3d_Vertex.xyz - middle; uvs = p3d_MultiTexCoord0; }
 """
-SKY_FRAGMENT = """#version 140
+_SKY_FRAGMENT = """#version 140
 uniform sampler2D p3d_Texture0;
 uniform vec3 sun_way;
 uniform vec3 sun_rgb;
@@ -156,3 +165,6 @@ void main() {
     colour = vec4(seen, 1.0);
 }
 """
+
+sky_shader = Shader(name="sky_shader", language=Shader.GLSL, vertex=_SKY_VERTEX, fragment=_SKY_FRAGMENT)
+sky_shader.default_input = {}

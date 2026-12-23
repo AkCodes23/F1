@@ -76,7 +76,7 @@ def build_car_parts(body, length: float = 5.6, width: float = 2.0, accent=None, 
 
 def _plain(part: Solid, body, accent) -> MeshData:
     kind = part.paint[:, 0].astype(int)
-    colours = np.array([body[:3] if k == made_of.PAINT else accent[:3] if k == made_of.ACCENT else PLAIN.get(k, DARK) for k in range(15)])
+    colours = np.array([body[:3] if k == made_of.PAINT else accent[:3] if k == made_of.ACCENT else PLAIN.get(k, DARK) for k in range(17)])
     return MeshData(part.vertices, part.triangles, np.column_stack([colours[kind], np.ones(len(kind))]))
 
 

@@ -9,16 +9,14 @@ from typing import NamedTuple
 
 import numpy as np
 
-ONBOARD, CHASE, TRACKSIDE = "onboard", "chase", "trackside"
-VIEWS = (ONBOARD, CHASE, TRACKSIDE)
+ONBOARD, CHASE, TRACKSIDE, HELICOPTER = "onboard", "chase", "trackside", "helicopter"   # the last two: tv_cameras.py
+VIEWS = (ONBOARD, CHASE, TRACKSIDE, HELICOPTER)
 
 # On the T-bar above the driver's head, over the engine's air intake
 ONBOARD_AT, ONBOARD_DOWN_DEG, ONBOARD_FOV, ONBOARD_NEAR_M = (0.0, 1.22, -0.62), 7.0, 82.0, 0.25
 CHASE_BACK_M, CHASE_UP_M, CHASE_AIM_UP_M, CHASE_FOV = 9.0, 3.0, 1.0, 75.0
 CHASE_TURN_RATE = 6.0      # 1/s, how quickly the camera swings behind the car
 FAR_NEAR_M = 0.5           # nearest thing drawn in the other views
-SPOT_EVERY_M, SPOT_OUT_M, SPOT_UP_M = 220.0, 5.0, 10.0
-SPOT_WIDTH_M, SPOT_FOV = 26.0, (9.0, 62.0)  # of the world around the car that fills the picture, and the zoom's limits
 PICK_LENGTH_M = 2.6        # half a car: how far from its middle a click still hits it
 PICK_AT_LEAST = 0.018      # the same on screen, in heights of the window, for cars far away
 
@@ -64,16 +62,6 @@ def chase(pose, yaw: float) -> Shot:
     return Shot(tuple(map(float, position)), (float(down), float(90 - np.degrees(yaw)), 0.0), CHASE_FOV, FAR_NEAR_M)
 
 
-def trackside(pose, spot) -> Shot:
-    """From a fixed place beside the road, turning and zooming with the car."""
-    x, y, height = pose[:3]
-    to = np.array([x, height + 0.6, y]) - spot
-    flat, far = np.hypot(to[0], to[2]), np.linalg.norm(to)
-    fov = np.clip(2 * np.degrees(np.arctan2(SPOT_WIDTH_M / 2, far)), *SPOT_FOV)
-    return Shot(tuple(map(float, spot)), (float(np.degrees(np.arctan2(-to[1], flat))),
-                                          float(np.degrees(np.arctan2(to[0], to[2]))), 0.0), float(fov), FAR_NEAR_M)
-
-
 def car_axes(heading: float, climb: float, lean: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Unit vectors (right, up, ahead) of a car in world coordinates. `lean` is the rise towards its left."""
     ahead = np.array([np.cos(heading), climb, np.sin(heading)])
@@ -82,26 +70,6 @@ def car_axes(heading: float, climb: float, lean: float) -> tuple[np.ndarray, np.
     right -= (right @ ahead) * ahead
     right /= np.linalg.norm(right)
     return right, np.cross(ahead, right), ahead
-
-
-class Spots:
-    """Places for the camera beside the track, with the car filmed from the nearest one ahead of or beside it."""
-
-    def __init__(self, track, height: np.ndarray):
-        count = max(2, round(track.length / SPOT_EVERY_M))
-        self.length, self.s = track.length, np.arange(count) * track.length / count
-        self.places = np.array([self._place(track, height, s, k) for k, s in enumerate(self.s)])
-
-    @staticmethod
-    def _place(track, height, s: float, k: int) -> tuple[float, float, float]:
-        right, left = track.widths_at(s)
-        sides = (left + SPOT_OUT_M, -right - SPOT_OUT_M)
-        x, y, _ = track.pose_at(s, sides[k % 2])
-        return x, float(np.interp(s, track.s, height)) + SPOT_UP_M, y
-
-    def nearest(self, s: float) -> np.ndarray:
-        gap = np.abs((self.s - s + self.length / 2) % self.length - self.length / 2)
-        return self.places[int(np.argmin(gap))]
 
 
 def picked(points: np.ndarray, click, zoom: float) -> int | None:

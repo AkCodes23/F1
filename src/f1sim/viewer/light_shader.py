@@ -15,10 +15,16 @@ uniform vec4 flood;          // share of floodlight, exposure, 1 / metres betwee
 uniform sampler2D flood_map; // how much of it reaches a place
 uniform vec4 flood_place;    // corner of the map, and 1 / its size
 uniform sampler2DShadow car_shadows;
-uniform vec4 shadow_x;       // world to shadow map, three rows; w of the first is the strength
+uniform vec4 shadow_x;       // world to shadow map, three rows; w: strength, step between samples
 uniform vec4 shadow_y;
 uniform vec4 shadow_z;
 uniform vec3 shadow_at;      // middle of the map in the world
+uniform sampler2DShadow far_shadows;   // of trees, stands and walls, coarser and wider (sun_map.py)
+uniform vec4 far_x;
+uniform vec4 far_y;
+uniform vec4 far_z;
+uniform vec3 far_at;
+uniform vec4 detail;         // of the quality setting: 0 low, 1 medium, 2 high; the rest is free
 uniform vec4 fog_color;
 uniform float fog_end;
 
@@ -27,14 +33,25 @@ float flood_at(vec2 place) {
     return texture(flood_map, (place - flood_place.xy) * flood_place.zw).r;
 }
 
-float in_sun(vec3 world, vec3 normal) {   // 0 in the shadow of a car
+float four_taps(sampler2DShadow map, vec3 at, float step_) {
+    return 0.25 * (texture(map, at + vec3(-step_, -step_, 0.0)) + texture(map, at + vec3(step_, -step_, 0.0))
+                 + texture(map, at + vec3(-step_, step_, 0.0)) + texture(map, at + vec3(step_, step_, 0.0)));
+}
+
+float in_sun(vec3 world, vec3 normal) {   // 0 in the shadow of a car, a tree or a stand
+    if (detail.x < 0.5) return 1.0;
+    float open = 1.0;
     vec3 from = world + normal * 0.035 - shadow_at;
     vec3 at = vec3(dot(shadow_x.xyz, from), dot(shadow_y.xyz, from), dot(shadow_z.xyz, from)) * 0.5 + 0.5;
-    if (any(lessThan(at, vec3(0.002))) || any(greaterThan(at, vec3(0.998)))) return 1.0;
-    float step_ = 0.75 / SHADOW_SIZE;
-    float open = texture(car_shadows, at + vec3(-step_, -step_, 0.0)) + texture(car_shadows, at + vec3(step_, -step_, 0.0))
-               + texture(car_shadows, at + vec3(-step_, step_, 0.0)) + texture(car_shadows, at + vec3(step_, step_, 0.0));
-    return 1.0 - shadow_x.w * (1.0 - 0.25 * open);
+    if (all(greaterThan(at, vec3(0.002))) && all(lessThan(at, vec3(0.998))))
+        open = 1.0 - shadow_x.w * (1.0 - four_taps(car_shadows, at, shadow_y.w));
+    if (far_x.w > 0.0) {
+        from = world + normal * 0.30 + sun_way * 0.35 - far_at;
+        at = vec3(dot(far_x.xyz, from), dot(far_y.xyz, from), dot(far_z.xyz, from)) * 0.5 + 0.5;
+        vec2 rim = smoothstep(vec2(0.0), vec2(0.06), at.xy) * smoothstep(vec2(1.0), vec2(0.94), at.xy);
+        if (at.z > 0.0 && at.z < 1.0) open *= 1.0 - far_x.w * rim.x * rim.y * (1.0 - four_taps(far_shadows, at, far_y.w));
+    }
+    return open;
 }
 
 vec3 from_sky(vec3 normal) { return mix(bounce_rgb, sky_rgb, 0.5 + 0.5 * normal.y); }
@@ -74,7 +91,7 @@ vec3 in_haze(vec3 colour, float far) {
 """
 
 
-def with_light(source: str, shadow_size: int) -> str:
+def with_light(source: str) -> str:
     """The shared part after the first line of `source`, which names the version."""
     first, rest = source.split("\n", 1)
-    return first + "\n" + LIGHT.replace("SHADOW_SIZE", f"{shadow_size:.1f}") + rest
+    return first + "\n" + LIGHT + rest

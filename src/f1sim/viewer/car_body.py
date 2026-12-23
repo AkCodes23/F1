@@ -19,7 +19,7 @@ RIM_RADIUS_M = 0.232                  # an 18-inch rim
 FRONT_AXLE, REAR_AXLE = 0.307, -0.336  # share of the length, from the middle
 FRONT_Z, REAR_Z = FRONT_AXLE * LENGTH_M, REAR_AXLE * LENGTH_M
 
-PAINT, ACCENT, CARBON, TYRE, RIM, HELMET, VISOR, METAL, RAIN_LIGHT, HOLE, GLOW, CAMERA, CLOTH, TAIL_LED, SCREEN = range(15)
+PAINT, ACCENT, CARBON, TYRE, RIM, HELMET, VISOR, METAL, RAIN_LIGHT, HOLE, GLOW, CAMERA, CLOTH, TAIL_LED, SCREEN, HEADLIGHT, BEACON = range(17)   # the last two on the safety car only
 BODY, WHEEL, HUB, FLAP, NOSE, STEERING = 0, 1, 5, 7, 8, 9   # wheels are 1..4 (front left, front right, rears), front hubs 5 and 6
 
 
