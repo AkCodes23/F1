@@ -25,14 +25,15 @@ def test_only_the_corrected_cars_are_driven_this_way():
     assert ExpertDriver(BatchSim(["Spielberg"], 1, "f1-2025")).hands is None
 
 
-def test_alone_he_is_within_one_percent_of_the_cars_ideal_lap_and_keeps_the_track_limits():
+def test_alone_he_is_within_one_and_a_half_percent_of_the_cars_ideal_lap_and_keeps_the_track_limits():
     sim = BatchSim(["Spielberg"], 1, CAR, effects=[RunOff()])
     driver, widest, most = ExpertDriver(sim), -9.0, 0.0
     while sim.laps[0] < 2 and not sim.off[0] and sim.t[0] < 200:
         sim.step(driver.act())
         widest, most = max(widest, metres_beyond(sim)[0]), max(most, abs(sim.force[0, 3]))
     assert sim.laps[0] == 2 and widest < 0.8 and np.degrees(most) < 10
-    assert sim.last_lap[0] < 1.01 * ideal_on("Spielberg", CAR, 0.0).lap_s
+    # 0.8% until 2026-12-23, 1.2% with less friction: most of it is his line, which keeps off the deep kerbs that the ideal lap runs over
+    assert sim.last_lap[0] < 1.015 * ideal_on("Spielberg", CAR, 0.0).lap_s
 
 
 def test_he_uses_the_road_up_to_the_line_but_keeps_off_deep_kerbs_walls_and_grass():
@@ -49,6 +50,15 @@ def test_practice_takes_the_fastest_share_below_which_nothing_went_wrong():
     assert practice._fastest(shares, seconds, well) == pytest.approx(0.96)
     well[4] = False
     assert practice._fastest(shares, seconds, well) < 0.94
+
+
+def test_a_part_that_keeps_going_wrong_brings_down_the_braking_before_it():
+    row = np.zeros(8, dtype=int)
+    row[1] = 1
+    assert np.flatnonzero(practice._to_blame(row)).tolist() == [0, 1]
+    row[1] = practice.PATIENCE + 1
+    assert np.flatnonzero(practice._to_blame(row)).tolist() == [0, 1, 7]
+    assert not practice._to_blame(np.zeros(8, dtype=int)).any()
 
 
 def test_practice_is_kept_on_disk_and_mended(tmp_path, monkeypatch):

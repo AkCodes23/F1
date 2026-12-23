@@ -89,7 +89,8 @@ def test_a_turned_car_has_its_front_wheels_on_other_ground_than_its_rear_wheels(
     sim = simulation("Monza")
     put(sim, spot("Monza", "grass"), 0.9, turned=0.8)
     felt = sim._conditions(np.zeros((1, 2)))
-    assert (sim.runoff.grip[0, :2] < 0.2).all() and (sim.runoff.grip[0, 2:] >= 0.95).all()
+    assert (sim.runoff.grip[0, :2] < 0.22).all()   # friction 0.37 of grass [R] over 1.7 to 1.8 of these tyres [R]
+    assert (sim.runoff.grip[0, 2:] >= 0.95).all()
     assert felt[0, COND["grip_front"]] < 0.3 and felt[0, COND["grip_rear"]] >= 0.95
 
 

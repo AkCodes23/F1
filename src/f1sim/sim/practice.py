@@ -30,7 +30,7 @@ from .ride import Ride
 from .runoff import RunOff
 
 FOLDER = CACHE.parent / "practice"
-VERSION = 10             # raise it when the physics, the plan or the hands change
+VERSION = 11             # raise it when the physics, the plan or the hands change
 FIRST, TRIES = 0.95, (0.07, 0.03, 0.015, 0.01)   # share of the grip at first, and how far around the best it is tried
 CARS_OUT = 24
 LEAST, MOST = 0.80, 1.08 # share of the grip
@@ -43,6 +43,7 @@ BLEND_M = 15.0           # over which the share goes from one part to the next
 WRONG_M, WRONG_MPS, WRONG_RAD = 0.3, 0.5, 0.005   # spread of the starts of the last test [E]
 FUEL_KG = 10.0
 LESS, CHECKS = 0.005, 20  # taken off a part where it goes wrong, and how often the last test may be repeated
+PATIENCE = 3             # failures in a row after which the fault is looked for one part further back [E]
 
 
 @dataclass(frozen=True)
@@ -153,12 +154,23 @@ class Practice:
                 seconds, well = seconds + np.roll(seconds, -1, axis=1), well & np.roll(well, -1, axis=1)
                 for j in np.flatnonzero(mine):
                     best[j] = _fastest(np.clip(values[:, j], LEAST, MOST), seconds[:, j], well[:, j])
+        row = np.zeros(len(best), dtype=int)
         for _ in range(CHECKS):
             failed = ~self.drive(np.tile(best, (CARS_OUT, 1)), wrong=1.0)[1].all(axis=0)
             if not failed.any():
                 break
-            best = np.maximum(best - LESS * (failed | np.roll(failed, -1)), LEAST)
+            row = np.where(failed, row + 1, 0)
+            best = np.maximum(best - LESS * _to_blame(row), LEAST)
         return best
+
+
+def _to_blame(row) -> np.ndarray:
+    """Parts that have to be driven with less, from how often in a row each has gone wrong: that part and the one before it,
+    and further back the longer that does not help. Mexico City: too late on the brakes for the first corner spoils the third."""
+    n, blame = len(row), np.zeros(len(row), dtype=bool)
+    for j in np.flatnonzero(row):
+        blame[(j - np.arange(min(2 + (row[j] - 1) // PATIENCE, n))) % n] = True
+    return blame
 
 
 def _fastest(shares, seconds, well) -> float:

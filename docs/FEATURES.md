@@ -184,7 +184,7 @@ keep their grass everywhere. Data and what it is worth: `data/runoff/SOURCE.md`.
 | gravel | 0.56 [R, road cars] | 0.61 [R] | 0.21 of the weight at speed, 0.41 once sunk in [F to 11 coasting tests]; change at 2.5 m/s [E] |
 | grass | 0.37 [R, road cars] | 0.225 [R] | 0.05 [E] |
 
-Friction on loose ground is the ground's, not a share of the car's grip, so grass leaves this car about 0.17 of its grip where
+Friction on loose ground is the ground's, not a share of the car's grip, so grass leaves this car about 0.20 of its grip (0.17 before its friction was lowered on 2026-12-23) where
 it had 0.50. Barriers are mapped for 46 to 87% of the places at Austin, Spielberg, Spa, Sakhir, Montreal, Suzuka and
 Silverstone, 4 to 22% at Monza, Budapest, Yas Marina, Catalunya and Monaco, and nowhere at Melbourne, Singapore, Jeddah, Baku,
 Miami and Shanghai. Published barriers (`data/runoff/walls.json`) go over the map: some at Singapore, Montreal, Jeddah, Melbourne and
@@ -447,6 +447,9 @@ Values, sources, tables and what failed: `docs/CALIBRATION.md`, "Grip and downfo
 - **Clock** (`validate_traces.CLOCK_S`): OpenF1's speeds come 0.06 s after its positions [M].
 - **Report** (`realism/lap.py`): between walls the whole ideal car stays inside, as everywhere else in the program.
 - **Tyres**: asphalt factors and pit wall plans made again for the new car.
+- **Practice** (`sim/practice.py`): a part of the lap that keeps going wrong now brings down the braking before it too. Without this the new car never got
+  through Mexico City's first corners.
+
 Practised driving is stored per car: the first run on each circuit takes one to three minutes again.
 
 ## Teams, practice, qualifying and starts (2026-12-23)

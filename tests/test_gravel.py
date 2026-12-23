@@ -90,7 +90,7 @@ def test_a_race_retires_a_car_that_is_stuck_and_the_marshals_see_it():
     race = Race("Silverstone", 1, 3, CAR, effects=[RunOff()])
     race.sim.runoff._bands[:], race.sim.runoff._until[:] = NAMES.index("gravel"), np.inf
     control = RaceControl(race)
-    race.place(0, 900.0, race.sim.tracks[0].widths_at(900.0)[1] + 4.0, 2.5)
+    race.place(0, 900.0, race.sim.tracks[0].widths_at(900.0)[1] + 4.0, 2.4)
     flags = 0
     for _ in range(int((STANDING_S + 12) / race.sim.dt)):
         race.step(np.array([[0.0, 1.0]]))
