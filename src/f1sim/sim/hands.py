@@ -8,7 +8,7 @@ holds the rear's force in balance, and what is needed to bring yaw rate and rear
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -41,7 +41,7 @@ PARAMS = HandParams()
 
 class SharpHands:
     def __init__(self, sim, params: HandParams = PARAMS):
-        self.sim, self.params, self._limits = sim, params, limits_of(sim.car)
+        self.sim, self.params, self._limits = sim, params, limits_of(in_this_air(sim))
 
     def _look(self, row: int, v) -> np.ndarray:
         return np.interp(v, np.arange(self._limits.table.shape[1]), self._limits.table[row])
@@ -110,6 +110,16 @@ class SharpHands:
         return np.where(force >= 0, push, np.maximum(force, -hardest) / (car.brake_force * brakes))
 
 
+def in_this_air(sim):
+    """The car with the drag and downforce that it has in the air of the weather simulated now, thin in Mexico City."""
+    from .weather import Sky
+    sky = next((e for e in getattr(sim, "effects", ()) if isinstance(e, Sky)), None)
+    ratio = 1.0 if sky is None or not sim.car.dynamic else sky.weather.density / AIR_DENSITY
+    if abs(ratio - 1.0) <= 1e-4:
+        return sim.car
+    return replace(sim.car, drag_area=sim.car.drag_area * ratio, lift_area=sim.car.lift_area * ratio)
+
+
 HEAVY_JUDGED_AT = 60.0     # m/s: the speed for which a driver judges a car heavy with fuel
 LOOSE_REAR = 1.0           # a rear with less grip than the front counts this much lower again: the car turns unstable there [E]
 WEAKEST_BRAKES = 0.3       # share of the braking torque below which the foot no longer presses harder [E]
@@ -140,4 +150,4 @@ def _loaded(more, load) -> np.ndarray:
     return np.clip(load / np.maximum(load - more, 1.0), 0.5, 1.5)
 
 
-__all__ = ["HandParams", "PARAMS", "LOOSE_REAR", "SharpHands", "felt_brakes", "felt_grip", "heavy"]
+__all__ = ["HandParams", "PARAMS", "LOOSE_REAR", "SharpHands", "felt_brakes", "felt_grip", "heavy", "in_this_air"]
