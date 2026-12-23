@@ -71,7 +71,7 @@ class PathChoice:
             closing = max(closing, HELPED_MPS)
         later = max(self.pace[c] - self.pace[leader], 0.0) * self._corners.braking_m(sim.s[c])  # more grip brakes later
         go = attack(ahead[leader], sim.v[c], closing, to_braking, sim.car.length, now != LINE, later,
-                    np.inf if helped else TOW_LASTS_S, style=st)
+                    np.inf if helped else TOW_LASTS_S, style=self._dives)
         if now == LINE and to_braking < SETTLED_S * sim.v[c]:  # too late to be settled on another path when braking
             return LINE
         side = self._side(c, leader, to_braking, turn) if go and now == LINE else now

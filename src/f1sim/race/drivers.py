@@ -35,7 +35,9 @@ from .wind_sense import grip_in_wind
 
 CALM_BEND, CALM_BRAKE = 0.5, 8.0       # share of grip in a bend and m/s^2 of braking up to which a path is changed
 STEADY_MPS, STEADY_GRIP = 60.0, 0.85   # changing path takes no care with the throttle above both [E]
-COMMITS_S = 0.26           # s behind at the braking point up to which the driver of the corrected car still dives [E]
+# share of `commits_s` up to which the driver of the corrected car still dives. With all of it (0.26 s, 22 m at 83 m/s) it was not
+# beside the other in the corner, only on a worse line: 13 tries in 4 laps at Spielberg, none good, though 2 s a lap faster [E]
+COMMITS = 0.46
 CLEAR_S = 1.5              # s to the car ahead from which a lap time is a driver's own [E]
 SLIDE = 0.14               # sideways speed as a share of the speed (8 degrees): the car got away [E]
 OUTSIDE_M = 0.5           # m past the line from which a car is on its way back, not one that keeps to the road [E]
@@ -67,8 +69,7 @@ class RaceDrivers(PathChoice):
         self.paths = paths_for(race.sim.names[0], race.sim.car, self._levels, fast, World.of(race.sim))
         self.felt = np.ones(n)  # share of the usual grip each driver counts on in this weather
         self.expert = ExpertDriver(race.sim, levels=self.paths.plans)
-        if self.expert.hands:
-            self._style = replace(self._style, commits_s=COMMITS_S)
+        self._dives = replace(self._style, commits_s=COMMITS * self._style.commits_s) if self.expert.hands else self._style
         self.expert.releases_brakes = any(isinstance(e, Airflow) for e in race.sim.effects)
         drawn = np.random.default_rng(race.seed).normal(PACE_MEAN, self._style.pace_spread, n).clip(0.92, 1.0)
         self.pace = drawn if pace is None else np.asarray(pace, dtype=float)
@@ -121,7 +122,8 @@ class RaceDrivers(PathChoice):
             others = others[others != c]
             expert.path[c] = within_reach(self, c, self._choose(c, others, ahead[c]), others)
             expert.most_accel[c] = min(self._follow(c, others, ahead[c]), self._pit_entry(c), self._lift(c),
-                                       PARK if self._parking[c] else np.inf)
+                                       PARK if self._parking[c] else np.inf,
+                                       np.inf if self._closing is None else self._closing.nurses(c))
             grip[c] *= self._air(c, others, ahead[c]) * (self._style.dare if self._chasing[c] or self._attacks[c] else 1.0)
         self._boost.use(self._chasing)
         expert.brakes = self._brakes()

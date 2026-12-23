@@ -2,12 +2,13 @@
 import numpy as np
 import pytest
 
-from f1sim.race.closing import CROSS_S, PIT_M
+from f1sim.race.closing import CROSS_S, FLAT_MPS, PIT_M
 from f1sim.race.conduct import RacingDrivers
 from f1sim.race.control import RaceControl
 from f1sim.race.full_race import full_race
 from f1sim.race.paths import LEFT, LINE, RIGHT
 from f1sim.race.realism import Realism
+from f1sim.sim.pressure import Pressures
 
 SLOW, QUICK = 1, 0
 
@@ -82,3 +83,15 @@ def test_the_first_car_keeps_making_way_through_a_corner_while_another_arrives(p
     assert way.path(SLOW, np.array([QUICK]), ahead[SLOW], LINE) == RIGHT
     drivers.race.sim.v[QUICK] = 40.0
     assert way.path(SLOW, np.array([QUICK]), ahead[SLOW], LINE) == LINE
+
+
+def test_a_driver_on_a_flat_tyre_does_not_go_faster_than_it_can_be_held(pair):
+    """Monza, tools/lapping_study.py seed 37: at full throttle on a flat rear tyre one spun at 59 m/s in Curva Grande and was hit."""
+    race, drivers = pair
+    _, closing, _ = put(pair, back=240.0, slow=FLAT_MPS + 10)
+    assert closing.nurses(SLOW) == np.inf
+    pressures = next(e for e in race.sim.effects if isinstance(e, Pressures))
+    pressures.puncture(SLOW, 3)
+    assert closing.nurses(SLOW) < -5 and closing.nurses(QUICK) == np.inf
+    race.sim.v[SLOW] = FLAT_MPS - 10
+    assert closing.nurses(SLOW) > 5

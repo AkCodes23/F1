@@ -17,6 +17,8 @@ CROSS_S = 3.0              # a car that arrives sooner than this is let by befor
 QUICKER_MPS = 8.0          # by this much; with less the one behind can follow [E]
 LOOK_M = 250.0             # further back nobody looks in the mirror [E]
 CREEPS = 0.6               # share of the planned speed below which a car in trouble keeps off the racing line [E]
+FLAT_MPS = 45.0            # m/s a driver on a flat tyre does not exceed: at 55 the car spins in a fast bend, full throttle or not [E]
+SLOWS = 1.0                # 1/s: how firmly it comes down to that [E]
 PIT_M = 150.0              # m before the pit entry from which a car that was called in crosses all the same [E]
 
 
@@ -61,6 +63,13 @@ class Closing:
             return True
         places = sim.s[o] + max(sim.v[o], 0.0) * np.linspace(0.0, gap / quicker + 0.3, 5)
         return bool((np.abs(d.paths.lateral(path[c], places) - d.paths.lateral(path[o], places)) < IN_WAY_M).any())
+
+    def nurses(self, c: int) -> float:
+        """Highest acceleration of a car on a flat tyre, which its driver brings home slowly."""
+        d = self._d
+        if not d.race.trouble.flat[c] or d.race.trouble.broken_down[c]:
+            return np.inf
+        return SLOWS * (FLAT_MPS - float(d.race.sim.v[c]))
 
     def creeps(self, c: int) -> bool:
         """A car in trouble that is far slower than its plan."""
