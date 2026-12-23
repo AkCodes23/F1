@@ -75,7 +75,7 @@ void main() {
     float lumps = 0.75 + 0.25 * sin(corner.x * 5.1 + strength * 40.0) * sin(corner.y * 4.3 - strength * 23.0);
     float thick = round * round * lumps * strength * smoothstep(0.0, 0.05, age) * pow(1.0 - age, 1.6) * 0.62;
     vec3 albedo = mix(SMOKE, DUST, dust);
-    vec3 light = albedo * (sun_rgb * mix(0.34, 0.60 * flood_at(world.xz), flood.x) + sky_rgb * 1.15);
+    vec3 light = albedo * (sun_rgb * mix(0.34, 0.60 * flood_at(world.xz), flood.x) + vec3(dot(sky_rgb, vec3(0.33))) * 1.05);
     colour = vec4(in_haze(on_film(light), far), thick * smoothstep(0.4, 3.0, far));
 }
 """
