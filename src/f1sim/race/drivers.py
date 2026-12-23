@@ -89,6 +89,7 @@ class RaceDrivers(PathChoice):
         self.lessons = Lessons(n, self._corners.starts, self.paths.length) if len(self._corners.starts) > 1 else None
         self._defends = np.zeros(n, dtype=np.int64)  # the path a car took to defend, until the corner is behind it
         self._boost, self._chasing = Boost(race.sim, self._style), np.zeros(n, dtype=bool)
+        self._stranded, self._parking = np.zeros(n, dtype=bool), np.zeros(n, dtype=bool)
         self._attacks = np.zeros(n, dtype=bool)  # out of the slipstream beside a slower car
         self._luck, self._alert = np.random.default_rng([race.seed, 1]), np.ones(n, dtype=bool)
         middle = 0.5 * (race.sim.left - race.sim.right)
