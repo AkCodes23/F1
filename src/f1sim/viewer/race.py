@@ -21,15 +21,16 @@ from .curves import ROOM
 from .driving import gamepad_axes, keys_held
 from .guides import Guides
 from .hud import Hud
+from .keys import press
 from .launch import check_track, parser as _options, run
 from .rain import RainView
 from .replay import ReplayWriter
 from .scenery import draw_track, open_window  # noqa: F401  (the second one for tests)
 from .session import HumanSession, LiveSession, Playback, WatchSession, active_runs, pick_checkpoints, same_car
+from .sound import Sound, loudspeakers
 from .terrain import drawn_height
 from .timing import next_car
 
-PAGE_KEYS = "1234567890"
 BATTERY_WORDS = {"race": "Battery: lasts the race", "deploy": "Battery: full power now", "harvest": "Battery: only recharging"}
 FRAME_BUDGET_S = 0.04     # most time spent simulating per drawn frame, so fast playback stays smooth
 JUMP_M = 20.0  # a car that moved further in one step was put somewhere else
@@ -51,6 +52,7 @@ class RaceView(Entity):
         self.page = ""  # of the telemetry, kept when the circuit changes
         self.recorder: ReplayWriter | None = None  # set to record every step to a replay file
         self._pointer = None
+        self.sound = Sound(loudspeakers())
         self._build()
         self.guides.enabled = False
 
@@ -124,7 +126,7 @@ class RaceView(Entity):
         self.before = self.now = self._snapshot()
         self.guides = Guides(session.telemetry, road, self.height, self.sim.car, getattr(session, "racing_line", None))
         self.guides.refresh(self.followed, force=True)
-        self.hud = Hud(self, self.prefix + known[self.sim.names[0]].title, {n: c.title for n, c in known.items()},
+        self.hud = Hud(self, getattr(session, "title", self.prefix) + known[self.sim.names[0]].title, {n: c.title for n, c in known.items()},
                        self.page, ROOM if isinstance(session, LiveSession) else 0.0)
         self.pit_wall.visible = False
         camera.parent = self.parent
@@ -142,6 +144,7 @@ class RaceView(Entity):
     def update(self) -> None:
         self._follow_pointer()
         self.advance(time.dt)
+        self.sound.advance(self, time.dt, moving=not self.menu.visible and not (self.crews and self.crews.replaying))
 
     def advance(self, dt: float) -> None:
         if self.menu.visible:  # paused while choosing
@@ -155,6 +158,8 @@ class RaceView(Entity):
         while done < steps and (done == 0 or perf_counter() < until):
             self.before = self.now
             self._step()
+            if self.session.sim is not self.sim:  # the next round of a season
+                self._rebuild()
             self.now = self._snapshot()
             if self.crews:
                 self.crews.after_step(self.now)
@@ -232,13 +237,19 @@ class RaceView(Entity):
             raise ValueError(f"no view {name!r}; there are {', '.join(self.VIEWS)}")
         self.view = name
 
+    def _toggle(self, panel) -> None:
+        """Open or close one of the large panels, of which only one is open."""
+        for other in self.hud.sheets:
+            other.visible = other is panel and not panel.visible
+
     def toggle_menu(self) -> None:
-        self.hud.help.visible = False
-        self.menu.visible = not self.menu.visible
+        self._toggle(self.menu)
 
     def toggle_help(self) -> None:
-        self.menu.visible = False
-        self.hud.help.visible = not self.hud.help.visible
+        self._toggle(self.hud.help)
+
+    def toggle_season(self) -> None:
+        self._toggle(self.hud.season)
 
     def toggle_telemetry(self) -> None:
         self.pit_wall.visible = not self.pit_wall.visible
@@ -258,8 +269,7 @@ class RaceView(Entity):
         """Coordinates are ursina's: heights of the window from its middle."""
         if self.hud.click(across, up) or self.menu.visible:
             return
-        if self.hud.help.visible:
-            self.hud.help.visible = False
+        if self.hud.close_sheets():
             return
         places = np.column_stack([self.now[:, 0], self.now[:, 2] + 0.5, self.now[:, 1]])
         car = cameras.picked(*self._others_on_screen(places, (across, up)))
@@ -273,31 +283,39 @@ class RaceView(Entity):
         return points, click, zoom
 
     def input(self, key: str) -> None:
-        actions = {"left mouse down": lambda: self.click(mouse.x, mouse.y), "m": self.toggle_menu, "h": self.toggle_help,
-                   "t": self.toggle_telemetry, "escape": self._escape, "r": self._restart,
-                   ",": lambda: self.move_to(self._neighbour(-1)), ".": lambda: self.move_to(self._neighbour(1)),
-                   "-": self.play.slower, "+": self.play.faster, "=": self.play.faster,
-                   "c": lambda: self.set_view(self.VIEWS[(self.VIEWS.index(self.view) + 1) % len(self.VIEWS)]),
-                   "tab": lambda: self.follow(next_car(self.hud.rows, self.followed)), "l": self._toggle_guides,
-                   "p": lambda: self._turn_page(None), "b": self._box, "g": self.take_wheel, "e": self._battery,
-                   "v": self.hud.toggle_weather, "k": self._replay_stop}
-        if key in actions:
-            actions[key]()
-        elif key in PAGE_KEYS:
-            self._turn_page(PAGE_KEYS.index(key))
+        press(self, key)
 
-    def _turn_page(self, at: int | None) -> None:
+    def set_sound(self, way: int) -> None:
+        """Louder, softer, or with 0 off and on again."""
+        self.sound.turn(way) if way else self.sound.toggle()
+        self.hud.say(self.sound.text)
+
+    def toggle_map(self) -> None:
+        self.hud.map.wanted = not self.hud.map.wanted
+
+    def click_pointer(self) -> None:
+        self.click(mouse.x, mouse.y)
+
+    def follow_next(self) -> None:
+        self.follow(next_car(self.hud.rows, self.followed))
+
+    def next_view(self) -> None:
+        self.set_view(self.VIEWS[(self.VIEWS.index(self.view) + 1) % len(self.VIEWS)])
+
+    def move_by(self, step: int) -> None:
+        self.move_to(self._neighbour(step))
+
+    def turn_page(self, at: int | None) -> None:
         self.pit_wall.next_page() if at is None else self.pit_wall.turn_to(at)
         self.pit_wall.visible = True
         self.pit_wall.refresh(self.followed, force=True)
 
-    def _toggle_guides(self) -> None:
+    def toggle_guides(self) -> None:
         self.guides.enabled = not self.guides.enabled
         self.guides.refresh(self.followed, force=True)
 
-    def _box(self) -> None:
-        if self.player is not None and hasattr(self.session, "pit_request"):
-            self.session.pit_request()
+    def box(self) -> None:
+        self.session.pit_request()
 
     def take_wheel(self) -> None:
         """Drive the car on screen in place of its driver, at real speed, or give it back when it is yours."""
@@ -312,24 +330,24 @@ class RaceView(Entity):
             self.play.real_time()
         self.hud.change_driver()
 
-    def _replay_stop(self) -> None:
+    def replay_stop(self) -> None:
         if self.crews:
             self.crews.next_replay()
 
-    def _battery(self) -> None:
+    def next_battery_mode(self) -> None:
         mode = self.session.next_battery_mode() if hasattr(self.session, "next_battery_mode") else None
         if mode:
             self.hud.say(BATTERY_WORDS[mode])
 
-    def _escape(self) -> None:
-        if self.menu.visible or self.hud.help.visible:
-            self.menu.visible = self.hud.help.visible = False
-        elif self.crews and self.crews.replaying:
+    def escape(self) -> None:
+        if self.hud.close_sheets():
+            return
+        if self.crews and self.crews.replaying:
             self.crews.stop_replay()
         else:
             application.quit()
 
-    def _restart(self) -> None:
+    def restart(self) -> None:
         self.session.restart()
         if self.session.sim is not self.sim:  # a race starts a new simulation
             self._rebuild()

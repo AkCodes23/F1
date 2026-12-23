@@ -17,6 +17,7 @@ WORDS = {"compound": COMPOUND_NAMES, "pit_call": COMPOUND_NAMES, "engine_mode": 
          "drs": ("shut", "open"), "drs_allowed": ("no", "yes"), "in_pit": ("no", "yes"),
          "failure": ("none", "engine", "gearbox", "brakes", "hydraulics", "suspension"), "car_stopped": ("no", "yes"),
          "flag": ("green", "yellow", "double yellow"), "blue_flag": ("no", "yes"),
+         "override": ("off", "on"),
          "race_control": ("green", "VSC", "VSC ending", "safety car", "safety car in this lap", "restart", "red flag", "formation lap")}
 
 
@@ -105,6 +106,7 @@ WHEELS = Page("Wheels", (
     _four("Psi", "tyre_pressure", ".1f"), _four("Load", "tyre_load", ".1f", " kN"),
     _four("Kerb strike", "kerb_strike", ".1f", " kN"), Figure("Roll taken in front", "{roll_front:.0f}%"),
     _four("Flat spots", "flat_spot", unit="%"), Figure("Shaking", "{flat_shake:.1f} g"),
+    Figure("Wheels locked now", "{wheels_locked:.0f}"),
 ), (
     _sides("Front surface", "tyre_temp", "f", 20, 160, "C"), _sides("Rear surface", "tyre_temp", "r", 20, 160, "C"),
     _sides("Front load", "tyre_load", "f", 0, 15, "kN"), _sides("Rear load", "tyre_load", "r", 0, 15, "kN"),
@@ -121,27 +123,30 @@ BRAKES = Page("Brakes", (
     _both("Braking left", "axle_brake_bite", unit="%"),
     Figure("Bias set", "{brake_bias:.1f}% front"), Figure("Discs now", "{brake_share:.1f}% front"),
     Figure("Recovered", "{ers_harvest:.0f} kW"), Figure("Pedal", "{brake:.0f}%"), Figure("Braking", "{long_g:+.1f} g"),
+    _four("Disc", "brake_temp", unit=" C"), Figure("Cooling ducts F / R", "{brake_duct_front:+.1f} / {brake_duct_rear:+.1f}"),
 ), (
     _axles("Discs", "axle_brake_temp", 0, 1200, "C"), _axles("Power", "brake_power", 0, 2500, "kW"),
     Chart("Pedal", 0, 100, (("brake", RED),), "{brake:.0f}%"),
     Chart("Front share of the disc braking", 40, 100, (("brake_share", BLUE),), "{brake_share:.0f}%"),
-), "Per axle. The motor brakes the rear too, so its discs do less", "axle_brake_temp_front")
+), "The motor brakes the rear too, so its discs do less. Ducts: -1 taped up, +1 open", "axle_brake_temp_front")
 ENGINE = Page("Engine and battery", (
     Figure("Engine mode", "{engine_mode}"), Figure("Battery mode", "{ers_mode}"), Figure("Gear / rpm", "{gear:.0f} / {rpm:.0f}"),
     Figure("Battery", "{ers_charge:.0f}%"), Figure("Used this lap", "{ers_used_lap:.2f} MJ"),
     Figure("Braking gave back", "{ers_recovered_lap:.2f} MJ"),
     Figure("Motor", "{ers_deploy:+.0f} kW"), Figure("From braking", "{ers_harvest:.0f} kW"),
     Figure("From turbine", "{turbine_power:.0f} kW"), Figure("MGU-H direct", "{mguh_direct_power:.0f} kW"),
-    Figure("Fuel", "{fuel_mass:.1f} kg"), Figure("Fuel flow", "{fuel_flow:.0f} kg/h"), Figure("Car mass", "{car_mass:.0f} kg"),
+    Figure("Fuel", "{fuel_mass:.1f} kg"), Figure("Fuel flow", "{fuel_flow:.0f} kg/h"), Figure("Fuel flow allowed", "{fuel_limit:.0f} kg/h"), Figure("Car mass", "{car_mass:.0f} kg"),
     Figure("At the wheels", "{engine_power:.0f} kW"), Figure("Coolant", "{engine_temp:.0f} C"),
     Figure("Heat protection", "{engine_protection:.0f}% power"), Figure("Engine braking", "{engine_braking:.0f} kW"),
-    Figure("Turbo boost", "{turbo_boost:.0f}%"),
+    Figure("Turbo boost", "{turbo_boost:.0f}%"), Figure("Against 11,100 rpm", "{engine_share:.0f}% power"),
+    Figure("Radiator openings", "{cooling_opening:+.1f}"),
+    Figure("Motor and recharging", "{motor_2026:+.0f} kW"), Figure("Overtake boost", "{override}"),
 ), (
     Chart("Battery", 0, 100, (("ers_charge", GREEN),), "{ers_charge:.0f}%"),
     Chart("Motor: + deploying, - recovering", -130, 130, (("ers_deploy", AMBER),), "{ers_deploy:+.0f} kW"),
     Chart("Power at the wheels", 0, 800, (("engine_power", WHITE),), "{engine_power:.0f} kW"),
     Chart("Engine speed", 4000, 15000, (("rpm", RED),), "{rpm:.0f} rpm"),
-), needs="ers_charge", short="Engine")
+), "Radiator openings: -1 closed, +1 open", "ers_charge", "Engine", ("cooling_opening", ""))
 AERO = Page("Car and aero", (
     Figure("Downforce", "{downforce:.1f} kN"), Figure("Drag", "{air_drag:.1f} kN"),
     Figure("Downforce / drag", "{lift_to_drag:.1f}"),
@@ -150,6 +155,7 @@ AERO = Page("Car and aero", (
     Figure("Wing change F / R", "{wing_front:+.1f} / {wing_rear:+.1f}"), Figure("Set-up grip", "{setup_grip:.1f}%"),
     _both("Ride height", "ride_height", ".1f", " mm"),
     Figure("Pitch", "{pitch:+.2f} deg"), Figure("Roll", "{roll:+.2f} deg"), Figure("Plank on road", "{plank_load:.1f} kN"),
+    Figure("Weight at rest", "{weight_front:.1f}% front"), Figure("Against standard car", "{team_downforce:.1f}% downforce"),
 ), (
     Chart("Downforce", 0, 35, (("downforce", BLUE),), "{downforce:.1f} kN"),
     Chart("Drag", 0, 10, (("air_drag", RED),), "{air_drag:.1f} kN"),

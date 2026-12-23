@@ -2,7 +2,11 @@
 import numpy as np
 import pytest
 
+from f1sim.car.team_cars import TeamCar
 from f1sim.sim.batch import BatchSim
+from f1sim.sim.full import all_effects
+from f1sim.sim.motor_2026 import Motor2026
+from f1sim.sim.team_cars import TeamCars
 from f1sim.sim.telemetry import Telemetry
 from f1sim.viewer.grand_prix import RaceSession
 from f1sim.viewer.pages import _fields, pages
@@ -10,7 +14,7 @@ from f1sim.viewer.pages import _fields, pages
 OFTEN_EMPTY = {"brake_share", "aero_balance", "lift_to_drag", "gap_ahead", "gap_behind", "gap_leader", "pit_call"}
 # Not on a page on purpose: on the driver's panel, for the log files, or the same thing in another unit
 ELSEWHERE = {"stint", "time", "lap", "lap_time", "sector", "delta", "delta_last", "yaw_rate", "grip_used", "grip_limit", "aero_grip", "distance",
-             "x", "y", "offset", "track_angle", "off_track", "drag", "cooling_opening"}
+             "x", "y", "offset", "track_angle", "off_track", "drag"}
 
 
 @pytest.fixture(scope="module")
@@ -42,6 +46,18 @@ def test_no_value_on_a_page_is_blank_without_a_reason(race):
 def test_every_channel_that_is_simulated_is_on_a_page(race):
     simulated = {ch.name for ch in race.telemetry.channels if ch.modelled}
     assert simulated - {name for name, _ in shown(race.telemetry)} == ELSEWHERE & simulated
+
+
+def test_the_pages_hold_the_channels_of_every_opt_in_effect_too():
+    """Effects that a normal race leaves out, and those of the 2026 car. Their channels can be asked for without driving."""
+    everything = all_effects(corrected=True, fuel_tank=True, lock_ups=True) + [Motor2026(), TeamCars([TeamCar(), TeamCar()])]
+    sim = BatchSim(["Spielberg"], 2, "f1-2025-calibrated", wearing=True, effects=everything[:-2])
+    listed = Telemetry(sim).channels + tuple(ch for effect in everything[-2:] for ch in effect.channels())
+    simulated = {ch.name for ch in listed if ch.modelled}
+    on_pages = {name for page in pages(listed) for figure in page.figures for name in _fields(figure.pattern)}
+    on_pages |= {name for page in pages(listed) for chart in page.charts for name, _ in chart.lines}
+    assert {"motor_2026", "override", "team_downforce", "weight_front", "wheels_locked"} <= simulated
+    assert simulated - on_pages <= ELSEWHERE | {"steer_angle"}
 
 
 def test_charts_are_wide_enough_for_what_happens(race):

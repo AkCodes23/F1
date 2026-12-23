@@ -92,30 +92,36 @@ def _next(args, open_simulator: Callable[[Season], Simulator]) -> None:
     event = season.next_round
     if event is None:
         raise ValueError("the season is over; see the standings")
-    simulator, parts = open_simulator(season), None
-    lost: dict[int, int] = {}
-    if parts_file(args.file).exists():
-        parts = load_parts(parts_file(args.file), [r.number for r in season.rounds])
-        lost = _fit_parts(season, simulator, parts, event)
+    simulator = open_simulator(season)
+    parts, lost = fit_parts(args.file, season, simulator, event)
     done = run_weekend(simulator, event, season.team_of, args.laps or season.laps, season.seed,
                        say=lambda text: print(text, flush=True), year=season.year, penalties=lost)
-    if load(args.file) != season:  # a weekend takes minutes
-        raise ValueError(f"{args.file} changed in the meantime, so this weekend was not saved")
-    season = season.record(done)
-    if parts is not None:  # first: what the season does not have is dropped when it is read
-        save_parts(parts.record(Use(event.number, event.sprint, simulator.stress, simulator.failed)), parts_file(args.file))
-    save(season, args.file)
+    season = keep_round(args.file, season, done, simulator, parts)
     _print_round(season, event, done)
     _print_standings(season)
 
 
-def _fit_parts(season: Season, simulator: Simulator, parts: Parts, event: Round) -> dict[int, int]:
-    """Puts the engines of this weekend in the cars. Returns the grid places lost."""
+def keep_round(path: Path, season: Season, done: RoundResult, simulator: Simulator, parts: Parts | None) -> Season:
+    """The season with this round, which is also in its file now."""
+    if load(path) != season:  # a weekend takes minutes
+        raise ValueError(f"{path} changed in the meantime, so this weekend was not saved")
+    event, season = season.next_round, season.record(done)
+    if parts is not None:  # first: what the season does not have is dropped when it is read
+        save_parts(parts.record(Use(event.number, event.sprint, simulator.stress, simulator.failed)), parts_file(path))
+    save(season, path)
+    return season
+
+
+def fit_parts(path: Path, season: Season, simulator: Simulator, event: Round) -> tuple[Parts | None, dict[int, int]]:
+    """Puts the engines of this weekend in the cars, if the season counts parts. Returns the parts and the grid places lost."""
+    if not parts_file(path).exists():
+        return None, {}
+    parts = load_parts(parts_file(path), [r.number for r in season.rounds])
     fitted, lost = parts.before(event.number, event.sprint)
     simulator.engine_wear = tuple(f.engine_wear for f in fitted)
     for car, places in lost.items():
         print(f"{season.entries[car].name}: {places} places back on the grid for new parts")
-    return lost
+    return parts, lost
 
 
 def _print_round(season: Season, event: Round, done: RoundResult) -> None:
