@@ -17,9 +17,9 @@ class Toolbar(Panel):
     """One line of buttons at the top right. `actions`: what each button name does."""
 
     def __init__(self, actions: dict[str, Callable]):
-        groups = [[("Circuits", 96)], [(ONBOARD, 96), (CHASE, 76), (TRACKSIDE, 100)], [("-", 38), ("rate", 78), ("+", 38)],
+        groups = [[(ONBOARD, 96), (CHASE, 76), (TRACKSIDE, 100)], [("-", 38), ("rate", 78), ("+", 38)],
                   [("Telemetry", 108)], [("Keys", 64)]]
-        groups = [[(name, w)] for name, w in (("Box", 72), ("Drive", 72), ("Weather", 96)) if name in actions] + groups
+        groups = [[(name, w)] for name, w in (("Box", 72), ("Drive", 72), ("Weather", 96), ("Season", 84), ("Circuits", 96)) if name in actions] + groups
         width = sum(w for group in groups for _, w in group) + GROUP_GAP * (len(groups) - 1)
         super().__init__("toolbar", (1, 0), (-width - style.EDGE, style.EDGE), (width, BAR_H))
         ground, x = Shape(), 0.0

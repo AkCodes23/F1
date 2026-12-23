@@ -2,7 +2,7 @@
 
 One car for each trained algorithm and one for the rules. --drive adds a car for you, --cars 16 fills the grid with
 rule-based drivers instead. G takes the wheel of the car you follow, at any moment, and gives it back. V chooses the
-weather, E the use of your battery, K shows the last pit stop again, P turns the telemetry pages. Pit stops, tyres, fuel,
+weather, E the use of your battery, Y shows the season, K shows the last pit stop again, P turns the telemetry pages. Pit stops, tyres, fuel,
 battery, set-ups, weather, ride height, damage, and race control with flags, safety car and penalties. A table of all
 stops goes to out/pit_stops.
 """
@@ -24,6 +24,7 @@ from f1sim.race.grid import CARS as MOST_CARS
 from f1sim.race.models import ModelDrivers
 from f1sim.race.red_flag import race_control
 from f1sim.race.saving import Saving
+from f1sim.race.season import SEASON_FILE
 from f1sim.race.stop_log import write_stops
 from f1sim.race.telemetry import race_channels
 from f1sim.race.time_gaps import TimeGaps
@@ -298,6 +299,21 @@ def _print_mixed_lineup(field: Sequence[Entrant]) -> None:
         print(f"  P{pos:02d}: {entrant.name} ({kind}, pace={entrant.pace:.3f}, car={entrant.car})")
 
 
+def _run_season(parser, args) -> None:
+    """The window with the next Grand Prix of a season, and yours the last car on the entry list with --drive."""
+    from .launch import run
+    from .season_race import SeasonRace, open_season
+    try:
+        open_season(args.season, args.laps, args.cars, args.seed)
+        session = SeasonRace(args.season, args.log)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    args.track, args.car = session.sim.names[0], session._car
+    if args.drive:
+        session.take_over(session.sim.n_cars - 1)
+    run(args, session, "", "")
+
+
 def main() -> None:
     from .launch import check_track, parser as options, run  # opens the graphics library, which the session does not need
     parser = options("A race with everything simulated: one car for each trained algorithm, and the rules.")
@@ -313,7 +329,12 @@ def main() -> None:
     parser.add_argument("--dirty-air-heating", action="store_true", help="enable dirty-air intake heating")
     parser.add_argument("--mixed", action="store_true", help="fill the grid with different trained algorithms")
     parser.add_argument("--aggressive", action="store_true", help="pass aggressive=True to ModelDrivers")
+    parser.add_argument("--season", type=Path, nargs="?", const=SEASON_FILE, metavar="FILE",
+                        help=f"the next round of a season, by default {SEASON_FILE}; begun with --cars and --laps if there is none")
     args = parser.parse_args()
+    if args.season:
+        _run_season(parser, args)
+        return
     field = mixed_field(args.cars or 16) if args.mixed else (None if args.cars else trained_field())
     args.car = args.car or (CAR if args.drive or (args.cars and not args.mixed) else field[0].car)
     if not CARS[args.car].dynamic:

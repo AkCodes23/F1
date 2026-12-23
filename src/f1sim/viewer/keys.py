@@ -22,10 +22,12 @@ class Key(NamedTuple):
     press: Callable | None                 # called with the RaceView and the code; None where the library or the driving takes it
     when: Callable = lambda view: True     # is it of any use in this window now?
     shown: str = ""                        # in place of the names of the codes
+    brief: str = ""                        # for the line that is shown to somebody who begins to drive
 
     @property
     def name(self) -> str:
-        return self.shown or " or ".join(NAMES.get(code, code.capitalize()) for code in self.codes)
+        *most, last = [NAMES.get(code, code.capitalize()) for code in self.codes]
+        return self.shown or (f"{', '.join(most)} or {last}" if most else last)
 
 
 def _drives(view) -> bool:
@@ -45,15 +47,20 @@ def _pads(view) -> bool:
     return _drives(view) and _in_race(view)
 
 
+def _any_circuit(view) -> bool:
+    """A season has its own calendar."""
+    return getattr(view.session, "season", None) is None
+
+
 KEYS: tuple[Key, ...] = (
-    Key(HELD["throttle"], "throttle", DRIVING, None, _drives),
-    Key(HELD["brake"], "brake", DRIVING, None, _drives),
-    Key(HELD["left"], "steer left", DRIVING, None, _drives),
-    Key(HELD["right"], "steer right", DRIVING, None, _drives),
+    Key(HELD["throttle"], "throttle", DRIVING, None, _drives, brief="throttle"),
+    Key(HELD["brake"], "brake", DRIVING, None, _drives, brief="brake"),
+    Key(HELD["left"], "steer left", DRIVING, None, _drives, brief="left"),
+    Key(HELD["right"], "steer right", DRIVING, None, _drives, brief="right"),
     Key((STICK,), "steer with a gamepad", DRIVING, None, _pads),
     Key((GAS_PEDAL, BRAKE_PEDAL), "drive and brake", DRIVING, None, _pads, "Triggers"),
-    Key(("g",), "drive the car you follow, or give it back", DRIVING, lambda view, _: view.take_wheel(), _in_race),
-    Key(("b",), "call for new tyres, or take it back", DRIVING, lambda view, _: view.box(), _stops),
+    Key(("g",), "drive the car you follow, or give it back", DRIVING, lambda view, _: view.take_wheel(), _in_race, brief="give the car back"),
+    Key(("b",), "call for new tyres, or take it back", DRIVING, lambda view, _: view.box(), _stops, brief="new tyres"),
     Key(("e",), "battery: last the race, full power, recharge", DRIVING, lambda view, _: view.next_battery_mode(), _stops),
     Key(("k",), "show the last pit stop again, then earlier ones", RACE, lambda view, _: view.replay_stop(), _in_race),
     Key(("v",), "choose the weather", RACE, lambda view, _: view.hud.toggle_weather(), _in_race),
@@ -62,28 +69,42 @@ KEYS: tuple[Key, ...] = (
     Key(("+", "="), "faster", RACE, lambda view, _: view.play.faster()),
     Key(("left mouse down",), "on a car or its row: see it from on board", VIEW, lambda view, _: view.click_pointer()),
     Key(("tab",), "next car", VIEW, lambda view, _: view.follow_next()),
-    Key(("c",), "on board, chase or trackside view", VIEW, lambda view, _: view.next_view()),
+    Key(("c",), "on board, chase or trackside view", VIEW, lambda view, _: view.next_view(), brief="view"),
     Key(("l",), "racing line and braking points", VIEW, lambda view, _: view.toggle_guides()),
     Key(("i",), "steering wheel, or the short panel", SCREENS, lambda view, _: view.hud.swap_instruments()),
     Key(("o",), "track map", SCREENS, lambda view, _: view.toggle_map()),
     Key(("t",), "telemetry", SCREENS, lambda view, _: view.toggle_telemetry()),
     Key(("p",), "next page of the telemetry", SCREENS, lambda view, _: view.turn_page(None)),
     Key(tuple(PAGE_KEYS), "a page of the telemetry", SCREENS, lambda view, code: view.turn_page(PAGE_KEYS.index(code)), shown="1 to 0"),
-    Key(("h",), "this list", SCREENS, lambda view, _: view.toggle_help()),
+    Key(("y",), "the season: calendar, drivers and teams", SCREENS, lambda view, _: view.toggle_season(), _in_race),
+    Key(("h",), "this list", SCREENS, lambda view, _: view.toggle_help(), brief="all keys"),
     Key(("n",), "sound off, or on again", WINDOW, lambda view, _: view.set_sound(0)),
     Key(("[",), "softer", WINDOW, lambda view, _: view.set_sound(-1)),
     Key(("]",), "louder", WINDOW, lambda view, _: view.set_sound(1)),
-    Key(("m",), "choose a circuit", WINDOW, lambda view, _: view.toggle_menu()),
-    Key((",",), "previous circuit", WINDOW, lambda view, _: view.move_by(-1)),
-    Key((".",), "next circuit", WINDOW, lambda view, _: view.move_by(1)),
+    Key(("m",), "choose a circuit", WINDOW, lambda view, _: view.toggle_menu(), _any_circuit),
+    Key((",",), "previous circuit", WINDOW, lambda view, _: view.move_by(-1), _any_circuit),
+    Key((".",), "next circuit", WINDOW, lambda view, _: view.move_by(1), _any_circuit),
     Key(("f11",), "full screen", WINDOW, None),
     Key(("escape",), "close what is open, or quit", WINDOW, lambda view, _: view.escape()),
 )
 
 
+def _key(view, code: str) -> Key | None:
+    return next((key for key in KEYS if code in key.codes and key.press and key.when(view)), None)
+
+
+def works(view, code: str) -> bool:
+    return _key(view, code) is not None
+
+
+def driving_hint(view) -> str:
+    """The keys that somebody needs first, on one line."""
+    return "     ".join(f"{key.codes[0].upper()} {key.brief}" for key in KEYS if key.brief and key.when(view))
+
+
 def press(view, code: str) -> bool:
     """Do what this key is for. False if it is for nothing here."""
-    key = next((key for key in KEYS if code in key.codes and key.press and key.when(view)), None)
+    key = _key(view, code)
     if key is None:
         return False
     key.press(view, code)

@@ -7,7 +7,7 @@ from .keys import listed
 from .widgets import Label, Panel, Shape
 
 COLUMNS, COLUMN_W, GAP = 2, 560.0, 28.0
-KEY_W, ROW_H, HEAD_H = 200.0, 32.0, 46.0
+KEY_W, ROW_H, HEAD_H = 180.0, 32.0, 46.0
 TITLE_H, FOOT_H = 74.0, 64.0
 HELPER_NOTE = "An amber dot beside a name: the rule-based helper drives for this AI now"
 

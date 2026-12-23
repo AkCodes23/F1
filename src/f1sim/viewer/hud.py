@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from ursina import window
 
+from f1sim.race.season import SEASON_FILE
 from f1sim.track.road import reference_lap
 
 from . import cameras, style
@@ -10,7 +11,9 @@ from .cockpit import Cockpit
 from .controls import Banner, CircuitMenu, Notice, Toolbar
 from .driver_panel import DriverPanel
 from .key_help import KeyHelp
+from .keys import driving_hint, works
 from .pitwall import TOP, PitWall
+from .season_panel import SeasonPanel
 from .session import HumanSession
 from .timing import OUT, PIT, RACING, Row, announcement, at_rest, clock, lap_text, rows_of
 from .tower import Tower
@@ -20,8 +23,6 @@ from .widgets import Panel, screen_width
 
 ROWS_EVERY_S = 0.25      # gaps that change faster cannot be read
 HINT_S = 12.0            # how long the driving keys stay on screen
-DRIVING_HINT = "W throttle     S brake     A D steer     C view     H all keys"
-BOX_HINT = "     B new tyres     G give the car back"
 SAID_S = 3.0             # how long an answer such as "no longer in the race" stays
 
 
@@ -35,14 +36,16 @@ class Hud:
         self.map = TrackMap(view, view.tints)
         self.wall = PitWall(session.telemetry, session.labels, page, TOP + below)
         self.weather = WeatherMenu(self._pick_weather) if hasattr(session, "pick_weather") else None
+        self.season = SeasonPanel(getattr(session, "path", SEASON_FILE), lambda: getattr(session, "season", None))
         self._make_controls()
         self.menu = CircuitMenu(circuits, session.sim.names[0], view.move_to)
         self.banner, self.loading = Banner(), Notice("loading", 0.4, 30)
-        self.hint = Notice("hint", 0.78, 20)
+        self.hint = Notice("hint", 0.64, 20)
         self.radio = Notice("radio", 0.7, 22)
         self.pole = reference_lap(session.sim.names[0], session.sim.car)
         self.rows: list[Row] = []
         self._due, self._aspect = 0.0, window.aspect_ratio
+        self._kept = getattr(session, "kept", False)
         self._hint_left, self._said_left = HINT_S if view.player is not None else 0.0, 0.0
         self.refresh(force=True)
         self.tower.advance(0.0, at_once=session.sim.n_cars)
@@ -50,8 +53,11 @@ class Hud:
     def _make_controls(self) -> None:
         """The buttons and the list of keys, which depend on whether the person drives."""
         view, drives = self.view, self.view.player is not None
-        actions = {"Circuits": view.toggle_menu, "-": view.play.slower, "+": view.play.faster, "Telemetry": view.toggle_telemetry,
+        actions = {"-": view.play.slower, "+": view.play.faster, "Telemetry": view.toggle_telemetry,
                    "Keys": view.toggle_help, **{name: lambda n=name: view.set_view(n) for name in view.VIEWS}}
+        for name, code, act in (("Circuits", "m", view.toggle_menu), ("Season", "y", view.toggle_season)):
+            if works(view, code):
+                actions[name] = act
         if drives and self.can_box:
             actions["Box"] = self.session.pit_request
         if hasattr(self.session, "take_over"):
@@ -103,9 +109,21 @@ class Hud:
         self._said_left = SAID_S
 
     @property
+    def sheets(self) -> list[Panel]:
+        """The large ones in the middle, of which one is open at most."""
+        return [self.menu, self.help, self.season]
+
+    def close_sheets(self) -> bool:
+        """False if none was open."""
+        was_open = [panel for panel in self.sheets if panel.visible]
+        for panel in was_open:
+            panel.visible = False
+        return bool(was_open)
+
+    @property
     def panels(self) -> list[Panel]:
         """From the one on top to the one at the back."""
-        return [self.loading, self.hint, self.radio, self.menu, self.help, *([self.weather] if self.weather else []), self.banner, self.bar, self.wall,
+        return [self.loading, self.hint, self.radio, self.menu, self.help, self.season, *([self.weather] if self.weather else []), self.banner, self.bar, self.wall,
                 self.cockpit, self.driver, self.map, self.tower]
 
     def refresh(self, force: bool = False) -> None:
@@ -117,6 +135,10 @@ class Hud:
             self.tower.show(self.rows, view.followed, lap_text(session, view.followed), self._side())
             self.banner.show(*announcement(session))
             self._show_weather()
+            if getattr(session, "kept", False) and not self._kept:  # the season's tables with this race in them
+                self.close_sheets()
+                self.season.visible = True
+            self._kept = getattr(session, "kept", False)
         now = session.telemetry.latest(view.followed)
         if now:
             row = next(row for row in self.rows if row.car == view.followed)
@@ -167,6 +189,7 @@ class Hud:
             c, blend = view.followed, view.play.blend
             self.cockpit.turn(view.before[c, 6] + blend * (view.now[c, 6] - view.before[c, 6]))
         chosen = {view.view} | ({"Telemetry"} if self.wall.visible else set()) | ({"Keys"} if self.help.visible else set())
+        chosen |= {name for name, panel in (("Season", self.season), ("Circuits", self.menu)) if panel.visible}
         if getattr(self.session, "player_called", False):
             chosen.add("Box")
         if self.weather and self.weather.visible:
@@ -180,7 +203,7 @@ class Hud:
             self._said_left -= dt
             if self._said_left <= 0:
                 self.loading.show("")
-        self.hint.show((DRIVING_HINT + (BOX_HINT if self.can_box else "")) if self._hint_left > 0 else "")
+        self.hint.show(driving_hint(view) if self._hint_left > 0 and not any(panel.visible for panel in self.sheets) else "")
 
     def point(self, across: float, up: float) -> None:
         """Mark what a click here would do. Coordinates are ursina's: heights of the window from its middle."""

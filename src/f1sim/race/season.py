@@ -25,6 +25,7 @@ from f1sim.track.catalog_v2 import CIRCUITS
 from .points import RaceResult, Standing, season_rules, standings
 
 VERSION = 1  # of the file
+SEASON_FILE = Path("seasons/season.json")  # of the race window, unless it is given another one
 
 
 def _typed(thing, **kinds) -> None:

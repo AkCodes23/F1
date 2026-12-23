@@ -126,7 +126,7 @@ class RaceView(Entity):
         self.before = self.now = self._snapshot()
         self.guides = Guides(session.telemetry, road, self.height, self.sim.car, getattr(session, "racing_line", None))
         self.guides.refresh(self.followed, force=True)
-        self.hud = Hud(self, self.prefix + known[self.sim.names[0]].title, {n: c.title for n, c in known.items()},
+        self.hud = Hud(self, getattr(session, "title", self.prefix) + known[self.sim.names[0]].title, {n: c.title for n, c in known.items()},
                        self.page, ROOM if isinstance(session, LiveSession) else 0.0)
         self.pit_wall.visible = False
         camera.parent = self.parent
@@ -158,6 +158,8 @@ class RaceView(Entity):
         while done < steps and (done == 0 or perf_counter() < until):
             self.before = self.now
             self._step()
+            if self.session.sim is not self.sim:  # the next round of a season
+                self._rebuild()
             self.now = self._snapshot()
             if self.crews:
                 self.crews.after_step(self.now)
@@ -235,13 +237,19 @@ class RaceView(Entity):
             raise ValueError(f"no view {name!r}; there are {', '.join(self.VIEWS)}")
         self.view = name
 
+    def _toggle(self, panel) -> None:
+        """Open or close one of the large panels, of which only one is open."""
+        for other in self.hud.sheets:
+            other.visible = other is panel and not panel.visible
+
     def toggle_menu(self) -> None:
-        self.hud.help.visible = False
-        self.menu.visible = not self.menu.visible
+        self._toggle(self.menu)
 
     def toggle_help(self) -> None:
-        self.menu.visible = False
-        self.hud.help.visible = not self.hud.help.visible
+        self._toggle(self.hud.help)
+
+    def toggle_season(self) -> None:
+        self._toggle(self.hud.season)
 
     def toggle_telemetry(self) -> None:
         self.pit_wall.visible = not self.pit_wall.visible
@@ -261,8 +269,7 @@ class RaceView(Entity):
         """Coordinates are ursina's: heights of the window from its middle."""
         if self.hud.click(across, up) or self.menu.visible:
             return
-        if self.hud.help.visible:
-            self.hud.help.visible = False
+        if self.hud.close_sheets():
             return
         places = np.column_stack([self.now[:, 0], self.now[:, 2] + 0.5, self.now[:, 1]])
         car = cameras.picked(*self._others_on_screen(places, (across, up)))
@@ -333,9 +340,9 @@ class RaceView(Entity):
             self.hud.say(BATTERY_WORDS[mode])
 
     def escape(self) -> None:
-        if self.menu.visible or self.hud.help.visible:
-            self.menu.visible = self.hud.help.visible = False
-        elif self.crews and self.crews.replaying:
+        if self.hud.close_sheets():
+            return
+        if self.crews and self.crews.replaying:
             self.crews.stop_replay()
         else:
             application.quit()

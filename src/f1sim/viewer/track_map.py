@@ -58,7 +58,7 @@ def room(wide: float, below_left: float, right_taken: bool, foot: tuple[float, f
     """
     floor = style.SCREEN_H - style.EDGE
     left, right = style.EDGE, wide - style.EDGE - WIDTH
-    under = floor if left + WIDTH + GAP <= foot[0] else foot[1] - GAP    # a narrow window: above the driver's panel
+    under = floor if left + WIDTH + GAP <= foot[0] else foot[1] - GAP    # a narrow window: above the driver's panel, which is in the middle
     height = min(under - below_left - GAP, MOST_H)
     if height >= LEAST_H:
         return left, under - height, height
