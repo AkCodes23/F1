@@ -11,6 +11,7 @@ All notable changes to F1 RL Sim are recorded here in reverse chronological orde
 
 ### Changed
 - `f1-2025-calibrated` and `f1-2026` brake 7% less hard (`brake_grip` 0.80 -> 0.74). Stops of many cars were 5 to 9% too short and are now 1 to 4% too short. On the single reference laps, braking from 260 to 160 km/h is now 5% too long. See `docs/CALIBRATION.md`.
+- Tyre wear per circuit and the pit wall's tyre plans are fitted again to the same races for the new brakes; 35 of 42 losses stay inside the measured range.
 - The realism report gives no verdict on the hardest braking any more: one lap at 4 samples a second cannot show it.
 
 Models trained on these cars before this change learned stronger brakes. `f1` and `f1-2025` drive exactly as before.

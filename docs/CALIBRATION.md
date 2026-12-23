@@ -43,6 +43,10 @@ places differs steadily from the median car. So all cars were used.
 
 **What got worse.** On the single reference laps, braking from 260 to 160 km/h goes from +0.2 to +5.2%, and the car brakes 3.6 m too early instead of 0.7 m (mean size 9.8 -> 11.2 m).
 
+**Tyres after it.** The search for the racing line ended on another line of nearly the same time on some circuits (Zandvoort, Catalunya, Singapore, Suzuka), which moved the simulated wear by up to a
+third. So the road factors of `car/compounds.py` and the tyre plans were fitted again: 35 of 42 losses in the measured range, 38 over all ways to measure, 11 of 22 pace gaps (35, 38 and 12 before).
+Whoever changes the car must run `tools/fit_tyre_roads.py` and then `tools/make_tyre_plans.py`.
+
 **Tried and not kept** (cost of the misses on the fit circuits, then the check circuits; friction fitted again each time):
 
 - Tyre friction that levels off above the 6000 N to which it is published: 41.5 -> 43.3, 16.8 -> 17.5. Levelling off at 9000 N changes nothing.
