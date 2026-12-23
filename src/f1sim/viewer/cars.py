@@ -6,7 +6,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 import numpy as np
-from panda3d.core import (Geom, GeomNode, GeomTriangles, GeomVertexArrayFormat, GeomVertexData, GeomVertexFormat, InternalName, LODNode, LVecBase4f,
+from panda3d.core import (CullFaceAttrib, Geom, GeomNode, GeomTriangles, GeomVertexArrayFormat, GeomVertexData, GeomVertexFormat, InternalName, LODNode, LVecBase4f,
                           NodePath, OmniBoundingVolume)
 from ursina import Entity
 
@@ -51,7 +51,7 @@ def _format() -> GeomVertexFormat:
     array = GeomVertexArrayFormat()
     array.addColumn(InternalName.getVertex(), 3, Geom.NTFloat32, Geom.CPoint)
     array.addColumn(InternalName.getNormal(), 3, Geom.NTFloat32, Geom.CNormal)
-    array.addColumn(InternalName.getColor(), 4, Geom.NTUint8, Geom.COther)
+    array.addColumn(InternalName.getColor(), 4, Geom.NTUint8, Geom.CColor)
     made = GeomVertexFormat()
     made.addArray(array)
     return GeomVertexFormat.registerFormat(made)
@@ -109,6 +109,7 @@ class CarModel(Entity):
             self.fronts[-1].setPos(*hub)
         self._steer, self._turned, self._told = 0.0, np.zeros(4), None
         self.setShader(car_shader(), 5)
+        self.setAttrib(CullFaceAttrib.make(CullFaceAttrib.MCullCounterClockwise))   # the viewer's axes are left-handed
         self.setShaderInputs(stretch=tuple(map(float, stretch_of(car.length, car.width))), turned=LVecBase4f(0), moving=LVecBase4f(0), glow=LVecBase4f(0))
         self._paint(tints)
 
