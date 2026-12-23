@@ -437,6 +437,27 @@ real cars must save and a plan that is too good, drag, and tyres. The rule drive
 laps at a grip margin of 0.92 on Silverstone, Spa, Spielberg and Budapest; at 0.98 it goes off on all of them but Spielberg. Not there: races with it (PowerUnit's modes and Garage assume 2025), override given by the race,
 start rules, zones as the FIA draws them.
 
+## How drivers use the battery (2026-12-23, after 0.2.0)
+
+On for `f1-2025-calibrated` and `f1-2026`; `race/battery.py` says how much to keep, `sim/energy_plan.py` where on the lap to spend it.
+
+| When | Aim | Basis |
+|---|---|---|
+| Free air | half full, 40% of the distance made up each lap | [E] |
+| Within 1.5 s of the car ahead or 0.6 s of the car behind | down to 20%, then slowly up to 65%, then down again | [E] |
+| Last three laps | empty at the flag | [E] |
+| `f1-2026`: right behind a slower car | `override` on, above 20% charge | [R] rule, [E] choice |
+
+Teams do not publish the charge of their batteries, so the levels are estimates; the limits (4 MJ store, 4 MJ out and 2 MJ in a lap) are rules.
+
+Measured [M] in 17 pairs of races of 12 laps, 16 cars, on Spielberg, Monza, Sakhir and Austin: mean charge 81% -> 47%, time above
+90% charge 41% -> 12% (safety cars and the start). Places changed on the road after lap 1 (7.2 and 7.4 a race), contacts (2.3 and 2.5) and
+race times did not change measurably. One car alone, by battery energy spent a lap: the first 2 MJ bring 1.9 s in Monza and 0.8 s in Spielberg and
+Budapest, the next 2 MJ 0.55, 0 and 0.1 s. A lap without battery loses more than a full one wins, so the store fills slowly.
+Known gap: in a two-car trial in Monza (a car 2 s a lap faster, three laps) the cars reached the first chicane level and brushed wheels at its
+apex in 3 of 5 trials, in none without this battery use; `race/room.py` leaves too little room there. In full fields contacts did not rise.
+Not there: races of `f1-2026`. In a trial of 8 cars all of them went out, with this battery use and without it.
+
 ## Brakes, thin air and side wind (2026-12-23, after 0.2.0)
 
 On for `f1-2025-calibrated`. `f1-2026` takes only the braking force; `f1` and `f1-2025` keep every bit.
