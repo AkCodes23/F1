@@ -347,6 +347,14 @@ queue behind a car on a flat tyre may still be run into (Monza seed 6).
 A lapped car off the line that reaches a corner stays off it while the faster one is within 0.6 s [E] (15 m before): Spielberg from
 s 500, 5 marshal posts -> 3. Over 13 meetings on four circuits nothing else changed: 1 to 4 posts, 10 s of blue flags in the mean, no contact.
 
+**Out of the pits** (`race/pit_exit.py`, every race with pit stops). A car whose place at the end of the lane was taken stood still at once. Now it eases off
+beforehand (12 m/s^2 [E]) and joins behind. 16 cars that all stop within three laps, 3 seeds at each of Monza, Spielberg, Silverstone and Sakhir (196 stops):
+sudden losses of over 5 m/s 6 -> 0 (worst 51.7 m/s), cars out within 6 s of leaving the lane 2 -> 0, time in the lane +0.0 s.
+
+**Dives** (`COMMITS` in `race/drivers.py`, corrected car only). A driver went for the inside from 0.26 s behind at the braking point [E], was not beside the other in
+the corner and lost 2 s on the worse line. From 0.12 s [E], one car behind another, 4 laps, pass or not: 2 s a lap faster at Spielberg never -> lap 1.4,
+at Monza lap 3.2 -> 1.2, 1.5 s faster at Sakhir lap 2.1 -> 1.3; 1.5 s faster at Spielberg and Silverstone still never. With 1 s a lap real cars pass on 11% of the laps [R].
+
 **Pit lanes for everybody** (`data/pit_lanes_osm`, `race/real_pitlanes.py`): the course of 22 lanes comes from OpenStreetMap alone and is
 published; limit lines and boxes there are estimates [E], 40 and 56 m off in the median. Where `data/pit_lanes` is present, it wins.
 
