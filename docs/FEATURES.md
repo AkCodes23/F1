@@ -447,3 +447,18 @@ Opt-in: `python -m f1sim.season new --teams`, `TeamSimulator` or `realism=GRAND_
 | Qualifying on a shared road, 16-12-8 cars | `TeamSimulator` | format [R], steps between segments [F], the rest [E] | spread and steps against 2025, `tools/measure_qualifying.py` |
 | Formation lap | `formation_lap` | order [R], speeds [E] | temperatures at the lights |
 | Queue behind the safety car, rolling restart, DRS a lap later | `rolling_restart` | gaps and lap times of 18 races [M], DRS [R] | the field closes up to about 0.6 s between cars |
+
+## The race window: sound, map, wheel, season, keys (2026-12-23)
+
+They read the simulation and never write to it: the same race with and without them is equal to the bit (`tests/test_race_view.py`).
+
+| What | Where | Key | Marks |
+|---|---|---|---|
+| Sound made while you watch, no recordings: engine at three firings a turn (V6 four-stroke [R]), turbo and motor whine, gear changes, tyres, kerbs, gravel, wind, wheel guns, other cars with distance and Doppler at 343 m/s [P] | `viewer/sound_bank.py` (loops), `sound_mix.py` (what is heard), `sound.py` (speakers) | `N`, `[`, `]` | loudness and timbre [E] |
+| Track map: cars in team colours, sectors, pit lane, yellow flags, safety car | `viewer/track_map.py` | `O` | - |
+| Steering wheel, rev lights, pedals, ERS, delta, tyres; on board or while you drive | `viewer/cockpit.py` | `I` | wheel turns 10 times as far as the front wheels [E]; lights end at 11,700 rpm, where the car changes up [M] |
+| Season: calendar and both tables, one JSON file, the FIA points of `race/points.py` [R] | `viewer/season_race.py`, `season_panel.py`; `--season [FILE]` | `Y` | - |
+| List of keys, made from the table that handles them | `viewer/keys.py`, `key_help.py` | `H` | - |
+
+Without an audio device the window is silent and otherwise the same. `tools/render_sound.py` writes a WAV and compares its spectrum with rpm / 60 x 3.
+The other sessions of a round run in a thread of the same process, so frames are slower meanwhile; at a circuit where the driver has not practised yet it takes minutes.

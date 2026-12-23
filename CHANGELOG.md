@@ -6,6 +6,7 @@ All notable changes to F1 RL Sim are recorded here in reverse chronological orde
 
 Work in progress after `0.1.0`. Nothing released yet.
 
+- Race window: synthesised sound (engine note follows rpm, tyres, wind, other cars with Doppler), track map, steering wheel with pedals, a season to play round by round (`--season`), and a key list that is made from the keys themselves (`H`); every simulated telemetry channel is on a page again. `--drive` with 16 other cars now says that 15 is the most instead of crashing.
 - Tyres (`f1-2025-calibrated` only): wear of 20 circuits now follows a real dry race each (12 before), tested by `tools/check_tyres.py` on 42 tyres, 36 in the measured range (24 before); new `tools/fit_tyre_roads.py`; pit wall plans in each circuit's own weather. Single brake discs with telemetry; opt-in lock-ups (`Realism(lock_ups=True)`).
 - New driver for `f1-2025-calibrated` and `f1-2026`: steers by front-tyre slip, plans with the car's real limits and practises every braking and exit; alone it laps within -0.6 to +1.5% of the ideal lap on eight circuits (was +4.8 to +6.5%). `tools/measure_driver.py` measures it.
 - Opt-in weekends of the eight teams (`python -m f1sim.season new --teams`): cars fitted to 2025 and checked on held-out circuits, practice and set-ups, qualifying on a shared road with sets of tyres, a formation lap, and a safety car queue that closes up before a rolling restart (`docs/TEAMS.md`).

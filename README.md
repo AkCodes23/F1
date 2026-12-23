@@ -108,7 +108,7 @@ uv run f1sim-evaluate runs/racing_fasttd3/best.zip --tracks Spielberg Silverston
 uv run pytest -m "not slow and not viewer" -q
 ```
 
-Press `Tab` to switch cars, `T` to toggle telemetry, `P` (or `1` to `0`) to flip telemetry pages, `G` to take over or release a car, `V` for weather, `E` for battery mode, `R` to restart, and `Esc` to quit.
+Press `Tab` to switch cars, `T` to toggle telemetry, `P` (or `1` to `0`) to flip telemetry pages, `G` to take over or release a car, `V` for weather, `E` for battery mode, `I` for the steering wheel, `O` for the track map, `Y` for the season, `N` to mute, `R` to restart, `H` for every key, and `Esc` to quit.
 
 ## Documentation
 
