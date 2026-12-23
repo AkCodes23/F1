@@ -160,6 +160,11 @@ for _ in range(12):
     view.advance(0.05)
 held_keys["s"] = 0
 assert session.sim.last_pedal[3] == -1 and view.hud.hint.visible
+view.hud.say("a long answer to a key that somebody pressed just now")
+view.advance(0.05)
+for notice in (view.hud.hint, view.hud.loading):  # beside the standings, and inside the window
+    assert notice.x - notice._wide / 2 > view.hud.tower.x + view.hud.tower.size[0]
+    assert notice.x + notice._wide / 2 < screen_width()
 assert view.hud._words(next(r for r in view.hud.rows if r.car == 3)).endswith("you are driving, help raw")
 view.input("h")
 assert view.hud.help.visible

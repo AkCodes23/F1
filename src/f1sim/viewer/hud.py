@@ -217,6 +217,8 @@ class Hud:
             chosen.add("Drive")
         self.bar.show(chosen, view.play.rate, view.play.reached)
         self.tower.advance(dt)
+        for notice in (self.hint, self.loading, self.radio):
+            notice.keep_right_of(self.tower.x + self.tower.size[0] if self.tower.visible else 0.0)
         self._hint_left -= dt
         if self._said_left > 0:
             self._said_left -= dt

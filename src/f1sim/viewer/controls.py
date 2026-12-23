@@ -6,11 +6,12 @@ from typing import Callable
 from . import style
 from .cameras import CHASE, HELICOPTER, ONBOARD, TRACKSIDE
 from .start_lights import COLUMNS
-from .widgets import Label, Panel, Shape
+from .widgets import Label, Panel, Shape, screen_width
 
 BAR_H, GROUP_GAP, TOP_LAYER = 40.0, 8.0, 40
 MENU_COLUMNS, CELL_W, CELL_H = 3, 330.0, 44.0
 BANNER_H, BANNER_Y = 46.0, 92.0
+NOTICE_GAP = 12.0        # between a line in the middle and what stands on its left
 START_LAMP_R, START_LAMP_STEP, START_H, START_TEXT_H = 18.0, 50.0, 62.0, 34.0
 START_ASIDE = 255.0       # dp from the middle: the lamps on the gantry are left of it, from every place on every grid (test_start_lights.py)
 LAMP_OFF, LAMP_ON = (0.17, 0.05, 0.05, 1.0), (1.0, 0.09, 0.06, 1.0)
@@ -133,9 +134,20 @@ class Notice(Panel):
     """A short line in the middle of the picture, such as the driving keys or that a circuit is loading."""
 
     def __init__(self, name: str, down: float, size: float = 22):
+        self._text, self._type, self._wide, self._from = "", size, 0.0, 0.0
         super().__init__(name, (0.5, down), (0, 0), (0, 0), TOP_LAYER + 10)
-        self._text, self._type = "", size
         self.visible = False
+
+    def keep_right_of(self, x: float) -> None:
+        """Stay in the middle, or as far to the right of it as leaves what ends at `x` in sight."""
+        if x != self._from:
+            self._from = x
+            self.arrange()
+
+    def arrange(self) -> None:
+        half, wide = self._wide / 2, screen_width()
+        self.offset = (max(0.0, min(self._from + NOTICE_GAP + half, wide - style.EDGE - half) - wide / 2), 0.0)
+        super().arrange()
 
     def show(self, text: str) -> None:
         if text == self._text:
@@ -145,4 +157,6 @@ class Notice(Panel):
         if text:
             label = Label(self.root, 0, 0, self._type, text, align="center", width=1100)
             w, h = label.drawn_width + 48, self._type * 2.2
+            self._wide = w
+            self.arrange()
             Shape().rect(-w / 2, -h / 2, w, h, style.INK_SOLID, style.RADIUS).node(self.root).setBin("fixed", self.layer - 1)

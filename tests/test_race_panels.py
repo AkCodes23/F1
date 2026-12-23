@@ -91,6 +91,7 @@ def test_a_wrong_key_does_no_harm_while_somebody_drives():
 def test_the_hint_for_a_driver_names_real_keys():
     view, _ = window(player=0)
     assert keys.driving_hint(view).split("     ")[:2] == ["W throttle", "S brake"]
+    assert "E battery" in keys.driving_hint(view)
     assert "B new tyres" in keys.driving_hint(view) and "B new" not in keys.driving_hint(window(player=0, race=False)[0])
 
 
