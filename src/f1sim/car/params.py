@@ -6,6 +6,7 @@ from dataclasses import dataclass, astuple
 import numpy as np
 
 from .dynamic import GRAVITY, DynamicCar
+from .rules_2026 import from_2025
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,7 @@ CARS: dict[str, CarParams | DynamicCar] = {
     "f1-2025-calibrated": DynamicCar(mu_front=2.06, mu_rear=2.24, power=625e3, drag_area=1.40, drs_drag=0.78, traction=0.85,
                                       brake_grip=0.774),
 }
+CARS["f1-2026"] = from_2025(CARS["f1-2025-calibrated"])  # the rules of 2026, see rules_2026.py
 
 
 class HillsAlong:
@@ -67,11 +69,11 @@ class HillsAlong:
         self.slope, self.crest, self.bank = at(road.slope), at(road.crest), at(road.bank)
 
 
-def speed_profile(track, car, flap=None, hills=None) -> tuple[np.ndarray, np.ndarray, float]:
+def speed_profile(track, car, flap=None, hills=None, motor=None) -> tuple[np.ndarray, np.ndarray, float]:
     """Fastest possible (speed, acceleration, lap time) along a Track's centreline or along a racing Line.
 
     For the dynamic car only: `flap` is where DRS is open, one bool per station, and `hills` has slope,
-    crest and bank per station (a Road, or HillsAlong a line).
+    crest and bank per station (a Road, or HillsAlong a line). `motor`, for a Car2026: see its `speeding_up`.
     """
     k = np.abs(track.curvature)
     n = len(k)
@@ -87,6 +89,8 @@ def speed_profile(track, car, flap=None, hills=None) -> tuple[np.ndarray, np.nda
         v = np.minimum(120.0, 0.5 * (v + np.sqrt(grip(every, v) / np.maximum(k, 1e-6))))
 
     def push(i):
+        if motor is not None:
+            return car.speeding_up(v[i], spare(i), flap is not None and flap[i], motor[i]) - slope[i]
         return (car.speeding_up(v[i], spare(i), flap[i]) if flap is not None else car.speeding_up(v[i], spare(i))) - slope[i]
 
     def spare(i):

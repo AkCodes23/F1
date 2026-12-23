@@ -139,9 +139,12 @@ def drive(circuit: str, car, driver=None, limit_s: float = 400.0) -> dict[str, n
     """Telemetry table of a standing and a flying lap. `driver(sim)` returns act(); default: the expert."""
     from f1sim.sim.batch import BatchSim  # compiled code, only loaded when something is driven
     from f1sim.sim.expert import ExpertDriver
+    from f1sim.sim.limit_plan import is_sharp
+    from f1sim.sim.runoff import RunOff
     from f1sim.sim.telemetry import Telemetry
 
-    sim = BatchSim([circuit], 1, car)
+    ground = [RunOff()] if is_sharp(car) else []   # his line uses the kerbs; the older cars' laps were measured with grass
+    sim = BatchSim([circuit], 1, car, effects=ground)
     act, telemetry = driver(sim) if driver else ExpertDriver(sim).act, Telemetry(sim)
     while sim.laps[0] < 2 and not sim.off[0] and sim.t[0] < limit_s:
         sim.step(act())

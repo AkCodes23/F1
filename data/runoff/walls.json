@@ -1,0 +1,42 @@
+{
+ "about": [
+  "Barriers whose place is published or follows from something published. tools/build_runoff.py lays them over the map and the estimates; run it after a change.",
+  "from, to: m along the road of data/tracks_v2. side: as the driver sees it. m: from the white line to the barrier.",
+  "mark: R published, derived computed from a published change, E an estimate at a place where a run-off is published.",
+  "The m of lap positions were read off our road by the numbers of the turns [E]."
+ ],
+ "places": {
+  "Singapore": [
+   {"turn": "3 exit", "from": 600, "to": 690, "side": "right", "m": 1.0, "mark": "R", "source": "https://www.pitpass.com/44790/FIA-confirms-track-works"},
+   {"turn": "14 exit", "from": 3600, "to": 3690, "side": "left", "m": 1.5, "mark": "R", "source": "https://www.pitpass.com/44790/FIA-confirms-track-works"}
+  ],
+  "Montreal": [
+   {"turn": "2 to 3", "from": 430, "to": 690, "side": "left", "m": 1.8, "mark": "R", "source": "https://www.planetf1.com/news/fia-reveal-13-track-changes-canadian-grand-prix"},
+   {"turn": "7 to 8", "from": 1430, "to": 1990, "side": "left", "m": 1.8, "mark": "R", "source": "https://www.planetf1.com/news/fia-reveal-13-track-changes-canadian-grand-prix"}
+  ],
+  "Jeddah": [
+   {"turn": "8 inside", "from": 1430, "to": 1530, "side": "right", "m": 9.3, "mark": "derived", "source": "https://www.planetf1.com/news/saudi-arabian-gp-jeddah-track-changes", "note": "the wall stands this much further back than before 2023 [R]; it stood 1.5 m from the line before [E]; the side is not published [E]"},
+   {"turn": "10 inside", "from": 1600, "to": 1690, "side": "right", "m": 10.9, "mark": "derived", "source": "https://www.planetf1.com/news/saudi-arabian-gp-jeddah-track-changes", "note": "the wall stands this much further back than before 2023 [R]; it stood 1.5 m from the line before [E]; the side is not published [E]"},
+   {"turn": "14", "from": 2590, "to": 2740, "side": "right", "m": 9.0, "mark": "derived", "source": "https://www.formula1.com, article on the changes at Jeddah in 2023", "note": "the wall stands this much further back than before 2023 [R]; it stood 1.5 m from the line before [E], 7.5 m on the right"}
+  ],
+  "Melbourne": [
+   {"turn": "1", "from": 330, "to": 450, "side": "left", "m": 60, "mark": "R", "source": "https://www.motorsport.com/f1/news/first-look-changes-to-australian-gp-circuit-for-f1-2017-cars-878438/878438/", "note": "108 m from the edge to the barrier; the data ends at 60 m"}
+  ],
+  "Baku": [
+   {"turn": "1", "from": 290, "to": 345, "side": "right", "m": 30, "mark": "E", "source": "https://www.planetf1.com/news/fia-reveal-16-changes-bonkers-baku-track-azerbaijan-grand-prix", "note": "a run-off is published [R], its depth is not [E]"},
+   {"turn": "3", "from": 1505, "to": 1555, "side": "right", "m": 30, "mark": "E", "source": "https://www.planetf1.com/news/fia-reveal-16-changes-bonkers-baku-track-azerbaijan-grand-prix", "note": "a run-off is published [R], its depth is not [E]"},
+   {"turn": "15", "from": 3745, "to": 3785, "side": "right", "m": 30, "mark": "E", "source": "https://www.planetf1.com/news/fia-reveal-16-changes-bonkers-baku-track-azerbaijan-grand-prix", "note": "a run-off is published [R], its depth is not [E]"}
+  ],
+  "Shanghai": [
+   {"turn": "1 and 2", "from": 470, "to": 700, "side": "left", "m": 60, "mark": "R", "source": "https://github.com/YannickDurindel/fun/pull/55", "note": "a third party measured 40 to 100 m on aerial images; the data ends at 60 m"},
+   {"turn": "3 and 4", "from": 870, "to": 1070, "side": "right", "m": 40, "mark": "R", "source": "https://github.com/YannickDurindel/fun/pull/55", "note": "a third party measured 40 to 100 m on aerial images; the data ends at 60 m"},
+   {"turn": "6", "from": 1540, "to": 1660, "side": "left", "m": 40, "mark": "R", "source": "https://github.com/YannickDurindel/fun/pull/55", "note": "a third party measured 40 to 100 m on aerial images; the data ends at 60 m"},
+   {"turn": "7", "from": 2030, "to": 2210, "side": "right", "m": 40, "mark": "R", "source": "https://github.com/YannickDurindel/fun/pull/55", "note": "a third party measured 40 to 100 m on aerial images; the data ends at 60 m"},
+   {"turn": "8", "from": 2250, "to": 2470, "side": "left", "m": 40, "mark": "R", "source": "https://github.com/YannickDurindel/fun/pull/55", "note": "a third party measured 40 to 100 m on aerial images; the data ends at 60 m"},
+   {"turn": "9 and 10", "from": 2505, "to": 2720, "side": "right", "m": 40, "mark": "R", "source": "https://github.com/YannickDurindel/fun/pull/55", "note": "a third party measured 40 to 100 m on aerial images; the data ends at 60 m"},
+   {"turn": "12 and 13", "from": 3190, "to": 3560, "side": "left", "m": 40, "mark": "R", "source": "https://github.com/YannickDurindel/fun/pull/55", "note": "a third party measured 40 to 100 m on aerial images; the data ends at 60 m"},
+   {"turn": "14 and 15", "from": 4740, "to": 4930, "side": "left", "m": 40, "mark": "R", "source": "https://github.com/YannickDurindel/fun/pull/55", "note": "a third party measured 40 to 100 m on aerial images; the data ends at 60 m"},
+   {"turn": "16", "from": 5150, "to": 5250, "side": "right", "m": 40, "mark": "R", "source": "https://github.com/YannickDurindel/fun/pull/55", "note": "a third party measured 40 to 100 m on aerial images; the data ends at 60 m"}
+  ]
+ }
+}

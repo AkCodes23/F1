@@ -97,15 +97,26 @@ def build_track_meshes(track: Track, height=None, bank=None) -> dict[str, MeshDa
         _strip(left, left - n * LINE_WIDTH_M, h_left + LINE_LIFT_M, white),
         _strip(right + n * LINE_WIDTH_M, right, h_right + LINE_LIFT_M, white),
     ])
-    blocks = (track.s // KERB_BLOCK_M).astype(int) % 2 == 0
-    kerb_colors = np.where(blocks[:, None], RED, WHITE)
-    tight = np.abs(track.curvature) > KERB_CURVATURE
-    kerbs = _merge([
-        _blocks(left + n * KERB_WIDTH_M, left, h_left + LINE_LIFT_M, kerb_colors, tight),
-        _blocks(right, right - n * KERB_WIDTH_M, h_right + LINE_LIFT_M, kerb_colors, tight),
-    ])
     return {"road": _strip(left, right, (h_left, h_right), asphalt), "lines": lines,
-            "kerbs": kerbs, "start": _start_line(track, (h_left[0] + h_right[0]) / 2 + 2 * LINE_LIFT_M)}
+            "kerbs": _kerbs(track, h_left, h_right), "start": _start_line(track, (h_left[0] + h_right[0]) / 2 + 2 * LINE_LIFT_M)}
+
+
+def _kerbs(track: Track, h_left, h_right) -> MeshData:
+    """Those of data/runoff/kerbs.json, the same as the wheels feel; on other layouts flat ones where a bend is sharp."""
+    from .kerb_mesh import kerb_quads
+    from .kerbs import load_kerbs
+
+    known = load_kerbs(track)
+    if known is not None:
+        quads, colours = kerb_quads(track, known, (h_left, h_right), LINE_LIFT_M)
+        base = np.arange(len(quads))[:, None] * 4
+        return MeshData(quads.reshape(-1, 3), np.vstack([base + [0, 1, 3], base + [1, 2, 3]]), np.repeat(colours, 4, axis=0))
+    n, blocks = track.normal, (track.s // KERB_BLOCK_M).astype(int) % 2 == 0
+    colours, tight = np.where(blocks[:, None], RED, WHITE), np.abs(track.curvature) > KERB_CURVATURE
+    return _merge([
+        _blocks(track.left + n * KERB_WIDTH_M, track.left, h_left + LINE_LIFT_M, colours, tight),
+        _blocks(track.right, track.right - n * KERB_WIDTH_M, h_right + LINE_LIFT_M, colours, tight),
+    ])
 
 
 def build_roadside(track: Track, height=None) -> dict[str, MeshData]:

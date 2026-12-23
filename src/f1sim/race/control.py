@@ -105,6 +105,7 @@ class RaceControl:
         self._ideal_accel = self.ideal * (np.roll(self.ideal, -1) - np.roll(self.ideal, 1)) / (2 * step)
         self._sector_m = self._lap / params.sectors
         self._starts = np.searchsorted(sim.tracks[0].s, self._sector_m * np.arange(params.sectors))
+        self._closing = CATCH_BRAKING                    # m/s^2 planned to slow down behind a car
         self.yellow_share = np.array([np.inf, params.yellow_share, params.double_share])
         self.flags, self.flag_age = np.zeros(params.sectors, dtype=np.int64), np.zeros(params.sectors)
         self._in_s, self._out_s = _ways(sim.tracks[0])
@@ -307,7 +308,7 @@ class RaceControl:
         elif self.state in (SAFETY_CAR, SC_ENDING):
             self.neutral_share = np.where(self.timed, p.vsc_share, p.catch_share)
         if self.race.pits is not None:
-            sc_pit = np.where(self.timed, p.sc_share, p.catch_share) if self.state in (SAFETY_CAR, SC_ENDING) else self.neutral_share
+            sc_pit = np.where(self.timed, p.vsc_share, p.sc_share) if self.state in (SAFETY_CAR, SC_ENDING) else self.neutral_share
             self.race.pits.neutral_share = np.where(np.isfinite(sc_pit), sc_pit, 1.0)
         share = np.minimum(self.neutral_share, self.yellow_share[self.flags[self.sector]])
         self.speed_limit = share * self.ideal[sim.near]
@@ -356,10 +357,14 @@ class RaceControl:
             gap, speed, accel = (np.where(leads, a, b) for a, b in ((self._to_sc, gap), (self._sc_v, speed), (0.0, accel)))
         v = np.maximum(sim.v, 0.0)
         queue = self.state not in (GREEN, RESTART)
-        wanted = np.minimum(FOLLOW_M + FOLLOW_S * v, FOLLOW_MOST_M) if queue else CLOSE_M + CLOSE_S * v
+        wanted = self._queue_gap(v, speed) if queue else CLOSE_M + CLOSE_S * v
         spare = gap - CAR_LENGTH_M - wanted
-        keeps = np.where(spare > 0, np.sqrt(speed**2 + 2 * CATCH_BRAKING * np.maximum(spare, 0.0)), speed + KEEP_GAP * spare)
+        keeps = np.where(spare > 0, np.sqrt(speed**2 + 2 * self._closing * np.maximum(spare, 0.0)), speed + KEEP_GAP * spare)
         return np.where(self.no_passing | self.exempt, np.maximum(keeps, 0.0), np.inf), accel, gap
+
+    def _queue_gap(self, v: np.ndarray, front_v: np.ndarray) -> np.ndarray:
+        """Metres wanted between a car at `v` and the one in front of it."""
+        return np.minimum(FOLLOW_M + FOLLOW_S * v, FOLLOW_MOST_M)
 
     def give(self, c: int, kind: str, reason: str) -> None:
         self.penalties.give(c, kind, reason)

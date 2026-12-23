@@ -17,7 +17,7 @@ WORDS = {"compound": COMPOUND_NAMES, "pit_call": COMPOUND_NAMES, "engine_mode": 
          "drs": ("shut", "open"), "drs_allowed": ("no", "yes"), "in_pit": ("no", "yes"),
          "failure": ("none", "engine", "gearbox", "brakes", "hydraulics", "suspension"), "car_stopped": ("no", "yes"),
          "flag": ("green", "yellow", "double yellow"), "blue_flag": ("no", "yes"),
-         "race_control": ("green", "VSC", "VSC ending", "safety car", "safety car in this lap", "restart", "red flag")}
+         "race_control": ("green", "VSC", "VSC ending", "safety car", "safety car in this lap", "restart", "red flag", "formation lap")}
 
 
 @dataclass(frozen=True)

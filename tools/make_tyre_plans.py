@@ -2,16 +2,19 @@
 
     .venv/Scripts/python.exe tools/make_tyre_plans.py          some minutes; run it again after car/compounds.py or the car changed
 
-Per circuit and tyre: pace against the medium, s lost per lap of age, and the lap from which it falls off faster than that.
+In the usual weather of the circuit's race. Per circuit and tyre: pace against the medium, s lost per lap of age, and the lap from which it falls off faster than that.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 
 from f1sim.car.compounds import CIRCUITS, for_circuit
 from f1sim.car.race_car import CORRECTED, race_car
+from f1sim.race.tyre_plans import PLANS
+from f1sim.sim.climate import circuit_weather
 from f1sim.sim.tyre_laps import race_lap, stint
 from f1sim.sim.wearing import matched_engine
 
@@ -22,7 +25,9 @@ TARGET = Path(__file__).resolve().parents[1] / "src/f1sim/race/tyre_plans.py"
 HEAD = '''"""What the pit wall expects of the 2025 tyres at each circuit. Written by tools/make_tyre_plans.py: do not edit the table.
 
 It describes the simulated tyres (car/compounds.py), so that the strategy fits the race they are used in. Where those are
-wrong, so is this: the C5 lasts far too long in Montreal, and twelve circuits rest on no race (tools/check_tyres.py).
+wrong, so is this: the C5 lasts far too long in Montreal, and Melbourne, Silverstone and Spa rest on no race (tools/check_tyres.py).
+A life of 70 laps means that the tyre never falls off faster than it always lost. Real ones do not either: of 42 tyres in 21 dry
+races, 15 lost less per lap with age, 5 more, and 22 the same (docs/CALIBRATION.md, "Tyre life").
 """
 from __future__ import annotations
 
@@ -44,9 +49,9 @@ def stint_model(track: str, base: float) -> StintModel:
 
 
 def plan(circuit: str) -> tuple:
-    car = race_car(CORRECTED, circuit)
-    lap = race_lap(circuit, car)
-    seconds = lap.seconds(stint(lap, for_circuit(circuit, matched_engine(car)), LAPS).grip)
+    car, day = race_car(CORRECTED, circuit), circuit_weather(circuit)
+    lap, base = race_lap(circuit, car), replace(matched_engine(car), air_temp=day.air_temp, road_temp=day.road_temp)
+    seconds = lap.seconds(stint(lap, for_circuit(circuit, base), LAPS).grip)
     ages = np.arange(LAPS)
     warms = [int(np.argmin(seconds[:WARM_SEARCH, tyre])) for tyre in range(3)]
     lines = [np.polyfit(ages[w:w + FIT_LAPS], seconds[w:w + FIT_LAPS, tyre], 1) for tyre, w in enumerate(warms)]
@@ -64,9 +69,8 @@ def main() -> None:
     rows = []
     known = circuits(race_car(CORRECTED, "Spielberg"))
     for circuit in CIRCUITS:
-        if circuit not in known:
-            continue
-        rows.append(f'    "{circuit}": {plan(circuit)},\n')
+        found = plan(circuit) if circuit in known else PLANS[circuit]  # Las Vegas has no road now: its row stays as it was
+        rows.append(f'    "{circuit}": {found},\n')
         print(rows[-1], end="", flush=True)
     TARGET.write_text(HEAD + "".join(rows) + TAIL, encoding="utf-8", newline="\n")
 

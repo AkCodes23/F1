@@ -134,7 +134,7 @@ Press `Tab` to switch cars, `T` to toggle telemetry, `P` (or `1` to `0`) to flip
 - Pit lanes are approximate estimates rather than surveyed layouts.
 - Seven rebuilt circuits use one FIA reference width across the whole lap, averaging out narrow and wide corners.
 - Real F1 steering angles are not published, so steering is checked indirectly through path and corner speed.
-- On `f1-2025-calibrated`, ideal laps at Spielberg, Monza, and Spa are 1.4% to 2.6% slower than real qualifying laps, while slow corners on estimated-width circuits run 9% to 23% faster.
+- On `f1-2025-calibrated`, ideal laps are 3.4% faster than real qualifying laps on average (0.6% slower at Spielberg to 8.7% faster at Monaco), mostly because slow corners are 13% too fast. `python -m f1sim.realism` shows every error.
 
 ## Licences and notices
 

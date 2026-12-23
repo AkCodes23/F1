@@ -6,6 +6,18 @@ All notable changes to F1 RL Sim are recorded here in reverse chronological orde
 
 Work in progress after `0.1.0`. Nothing released yet.
 
+- Tyres (`f1-2025-calibrated` only): wear of 20 circuits now follows a real dry race each (12 before), tested by `tools/check_tyres.py` on 42 tyres, 36 in the measured range (24 before); new `tools/fit_tyre_roads.py`; pit wall plans in each circuit's own weather. Single brake discs with telemetry; opt-in lock-ups (`Realism(lock_ups=True)`).
+- New driver for `f1-2025-calibrated` and `f1-2026`: steers by front-tyre slip, plans with the car's real limits and practises every braking and exit; alone it laps within -0.6 to +1.5% of the ideal lap on eight circuits (was +4.8 to +6.5%). `tools/measure_driver.py` measures it.
+- Opt-in weekends of the eight teams (`python -m f1sim.season new --teams`): cars fitted to 2025 and checked on held-out circuits, practice and set-ups, qualifying on a shared road with sets of tyres, a formation lap, and a safety car queue that closes up before a rolling restart (`docs/TEAMS.md`).
+- Engine power by rpm with the FIA fuel-flow line, and a battery that fades out along a straight while the MGU-H feeds the motor (`f1-2025-calibrated` races); `tools/check_power.py` judges both against real laps.
+- Opt-in: fuel that moves the weight (`fuel_tank`), damage on the side that was hit (`sided_damage`), and a body that rolls over a kerb under one side (`body_roll`), all in `all_effects`.
+- New car `f1-2026`: 350 kW motor with speed taper and override, no MGU-H, 400 kW engine, wings that open on every straight, 768 kg, smaller car and tyres (`car/rules_2026.py`, `sim/motor_2026.py`); `tools/check_2026.py` compares it with the poles of 2026.
+- Pit strategy: a stop is priced with the traffic it drops the car into, the sets left and the safety car counted once; an extra stop must gain 3 s, nobody stops twice in one slow-down without damage or a change of weather, and Lusail has its 2025 limit of 25 laps a set.
+- Lapping: slow cars no longer cross the road in front of a much faster one, and the faster one sees them coming (`race/closing.py`); `tools/lapping_study.py` measures it. `tools/race_trace.py` and `tools/race_event_log.py` use 16 cars, `--cars` / 4th argument for others.
+- Added `python -m f1sim.realism` (`f1sim-realism`): every error of `f1-2025-calibrated` against real data on all 23 circuits, with a limit, a source and the resolution of each figure.
+- Fixed `validate_corners` and `validate` for `f1-2025-calibrated`: they judged it on a slower line without circuit wings (Monza 82.74 s, now 78.15 s; real 78.79 s). `--line curvature` keeps the old way.
+- Road edges of ten circuits now vary along the lap and come from maps and older surveys, height of Austin and Miami from public lidar, and the ideal lap between walls keeps the whole car inside the lines.
+- Beside the road (`f1-2025-calibrated` only): gravel that traps slow cars, wet grass, gravel and kerbs, FIA kerb profiles by corner shared by physics and viewer (`data/runoff/kerbs.json`), published barriers (`walls.json`) and bumps at published places (`bumps.json`).
 - Added a 30 fps Spielberg 3D viewer POV overtaking video (`docs/images/race-pov-battle.mp4`, `1280x720`, `7.65 MB`) and inline animated README preview (`docs/images/race-pov-preview.gif`, `640x360`, `4.29 MB`) linked from `README.md`.
 - Retrain all six active RL algorithms across 12 circuits on Modal so models drive without falling back to rules on unseen tracks.
 - Follow the opt-in car physics roadmap in `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md` and RL roadmap in `docs/CLOUD_RL_PLAN_2026-12-21.md`.

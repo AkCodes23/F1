@@ -7,13 +7,21 @@ from __future__ import annotations
 
 import numpy as np
 
+from f1sim.car.setup import tuned
+from f1sim.sim.flat_spots import FlatSpots
+from f1sim.sim.garage import Garage
+from f1sim.sim.own_plans import fit_plans
+from f1sim.sim.team_cars import TeamCars
+
 from .control import ObedientDrivers, RaceControl
 from .form import Form
 from .giving_way import GivingWay
 from .paths import LEFT, RIGHT
+from .pedal_feel import PedalFeel
 from .radio import Radio
 from .starts import Starts
 from .team_orders import TeamOrders
+from .warming import Warming
 
 
 class RacingDrivers(ObedientDrivers):
@@ -24,12 +32,26 @@ class RacingDrivers(ObedientDrivers):
         n, real = race.sim.n_cars, race.realism
         self.rules = np.ones(n, dtype=bool)   # False for a car that a person drives
         self.starts = race.starts = Starts(race) if real.starts else None
-        self.form = Form(self, ~has_model if has_model is not None else np.ones(n, dtype=bool)) if real.form else None
+        self._human = ~has_model if has_model is not None else np.ones(n, dtype=bool)
+        self.form = Form(self, self._human) if real.form else None
+        spots = next((e for e in race.sim.effects if isinstance(e, FlatSpots)), None)
+        self.feet = PedalFeel(race, spots) if real.lock_ups and spots is not None and spots.params.brake_locks else None
         self.orders = TeamOrders(self) if real.team_orders else None
         self.way = GivingWay(self) if real.blue_flags or real.team_orders else None
         self.radio = Radio(self) if real.radio else None
+        self.warming = Warming(self) if real.formation_lap and hasattr(control, "warms") else None
         self._nobody = np.zeros(n, dtype=bool)
         self._begun = 1 if self.starts else 0
+        self.know_cars()
+
+    def know_cars(self) -> None:
+        """Every driver plans with its own car where they differ by team or set-up. Call it again after a set-up was changed."""
+        sim = self.race.sim
+        teams, garage = (next((e for e in sim.effects if isinstance(e, kind)), None) for kind in (TeamCars, Garage))
+        if teams is None:
+            return
+        cars = [sim.car] * sim.n_cars if garage is None else [tuned(sim.car, setup) for setup in garage.setups]
+        fit_plans(self.expert, sim.roads[0], cars, teams.cars)
 
     def act(self) -> np.ndarray:
         race = self.race
@@ -46,7 +68,11 @@ class RacingDrivers(ObedientDrivers):
             self.form.update()
         if self.radio:
             self.radio.update()
-        return self.launched(super().act())
+        if self.warming:
+            self.warming.update(self.control.warms)
+            self.control.effort = self.warming.effort
+        actions = self.launched(super().act())
+        return self.feet.apply(actions, self._human & self.rules) if self.feet else actions
 
     def launched(self, actions: np.ndarray, by_hand: int | None = None) -> np.ndarray:
         """What a start leaves of `actions`. Asking twice changes nothing."""
@@ -86,6 +112,8 @@ class RacingDrivers(ObedientDrivers):
     def _keep_on_road(self, v: np.ndarray) -> None:
         if self.form and self.form.mistaken.any() and self.expert.releases_brakes:  # else nothing keeps it on the road
             self.expert.aside = self.expert.aside + self.form.aside()
+        if self.warming:
+            self.expert.aside = self.expert.aside + self.warming.aside
         super()._keep_on_road(v)
 
     def _undisturbed(self, ahead: np.ndarray) -> np.ndarray:

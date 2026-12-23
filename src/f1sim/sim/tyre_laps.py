@@ -14,8 +14,10 @@ from dataclasses import dataclass, replace
 from typing import NamedTuple
 
 import numpy as np
+from numba import njit
 
 from f1sim.car.condition import HARD, MEDIUM, SOFT, Condition, ConditionParams
+from f1sim.car.condition_kernel import Inputs, step_all
 from f1sim.car.dynamic import COMBINED_CAP, GRAVITY, DynamicCar
 from f1sim.car.params import HillsAlong, speed_profile
 from f1sim.track.fast_line import cached_fast_line, lap_time
@@ -71,10 +73,10 @@ def peak_slip(car: DynamicCar) -> float:
     return float(slip_at(car, 1.0))
 
 
-def race_lap(circuit: str, car: DynamicCar, effort: float = EFFORT) -> RaceLap:
+def race_lap(circuit: str, car: DynamicCar, effort: float = EFFORT, fuel: float = RACE_FUEL) -> RaceLap:
     if not 0.5 < effort <= 1:
         raise ValueError(f"effort must be above 0.5 and at most 1, got {effort}")
-    road, loaded = load_road(circuit, car), replace(car, mass=car.mass + RACE_FUEL)
+    road, loaded = load_road(circuit, car), replace(car, mass=car.mass + fuel)
     line = cached_fast_line(road, car)
     hills = HillsAlong(road, line)
     shut = np.zeros(len(line.station_s), dtype=bool)  # the flap, for most of a race
@@ -120,12 +122,28 @@ def stint(lap: RaceLap, params: ConditionParams, laps: int, tyre_temp: float | N
 
 def _one_lap(cond: Condition, lap: RaceLap, weight, effort):
     """`effort`: friction of each car as a share of the lap's, because a tyre without grip cannot be pushed as hard."""
-    s, n = cond.state, len(lap.speed)
+    s, idle, share = cond.state, np.zeros(3), effort * np.ones(3)
     grip, surface, core = np.zeros(3), np.zeros((3, 2)), np.zeros((3, 2))
-    for i in range(n):
-        out = cond.step(DT, lap.speed[i], effort * lap.friction_front[i], effort * lap.friction_rear[i], 0, 0, 0, 0, crossed_line=i == 0)
-        grip += weight[i] * 0.5 * (out.grip_front + out.grip_rear)
-        surface += np.column_stack([s.surface_front, s.surface_rear]) / n
-        core += np.column_stack([s.core_front, s.core_rear]) / n
+    inputs = Inputs(*(np.zeros(3) for _ in Inputs._fields))
+    drive_lap(DT, lap.speed, lap.friction_front, lap.friction_rear, weight, share, idle > 0, inputs, s, cond.outputs, cond._table,
+              grip, surface, core)
     worst = [np.maximum(a, b) for a, b in ((s.wear_front, s.wear_rear), (s.aged_front, s.aged_rear), (s.grain_front, s.grain_rear))]
     return grip, surface, core, *worst
+
+
+@njit(cache=True, error_model="numpy")
+def drive_lap(dt, speed, front, rear, weight, effort, crossed, inputs, s, o, table, grip, surface, core):
+    """The lap in one compiled loop. Adds to `grip`, `surface` and `core`, which start at zero."""
+    n, active = len(speed), np.ones(len(effort), dtype=np.bool_)
+    for i in range(n):
+        inputs.speed[:] = speed[i]
+        for c in range(len(effort)):
+            inputs.friction_front[c], inputs.friction_rear[c] = effort[c] * front[i], effort[c] * rear[i]
+            crossed[c] = i == 0
+        step_all(dt, inputs, crossed, active, s, o, table)
+        for c in range(len(effort)):
+            grip[c] += weight[i] * 0.5 * (o.grip_front[c] + o.grip_rear[c])
+            surface[c, 0] += s.surface_front[c] / n
+            surface[c, 1] += s.surface_rear[c] / n
+            core[c, 0] += s.core_front[c] / n
+            core[c, 1] += s.core_rear[c] / n

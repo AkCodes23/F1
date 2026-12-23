@@ -10,6 +10,7 @@ import numpy as np
 from f1sim.race.cockpit import AHEAD_M
 from f1sim.race.paths import WET_LEVELS
 from f1sim.sim.expert import ExpertDriver, plan_for
+from f1sim.sim.practice import World
 
 TAUGHT_PACE = 0.95          # share of the grip that the teacher uses
 SURE_STOP = -8.0            # m/s^2: it brakes at once when a car ahead needs more than this
@@ -41,7 +42,7 @@ class _QuickExpert(ExpertDriver):
 class RuleDriver:
     def __init__(self, field):
         """`field`: a RacingEpisodes (racing.py)."""
-        levels = [[plan_for(field.sim.names[0], field.sim.car, grip, True)] for grip in WET_LEVELS]
+        levels = [[plan_for(field.sim.names[0], field.sim.car, grip, True, World.of(field.sim))] for grip in WET_LEVELS]
         self._field, self._expert = field, _QuickExpert(field.sim, levels)
         self._expert.releases_brakes = True
         self.pace = np.full(field.sim.n_cars, TAUGHT_PACE)
