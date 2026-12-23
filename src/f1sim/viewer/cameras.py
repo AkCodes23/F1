@@ -11,6 +11,7 @@ import numpy as np
 
 ONBOARD, CHASE, TRACKSIDE, HELICOPTER = "onboard", "chase", "trackside", "helicopter"   # the last two: tv_cameras.py
 VIEWS = (ONBOARD, CHASE, TRACKSIDE, HELICOPTER)
+DRIVING_VIEWS = (ONBOARD, CHASE)     # those that a person can drive from
 
 # The camera on the bar above the driver's head, over the engine's air intake: just before its housing
 ONBOARD_AT, ONBOARD_DOWN_DEG, ONBOARD_FOV, ONBOARD_NEAR_M = (0.0, 1.12, -0.17), 8.0, 84.0, 0.12

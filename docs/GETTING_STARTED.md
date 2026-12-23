@@ -86,14 +86,16 @@ uv run python -m f1sim.viewer.grand_prix --season seasons/first.json
 | `T` | Toggle the pit-wall telemetry panel |
 | `P` | Next telemetry page |
 | `1` to `0` | Jump directly to a telemetry page tab |
-| `G` | Take over the followed car or hand it back |
+| `G` | Take over the followed car or hand it back. Its driver keeps a rolling car until your first driving key |
+| `J` | Driving help: standard, expert or off (kept in `~/.f1sim/viewer.json`) |
+| `Enter` | Pause, or go on |
 | `V` | Choose the weather |
 | `E` | Cycle battery deployment mode while driving (`race`, `deploy`, `harvest`) |
 | `K` | Replay the most recent pit stop |
 | `M` | Open the circuit menu (pauses simulation) |
 | `,` / `.` | Previous or next circuit |
 | `-` / `+` | Slow down or speed up playback |
-| `R` | Restart the current race with a new random seed |
+| `R` | Restart the current race with a new random seed; press it twice while you drive |
 | `B` | Call for new tyres while driving, or take it back |
 | `L` | Racing line and braking points |
 | `I` | Steering wheel and pedals, or the short panel |
@@ -102,7 +104,11 @@ uv run python -m f1sim.viewer.grand_prix --season seasons/first.json
 | `N` | Sound off or on |
 | `[` / `]` | Softer or louder (kept in `~/.f1sim/viewer.json`) |
 | `H` | List of every key |
-| `Esc` | Close what is open, or quit |
+| `Esc` | Close what is open, or quit; press it twice while you drive |
+
+While you drive, `Tab`, `Q`, `,` and `.` do nothing and `C` changes only between chase and onboard, so that a wrong key cannot cost you the race.
+
+**Driving help.** A key is all or nothing, and full throttle in a bend spins an F1 car. *Standard* keeps pedals and steering within what the tyres hold and catches small slides. *Expert* only presses and turns more gently. *Off* passes the keys on as they are. The help changes what you ask of the car, never the car, and the other drivers do not have it.
 
 ### Circuit flythrough (`f1sim-view`)
 

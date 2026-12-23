@@ -25,20 +25,43 @@ def started(seconds=4.0, **options):
 def test_any_car_can_be_taken_over_while_it_drives_and_then_obeys_the_keys():
     session = started()
     assert session.player is None and session.sim.v[1] > 20
+    session.help_level = "raw"
     assert session.take_over(1)
     assert session.player == 1 and session.race.pits.own_call[1]
-    for _ in range(10):
+    for _ in range(12):
         session.step({"brake"})
     assert session.sim.last_pedal[1] == pytest.approx(-1.0) and session.sim.last_pedal[2] > 0
     assert next(row.name for row in session.tower() if row.car == 1) == "You"
+
+
+def test_its_driver_keeps_the_car_until_the_first_key_and_then_lets_go_step_by_step():
+    session, other = started(), started()
+    session.take_over(1)
+    assert session.waits_for_player
+    for _ in range(60):
+        session.step()
+        other.step()
+    assert np.array_equal(session.sim.x, other.sim.x) and session.waits_for_player    # as if nobody had asked for the car
+    before, pedals = session.sim.last_pedal[1], []
+    assert before > 0.5
+    for _ in range(12):
+        session.step({"brake"})
+        pedals.append(session.sim.last_pedal[1])
+    assert not session.waits_for_player and before > pedals[0] > pedals[3] > pedals[-1] and pedals[-1] < -0.1
+
+
+def test_a_car_that_stands_is_yours_at_once():
+    session = started(0.0)
+    session.take_over(1)
+    assert not session.waits_for_player
 
 
 def test_the_steering_carries_on_from_where_the_driver_held_it():
     session = started()
     session.sim.last_steer[1] = 0.4
     session.take_over(1)
-    session.step({"throttle"})
-    assert 0.1 < session.sim.last_steer[1] < 0.4
+    session.keys.drive({"throttle"}, None, session.sim, 1, 1.0, "raw")
+    assert 0.1 < session.keys.steer < 0.4
 
 
 def test_handing_back_returns_the_car_to_its_driver_and_its_own_pit_calls():

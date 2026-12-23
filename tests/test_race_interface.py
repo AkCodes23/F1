@@ -129,5 +129,7 @@ def test_a_gamepad_steers_left_with_the_stick_to_the_left():
     held = defaultdict(float)
     assert gamepad_axes(held) is None and keys_held(held) == set()
     assert keys_held(defaultdict(float, {"up arrow": 1, "a": 1})) == {"throttle", "left"}
+    held.update({"gamepad left stick x": 0.05})  # a stick that does not rest at zero
+    assert gamepad_axes(held) is None
     held.update({"gamepad left stick x": -0.5, "gamepad right trigger": 0.8, "gamepad left trigger": 0.1})
     assert gamepad_axes(held) == pytest.approx((0.5, 0.7))

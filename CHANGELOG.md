@@ -10,8 +10,12 @@ All notable changes to F1 RL Sim are recorded here in reverse chronological orde
 - A side wind carries slipstream and dirty air off the line of the car ahead (`race/wake.py`, `Race.wake_wind`). `f1-2025-calibrated` only.
 - Start lights in the race window: five columns of lamps on the gantry come on a second apart and go out together, for the start and for a restart after a red flag. A panel at the top shows the same lights from every view, then the reaction time of the car you follow (`viewer/start_lights.py`). No panel covers the lamps from behind or on board any car on the grid; for that the timing tower has no columns of gaps until the lights go out.
 - Rule-based drivers manage their battery (`race/battery.py`): about half full in free air, spent down to 20% in a fight and slowly filled again, and empty at the flag. Before, cars carried it round 75 to 85% full. `f1-2025-calibrated` and `f1-2026` only.
+- Driving help for a person with keys or a gamepad (`J`: standard, expert or off, `viewer/driving_help.py`). Standard keeps throttle, brakes and steering within the grip of the tyres and catches small slides. The car and the other drivers are unchanged.
+- `Enter` pauses a race.
 
 ### Changed
+- `G` hands a rolling car over softly: its driver keeps it until your first key and then lets go within half a second. The view moves behind the car if it was a television one.
+- While you drive, `R` and `Esc` have to be pressed twice, and `Tab`, `Q`, `,` and `.` do nothing.
 - The start gantry stands 28 m after the start line, before the car on pole. It stood at the finish line, which at 18 circuits lies up to 323 m behind the front of the grid.
 - Windows wider than 16:9 show more at the sides from behind and on board a car. They used to cut off the top of the picture.
 - `f1-2025-calibrated` and `f1-2026` brake 7% less hard (`brake_grip` 0.80 -> 0.74). Stops of many cars were 5 to 9% too short and are now 1 to 4% too short. On the single reference laps, braking from 260 to 160 km/h is now 5% too long. See `docs/CALIBRATION.md`.

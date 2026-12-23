@@ -50,6 +50,7 @@ def test_the_player_drives_the_last_car_with_the_keys():
     for _ in range(40):
         session.step({"throttle"})
     assert session.sim.v[3] > 10
+    session.help_level = "raw"
     session.step(axes=(1.0, -1.0))
     assert session.sim.last_pedal[3] == pytest.approx(-1.0)
 

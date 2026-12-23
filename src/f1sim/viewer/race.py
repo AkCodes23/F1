@@ -14,7 +14,7 @@ from f1sim.car.params import CARS
 from f1sim.sim.expert import ExpertDriver
 from f1sim.track.road import circuits
 
-from . import cameras, quality, slipstream
+from . import cameras, driving_help, quality, slipstream
 from .cars import car_models, car_tints
 from .crew_view import CrewView
 from .curves import ROOM
@@ -27,6 +27,7 @@ from .rain import RainView
 from .replay import ReplayWriter
 from .scenery import draw_track, open_window  # noqa: F401  (the second one for tests)
 from .session import HumanSession, LiveSession, Playback, WatchSession, active_runs, pick_checkpoints, same_car
+from .settings import load_settings, save_settings
 from .sound import Sound, loudspeakers
 from .stage import Stage
 from .terrain import drawn_height
@@ -34,6 +35,7 @@ from .timing import next_car
 
 BATTERY_WORDS = {"race": "Battery: lasts the race", "deploy": "Battery: full power now", "harvest": "Battery: only recharging"}
 FRAME_BUDGET_S = 0.04     # most time spent simulating per drawn frame, so fast playback stays smooth
+SURE_S = 3.0              # within which a key that ends a race has to be pressed again
 JUMP_M = 20.0  # a car that moved further in one step was put somewhere else
 
 
@@ -53,6 +55,10 @@ class RaceView(Entity):
         self.page = ""  # of the telemetry, kept when the circuit changes
         self.recorder: ReplayWriter | None = None  # set to record every step to a replay file
         self._pointer = None
+        self.paused, self._asked = False, ("", -np.inf)
+        if hasattr(session, "next_help"):
+            saved = load_settings().get("driving_help")
+            session.help_level = saved if saved in driving_help.LEVELS else session.help_level
         self.sound = Sound(loudspeakers())
         self._build()
         self.guides.enabled = False
@@ -146,10 +152,10 @@ class RaceView(Entity):
     def update(self) -> None:
         self._follow_pointer()
         self.advance(time.dt)
-        self.sound.advance(self, time.dt, moving=not self.menu.visible and not (self.crews and self.crews.replaying))
+        self.sound.advance(self, time.dt, moving=not self.menu.visible and not self.paused and not (self.crews and self.crews.replaying))
 
     def advance(self, dt: float) -> None:
-        if self.menu.visible:  # paused while choosing
+        if self.menu.visible or self.paused:  # paused while choosing too
             self.hud.advance(dt)
             return
         if self.crews and self.crews.replaying:  # and while a stop is shown again
@@ -305,7 +311,8 @@ class RaceView(Entity):
         self.follow(next_car(self.hud.rows, self.followed))
 
     def next_view(self) -> None:
-        self.set_view(self.VIEWS[(self.VIEWS.index(self.view) + 1) % len(self.VIEWS)])
+        views = cameras.DRIVING_VIEWS if self.at_the_wheel else self.VIEWS
+        self.set_view(views[(views.index(self.view) + 1) % len(views)] if self.view in views else views[-1])
 
     def move_by(self, step: int) -> None:
         self.move_to(self._neighbour(step))
@@ -333,7 +340,35 @@ class RaceView(Entity):
             return
         else:
             self.play.real_time()
+            if self.view not in cameras.DRIVING_VIEWS:
+                self.set_view(cameras.CHASE)
         self.hud.change_driver()
+
+    @property
+    def at_the_wheel(self) -> bool:
+        return bool(getattr(self.session, "at_the_wheel", False))
+
+    def _sure(self, what: str) -> bool:
+        """Whether to do `what` now: while somebody drives, only when asked again within SURE_S."""
+        (before, at), now = self._asked, perf_counter()
+        if not self.at_the_wheel or (before == what and now - at < SURE_S):
+            self._asked = ("", -np.inf)
+            return True
+        self._asked = (what, now)
+        self.hud.say(f"Press the key again to {what}")
+        return False
+
+    def ask_restart(self) -> None:
+        if self._sure("start the race again"):
+            self.restart()
+
+    def toggle_pause(self) -> None:
+        self.paused = not self.paused
+
+    def next_help(self) -> None:
+        level = self.session.next_help()
+        save_settings(driving_help=level)
+        self.hud.say(driving_help.SAYS[level])
 
     def replay_stop(self) -> None:
         if self.crews:
@@ -354,10 +389,11 @@ class RaceView(Entity):
             return
         if self.crews and self.crews.replaying:
             self.crews.stop_replay()
-        else:
+        elif self._sure("quit"):
             application.quit()
 
     def restart(self) -> None:
+        self.paused = False
         self.session.restart()
         if self.session.sim is not self.sim:  # a race starts a new simulation
             self._rebuild()

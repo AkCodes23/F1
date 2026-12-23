@@ -19,7 +19,6 @@ from f1sim.race.sessions import FULL_FIELD, RACE_LAP_S, RACE_SPARE_S, YEAR, fini
 from f1sim.season import fit_parts, keep_round, open_real
 
 from .grand_prix import RaceSession
-from .session import KeyboardControl
 
 
 def open_season(path: Path, laps: int, cars: int | None, seed: int = 0) -> Season:
@@ -144,8 +143,6 @@ class SeasonRace(RaceSession):
         me, self.player = self.player, None
         if me is not None:
             self.take_over(me)
-        else:
-            self.keys = KeyboardControl()
 
     @property
     def outlook(self) -> str:

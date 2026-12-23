@@ -27,7 +27,7 @@ class Anything:
 
 
 def window(player=None, race=True, season=None):
-    session = SimpleNamespace(take_over=1, pit_request=1, season=season) if race else SimpleNamespace()
+    session = SimpleNamespace(take_over=1, pit_request=1, next_help=1, season=season) if race else SimpleNamespace()
     calls = []
     view = Anything(calls)
     view.__dict__.update(session=session, player=player)
@@ -76,6 +76,16 @@ def test_keys_that_make_no_sense_are_neither_listed_nor_pressed():
     season, _ = window(season=object())
     assert not keys.works(season, "m") and keys.works(watching, "m")
     assert not keys.press(watching, "x")
+
+
+def test_a_wrong_key_does_no_harm_while_somebody_drives():
+    view, calls = window(player=0)
+    view.session.at_the_wheel = True
+    for code in ("tab", "q", ",", "."):
+        assert not keys.press(view, code) and not calls
+    assert keys.press(view, "r") and calls == [".ask_restart"]
+    view.session.at_the_wheel = False     # past the flag
+    assert keys.works(view, "tab") and keys.works(view, "q")
 
 
 def test_the_hint_for_a_driver_names_real_keys():

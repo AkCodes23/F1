@@ -12,7 +12,7 @@ from .driving import BRAKE_PEDAL, GAS_PEDAL, KEYS as HELD, STICK
 DRIVING, RACE, VIEW, SCREENS, WINDOW = GROUPS = ("Driving", "The race", "View", "Panels", "Window")
 PAGE_KEYS = "1234567890"
 NAMES = {"up arrow": "Up", "down arrow": "Down", "left arrow": "Left", "right arrow": "Right", "left mouse down": "Click",
-         "escape": "Esc", STICK: "Left stick", GAS_PEDAL: "Right trigger", BRAKE_PEDAL: "Left trigger"}
+         "escape": "Esc", "enter": "Enter", STICK: "Left stick", GAS_PEDAL: "Right trigger", BRAKE_PEDAL: "Left trigger"}
 
 
 class Key(NamedTuple):
@@ -42,6 +42,19 @@ def _stops(view) -> bool:
     return _drives(view) and hasattr(view.session, "pit_request")
 
 
+def _at_the_wheel(view) -> bool:
+    """In the middle of driving a race, where a wrong key must do no harm."""
+    return _in_race(view) and bool(getattr(view.session, "at_the_wheel", False))
+
+
+def _hands_free(view) -> bool:
+    return not _at_the_wheel(view)
+
+
+def _helps(view) -> bool:
+    return _drives(view) and hasattr(view.session, "next_help")
+
+
 def _pads(view) -> bool:
     """Only races read a gamepad."""
     return _drives(view) and _in_race(view)
@@ -50,6 +63,10 @@ def _pads(view) -> bool:
 def _any_circuit(view) -> bool:
     """A season has its own calendar."""
     return getattr(view.session, "season", None) is None
+
+
+def _next_circuit(view) -> bool:
+    return _any_circuit(view) and _hands_free(view)
 
 
 KEYS: tuple[Key, ...] = (
@@ -62,16 +79,18 @@ KEYS: tuple[Key, ...] = (
     Key(("g",), "drive the car you follow, or give it back", DRIVING, lambda view, _: view.take_wheel(), _in_race, brief="give the car back"),
     Key(("b",), "call for new tyres, or take it back", DRIVING, lambda view, _: view.box(), _stops, brief="new tyres"),
     Key(("e",), "battery: last the race, full power, recharge", DRIVING, lambda view, _: view.next_battery_mode(), _stops),
+    Key(("j",), "driving help: standard, expert or off", DRIVING, lambda view, _: view.next_help(), _helps, brief="help"),
+    Key(("enter",), "pause, or go on", RACE, lambda view, _: view.toggle_pause(), brief="pause"),
     Key(("k",), "show the last pit stop again, then earlier ones", RACE, lambda view, _: view.replay_stop(), _in_race),
     Key(("v",), "choose the weather", RACE, lambda view, _: view.hud.toggle_weather(), _in_race),
-    Key(("r",), "start again, or the next race", RACE, lambda view, _: view.restart()),
+    Key(("r",), "start again, or the next race; twice while you drive", RACE, lambda view, _: view.ask_restart()),
     Key(("-",), "slower", RACE, lambda view, _: view.play.slower()),
     Key(("+", "="), "faster", RACE, lambda view, _: view.play.faster()),
     Key(("left mouse down",), "on a car or its row: see it from on board", VIEW, lambda view, _: view.click_pointer()),
-    Key(("tab",), "next car", VIEW, lambda view, _: view.follow_next()),
+    Key(("tab",), "next car", VIEW, lambda view, _: view.follow_next(), _hands_free),
     Key(("c",), "on board, chase, television or helicopter view", VIEW, lambda view, _: view.next_view(), brief="view"),
     Key(("l",), "racing line and braking points", VIEW, lambda view, _: view.toggle_guides()),
-    Key(("q",), "picture quality: low, medium or high", VIEW, lambda view, _: view.next_quality()),
+    Key(("q",), "picture quality: low, medium or high", VIEW, lambda view, _: view.next_quality(), _hands_free),
     Key(("i",), "steering wheel, or the short panel", SCREENS, lambda view, _: view.hud.swap_instruments()),
     Key(("o",), "track map", SCREENS, lambda view, _: view.toggle_map()),
     Key(("t",), "telemetry", SCREENS, lambda view, _: view.toggle_telemetry()),
@@ -83,10 +102,10 @@ KEYS: tuple[Key, ...] = (
     Key(("[",), "softer", WINDOW, lambda view, _: view.set_sound(-1)),
     Key(("]",), "louder", WINDOW, lambda view, _: view.set_sound(1)),
     Key(("m",), "choose a circuit", WINDOW, lambda view, _: view.toggle_menu(), _any_circuit),
-    Key((",",), "previous circuit", WINDOW, lambda view, _: view.move_by(-1), _any_circuit),
-    Key((".",), "next circuit", WINDOW, lambda view, _: view.move_by(1), _any_circuit),
+    Key((",",), "previous circuit", WINDOW, lambda view, _: view.move_by(-1), _next_circuit),
+    Key((".",), "next circuit", WINDOW, lambda view, _: view.move_by(1), _next_circuit),
     Key(("f11",), "full screen", WINDOW, None),
-    Key(("escape",), "close what is open, or quit", WINDOW, lambda view, _: view.escape()),
+    Key(("escape",), "close what is open, or quit; twice while you drive", WINDOW, lambda view, _: view.escape()),
 )
 
 

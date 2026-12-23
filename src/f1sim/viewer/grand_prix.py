@@ -2,7 +2,7 @@
 
 One car for each trained algorithm and one for the rules. --drive adds a car for you, --cars 16 fills the grid with
 rule-based drivers instead. G takes the wheel of the car you follow, at any moment, and gives it back. V chooses the
-weather, E the use of your battery, Y shows the season, K shows the last pit stop again, P turns the telemetry pages. Pit stops, tyres, fuel,
+weather, E the use of your battery, J how much help you get with pedals and steering, Enter a pause, Y shows the season, K shows the last pit stop again, P turns the telemetry pages. Pit stops, tyres, fuel,
 battery, set-ups, weather, ride height, damage, and race control with flags, safety car and penalties. A table of all
 stops goes to out/pit_stops.
 """
@@ -36,14 +36,16 @@ from f1sim.sim.telemetry import Channel, Telemetry
 from f1sim.sim.weather import Sky, Weather
 from f1sim.sim.wheels import Wheels
 
+from .driving_help import FADE_S, STANDARD, Hands, after
 from .field import Entrant, trained_field
 from .liveries import line_up
 from .pages import COMPOUND_NAMES
-from .session import KEEP_SAMPLES, KeyboardControl, Session
+from .session import KEEP_SAMPLES, Session
 from .timing import clock
 
 CAR = CORRECTED         # corrected against real laps; "f1-2025" is the one that drivers were trained with
 
+ROLLING_MPS = 5.0       # a car taken over while it is faster than this keeps its driver until the person presses a key
 BATTERY_MODES = ("race", "deploy", "harvest")  # that a player chooses from
 DIRTY_AIR_TEMP_C = 35.0  # intake-air rise in full wake [E], matching sim/full.py
 
@@ -92,6 +94,7 @@ class RaceSession(Session):
     what `step` is given. `take_over` puts the player in any car. `restart` runs the next race, with other luck, in a new simulation: read `sim` again afterwards."""
 
     stop_log: Path | None = None    # folder for a table of all pit stops
+    help_level = STANDARD           # of driving_help.LEVELS, for the player alone
 
     def __init__(self, track: str, cars: int = 16, laps: int = 10, weather: Weather | None = None, seed: int = 0,
                  log: Path | None = None, car: str = CAR, field: Sequence[Entrant] | None = None, player: bool = False,
@@ -125,7 +128,7 @@ class RaceSession(Session):
         self.gaps = TimeGaps(self.race.distance, self.laps * self.sim.tracks[0].length)
         self._started = self.race.order.position.copy()
         self._logged, self._began = 0, datetime.now().strftime("%Y-%m-%d_%H%M%S")
-        self.keys = KeyboardControl()
+        self.keys, self._mine = Hands(), 1.0
         self.telemetry = Telemetry(self.sim, KEEP_SAMPLES, self.log, self._names,
                                    (*race_channels(self.race), *self.control.channels(), *saving.channels(),
                                     *_mguh_direct_channels(self.sim)))
@@ -156,13 +159,14 @@ class RaceSession(Session):
         self._open(self.sim.names[0], self.sim.n_cars, self._car, self._names)
 
     def take_over(self, c: int) -> bool:
-        """The player drives car `c` from now on, in place of its driver. False if it no longer races."""
+        """The player drives car `c` from now on, in place of its driver. False if it no longer races. While it rolls its driver
+        carries on until the player presses a key, and goes over to them in FADE_S."""
         if self.race.out[c] or not np.isnan(self.race.finish_time[c]):
             return False
         self.hand_back()
         self._battery = self._unit.mode(c)[1]
         self.player, self.race.pits.own_call[c] = c, True
-        self.keys = KeyboardControl(self.sim.last_steer[c])
+        self.keys, self._mine = Hands(self.sim.last_steer[c], self.sim.last_pedal[c]), 0.0 if self.sim.v[c] > ROLLING_MPS else 1.0
         return True
 
     def hand_back(self) -> None:
@@ -171,6 +175,29 @@ class RaceSession(Session):
             self.race.pits.own_call[self.player] = False
             self._unit.set_mode(self.player, ers=self._battery)
             self.player = None
+
+    @property
+    def at_the_wheel(self) -> bool:
+        """A person drives, and their race is not over."""
+        return self.player is not None and bool(np.isnan(self.race.finish_time[self.player]))
+
+    @property
+    def waits_for_player(self) -> bool:
+        """The car was taken over, and its driver holds it until the first key."""
+        return self.at_the_wheel and self._mine == 0.0
+
+    def next_help(self) -> str:
+        self.help_level = after(self.help_level)
+        return self.help_level
+
+    def _by_hand(self, me: int, driver: np.ndarray, keys, axes) -> np.ndarray:
+        """What the player does with the car, or what is left of its `driver` just after it was taken over."""
+        if self._mine == 0.0 and not keys and axes is None:
+            self.keys = Hands(driver[0], driver[1])
+            return driver
+        asked = np.array(self.keys.drive(keys, axes, self.sim, me, float(self.drivers.felt[me]), self.help_level))
+        self._mine = min(self._mine + self.sim.dt / FADE_S, 1.0)
+        return asked if self._mine == 1.0 else driver + self._mine * (asked - driver)
 
     def next_battery_mode(self) -> str | None:
         """The player's next choice of how to use the battery; None while nobody drives."""
@@ -192,12 +219,12 @@ class RaceSession(Session):
         self.forecast.update(self.race.t)
         actions, me = self.drivers.act(), self.player
         if me is not None and np.isnan(self.race.finish_time[me]):  # after the flag the rules bring the car home
-            actions[me] = self.keys.update(keys, self.sim.dt) if axes is None else np.clip(axes, -1, 1)
+            actions[me] = self._by_hand(me, actions[me].copy(), keys, axes)
         self.race.step(self.drivers.launched(actions, me))
         self.gaps.update(self.race.distance, self.race.t)
         if me is not None and self.race.out[me] and not self.race.trouble.broken_down[me]:
             self.race.recover(me)
-            self.keys = KeyboardControl()
+            self.keys, self._mine = Hands(), 1.0
         self.control.update()
         self.telemetry.record()
         self._log_stops()

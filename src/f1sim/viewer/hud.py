@@ -175,10 +175,15 @@ class Hud:
         if row.status == OUT:
             return place + ("off the track" if self.tower.tall else "out")
         if row.car == self.view.player:
-            return place + ("box this lap" if getattr(self.session, "player_called", False) else "you are driving")
+            return place + ("box this lap" if getattr(self.session, "player_called", False) else self._whose_hands())
         if row.helped or self.tower.tall:
             return place + ("a helper is driving" if row.helped else row.detail)
         return place + self._around(row, both=self.cockpit.visible)
+
+    def _whose_hands(self) -> str:
+        if getattr(self.session, "waits_for_player", False):
+            return "yours: press a driving key"
+        return "you are driving" + (f", help {self.session.help_level}" if hasattr(self.session, "help_level") else "")
 
     def _around(self, row: Row, both: bool) -> str:
         """The car ahead in the race; the one behind where there is room for `both`, or nobody ahead."""
@@ -217,6 +222,13 @@ class Hud:
             self._said_left -= dt
             if self._said_left <= 0:
                 self.loading.show("")
+        if view.paused:
+            self.hint.show("Paused     ENTER go on")
+            return
+        if getattr(self.session, "waits_for_player", False) and not any(panel.visible for panel in self.sheets):
+            self.hint.show("The car's own driver still has it: press W, A, S or D and it is yours")
+            self._hint_left = HINT_S
+            return
         self.hint.show(driving_hint(view) if self._hint_left > 0 and not any(panel.visible for panel in self.sheets) else "")
 
     def point(self, across: float, up: float) -> None:

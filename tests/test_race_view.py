@@ -140,23 +140,48 @@ from ursina import held_keys
 session = RaceSession("Spielberg", cars=6, laps=3)
 view = RaceView(session, "", "")
 view.ignore = True
-for _ in range(60):
+while session.race.t < 4:  # past the lights, and rolling
     view.advance(0.05)
 assert view.player is None and "Drive" in view.hud.bar.regions and "Box" not in view.hud.bar.regions
 view.play.faster()
 view.follow(3)
+view.set_view("helicopter")
 view.input("g")
+assert view.view == "chase" and session.waits_for_player  # a place to drive from, and its driver holds the car until a key is pressed
 assert view.player == session.player == 3 and view.play.rate == 1 and "Box" in view.hud.bar.regions
+assert view.hud._words(next(r for r in view.hud.rows if r.car == 3)).endswith("press a driving key")
+view.advance(0.05)
+assert "it is yours" in view.hud.hint._text
+view.input("j")
+view.input("j")
+assert session.help_level == "raw"
 held_keys["s"] = 1
-for _ in range(10):
+for _ in range(12):
     view.advance(0.05)
 held_keys["s"] = 0
 assert session.sim.last_pedal[3] == -1 and view.hud.hint.visible
-assert view.hud._words(next(r for r in view.hud.rows if r.car == 3)).endswith("you are driving")
+assert view.hud._words(next(r for r in view.hud.rows if r.car == 3)).endswith("you are driving, help raw")
 view.input("h")
 assert view.hud.help.visible
 view.input("h")
 view.input("tab")
+view.input("q")
+view.input(".")
+assert view.followed == 3 and view.stage.level.name == "medium" and session.sim.names[0] == "Spielberg"
+for _ in range(3):
+    view.input("c")
+    assert view.view in ("onboard", "chase")
+race = session.race
+view.input("r")
+assert session.race is race and "again" in view.hud.loading._text  # asks first
+view.input("enter")
+t = race.t
+view.advance(0.05)
+assert race.t == t and view.hud.hint._text.startswith("Paused")
+view.input("enter")
+view.advance(0.05)
+assert race.t > t
+view.follow(4)
 other = view.followed
 view.input("g")  # straight from one car to another
 assert session.player == other != 3
@@ -214,8 +239,10 @@ def test_you_can_drive_in_the_race_with_keys_and_a_gamepad():
     run(DRIVE)
 
 
-def test_you_can_take_over_the_car_you_follow_and_give_it_back():
+def test_you_can_take_over_the_car_you_follow_and_give_it_back(monkeypatch, tmp_path):
+    monkeypatch.setenv("F1SIM_SETTINGS", str(tmp_path / "viewer.json"))
     run(TAKE)
+    assert '"driving_help": "raw"' in (tmp_path / "viewer.json").read_text()
 
 
 def test_an_empty_text_has_a_finite_place():
