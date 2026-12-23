@@ -122,13 +122,13 @@ def plan_speeds(line, car, share, flap, hills):
                    t.table, t.slip, t.power, t.lift)
 
 
-def edges(road, car) -> tuple[np.ndarray, np.ndarray]:
+def edges(road, car, ground: bool = True) -> tuple[np.ndarray, np.ndarray]:
     """(left, right): m from the white line that the middle of the car keeps at each station; the wheels may run over it."""
     track, half = road.track, 0.5 * car.width
     beside, kerbs = load_runoff(track), load_kerbs(track)
     kept = np.full((len(track.s), 2), KEPT_M)
-    if beside is None or kerbs is None:   # nothing is known: no wheel leaves the road
-        kept[:] = half
+    if not ground or beside is None or kerbs is None:   # grass, or nothing is known: no wheel leaves the road
+        kept[:] = 0.5 * car.track_width + KEPT_M
     else:
         steep = np.abs(kerb_types().heights) > TALL_M   # up or down: a wheel that drops off takes the rear's grip with it
         reach = np.where(steep.any(axis=1), steep.argmax(axis=1) * STEP_M, np.inf)[kerbs.kind]   # m that a wheel may go over it
@@ -144,14 +144,10 @@ def edges(road, car) -> tuple[np.ndarray, np.ndarray]:
 
 
 @lru_cache(maxsize=32)
-def _narrowed(road, car):
-    left, right = edges(road, car)
-    return replace(road, track=replace(road.track, w_left=road.track.w_left - left, w_right=road.track.w_right - right))
-
-
-def usable(road, car):
+def usable(road, car, ground: bool = True):
     """The same Road between the `edges`, for a search of a line that may use all of it."""
-    return _narrowed(road, car)
+    left, right = edges(road, car, ground)
+    return replace(road, track=replace(road.track, w_left=road.track.w_left - left, w_right=road.track.w_right - right))
 
 
 __all__ = ["COMBINED_CAP", "HOLDS_AT", "edges", "is_sharp", "limits_of", "plan_speeds", "profile", "usable"]

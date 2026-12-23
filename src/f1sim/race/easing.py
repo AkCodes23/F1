@@ -13,7 +13,7 @@ LEAST_S, MOST_S = 0.8, 3.0     # s that it takes [E]
 CAREFUL = 0.85                 # share of the traction a driver accelerates with meanwhile [E]
 EDGE_ROOM_M = 1.2              # from a car's middle to an edge without kerb: 0.8 to its tyres, the rest for its tail [E]
 BLEND_M = 40.0                 # over which a car moves away from such an edge [E]
-BACK_MPS = 1.5                 # m/s at which a target beyond the edge is brought back [E]
+BACK_MPS = 2.0                 # m/s at which a target beyond the edge is brought back [E]
 PEAK = 5.77                    # highest sideways acceleration of such a curve, times (time^2 / distance) [P]
 
 

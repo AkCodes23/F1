@@ -31,7 +31,7 @@ from .batch import BatchSim
 from .dynamics import FORCE
 from .hands import SharpHands
 from .limit_plan import is_sharp, plan_speeds, usable
-from .practice import practised
+from .practice import World, practised
 
 MARGIN = 0.98             # share of the grip that the plan uses
 LINE_MARGINS_M = (1.0, 1.5, 2.0, 2.5)  # car centre to white line; the first that leaves LEAST_ROOM_M is used
@@ -138,15 +138,15 @@ def _least_room(track, line) -> float:
 
 
 @lru_cache(maxsize=128)
-def plan_for(name: str, car, margin: float = MARGIN, fast: bool = False, full: bool = False) -> Plan:
+def plan_for(name: str, car, margin: float = MARGIN, fast: bool = False, world: World = World()) -> Plan:
     """`fast`: on the line of least lap time, with `margin` lowered as far as this circuit needs (see `clean_grip`).
 
     The corrected car and that of 2026 have one way only: their fastest line over all of the road that a driver uses, with
-    the grip that each corner allowed in practice (practice.py); MARGIN is all of that. `full`: practised with everything that
-    a race simulates, else with the bare car."""
+    the grip that each corner allowed in practice (practice.py); MARGIN is all of that. `world`: what is
+    simulated beside the bare car, World.of(sim)."""
     if is_sharp(car):
-        line = sharp_line(name, car)
-        return Plan(name, car, margin / MARGIN, line, fast=True, share=_practised(name, car, full))
+        line = sharp_line(name, car, world.ground)
+        return Plan(name, car, margin / MARGIN, line, fast=True, share=_practised(name, car, world))
     if not fast:
         return Plan(name, car, margin)
     grip = clean_grip(name, car)
@@ -155,20 +155,20 @@ def plan_for(name: str, car, margin: float = MARGIN, fast: bool = False, full: b
     return Plan(name, car, margin * grip / MARGIN, _fast_line(name, car), fast=True)
 
 
-def sharp_line(name: str, car):
-    return cached_fast_line(usable(load_road(name, car), car), car, 0.0)
+def sharp_line(name: str, car, ground: bool = True):
+    return cached_fast_line(usable(load_road(name, car), car, ground), car, 0.0)
 
 
 @lru_cache(maxsize=32)
-def _practised(name: str, car, full: bool) -> np.ndarray:
-    line = sharp_line(name, car)
+def _practised(name: str, car, world: World) -> np.ndarray:
+    line = sharp_line(name, car, world.ground)
 
     def driver(sim, shares):
         driver = ExpertDriver(sim, levels=[[Plan(name, car, 1.0, line, share=share) for share in shares]])
-        driver.path = sim.track_id.copy()
+        driver.path = np.arange(sim.n_cars)
         return driver
 
-    return practised(name, car, line, _along(load_road(name, car), line, car)[::-1], driver, full)
+    return practised(name, car, line, _along(load_road(name, car), line, car)[::-1], driver, world)
 
 
 @lru_cache(maxsize=32)
@@ -227,7 +227,8 @@ class ExpertDriver:
     """
 
     def __init__(self, sim: BatchSim, margin: float = MARGIN, levels: list[list[Plan]] | None = None, fast: bool = False):
-        levels = levels or [[plan_for(name, sim.car, margin, fast, sim.wearing is not None and is_sharp(sim.car)) for name in sim.names]]
+        alone = not levels
+        levels = levels or [[plan_for(name, sim.car, margin, fast, World.of(sim)) for name in sim.names]]
         self.sim, self.plans = sim, levels[0]
         self.path = sim.track_id if len(levels) == 1 else np.zeros(sim.n_cars, dtype=np.int64)
         size = max(len(p.line.s) for p in self.plans)
@@ -247,6 +248,8 @@ class ExpertDriver:
         self.brakes = np.ones(sim.n_cars)  # share of their torque that the discs give now: the pedal makes up for the rest
         self.trust = np.ones(sim.n_cars)  # share of the dry grip to steer, brake and accelerate with
         self.hands = SharpHands(sim) if is_sharp(sim.car) else None  # for the corrected car
+        # sets `trust` itself and drives the plan as much slower; whoever gives `levels` does both
+        self.feels_tyres = alone and self.hands is not None and sim.condition is not None
 
     @property
     def ideal_laps(self) -> np.ndarray:
@@ -284,6 +287,9 @@ class ExpertDriver:
     def act(self) -> np.ndarray:
         sim, k = self.sim, self.path
         v, place = np.maximum(sim.v, 1.0), self._locate()
+        if self.feels_tyres:
+            out = sim.condition.outputs
+            self.trust = np.minimum(np.minimum(out.grip_front, out.grip_rear), 1.0)
         bend = self._wanted_bend(v, place)
         if self.hands:
             self.hands.look(v, bend, self.trust)
@@ -292,6 +298,8 @@ class ExpertDriver:
         if self.hands:   # the pedal acts at once: half a step ahead, but the speed is judged where the car is
             ahead = place + 0.5 * sim.dt * v / self._gap[k]
         planned, accel = self._planned(self._speeds, place if self.hands else ahead), self._planned(self._accels, ahead)
+        if self.feels_tyres:
+            planned, accel = planned * np.sqrt(self.trust), accel * self.trust
         gain = self.hands.params.speed_gain if self.hands else SPEED_GAIN
         want = np.minimum(accel + gain * (planned - v), self.most_accel)
         pedal = self._pedal(v, want, self._at(self._slope, place), 

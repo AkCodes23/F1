@@ -243,6 +243,7 @@ def _alone(sim, policies: Sequence, pace: np.ndarray) -> Callable[[np.ndarray], 
 
     from f1sim.car.dynamic import AIR_DENSITY
     from f1sim.sim.expert import ExpertDriver, plan_for
+    from f1sim.sim.practice import World
     from f1sim.sim.weather import Sky
 
     from .paths import GRIP_LEVELS
@@ -253,7 +254,7 @@ def _alone(sim, policies: Sequence, pace: np.ndarray) -> Callable[[np.ndarray], 
         ratio = sky.weather.density / AIR_DENSITY
         if abs(ratio - 1.0) > 1e-4:
             plan_car = replace(sim.car, drag_area=sim.car.drag_area * ratio, lift_area=sim.car.lift_area * ratio)
-    expert = ExpertDriver(sim, levels=[[plan_for(sim.names[0], plan_car, grip, True)] for grip in GRIP_LEVELS])
+    expert = ExpertDriver(sim, levels=[[plan_for(sim.names[0], plan_car, grip, True, World.of(sim))] for grip in GRIP_LEVELS])
     expert.level[:] = np.interp(-pace * GRIP_LEVELS[0], -np.array(GRIP_LEVELS), np.arange(len(GRIP_LEVELS)))
     models = np.array([policy is not None for policy in policies])
 

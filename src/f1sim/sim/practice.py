@@ -12,20 +12,25 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
+from f1sim.car.rules_2026 import Car2026
 from f1sim.track.fast_line import CACHE
 
+from .airflow import Airflow
 from .batch import BatchSim
 from .dynamics import FORCE
+from .engine_map import EngineMap
 from .limit_plan import plan_speeds
 from .limits import metres_beyond
+from .ride import Ride
 from .runoff import RunOff
 
 FOLDER = CACHE.parent / "practice"
-VERSION = 4              # raise it when the physics, the plan or the hands change
+VERSION = 6              # raise it when the physics, the plan or the hands change
 FIRST, TRIES = 0.95, (0.07, 0.03, 0.015, 0.01)   # share of the grip at first, and how far around the best it is tried
 CARS_OUT = 24
 LEAST, MOST = 0.80, 1.08 # share of the grip
@@ -39,12 +44,22 @@ FUEL_KG = 10.0
 LESS, CHECKS = 0.005, 20  # taken off a part where it goes wrong, and how often the last test may be repeated
 
 
+@dataclass(frozen=True)
+class World:
+    """What a driver has to reckon with, and so what he practises with."""
+    wearing: bool = False    # tyres, fuel and all that a race simulates (sim/full.py), here on fresh tyres and little fuel
+    ground: bool = True      # RunOff: kerbs and asphalt beside the lines; without it there is grass, and no wheel leaves the road
+
+    @classmethod
+    def of(cls, sim) -> "World":
+        return cls(sim.wearing is not None, sim.runoff is not None)
+
+
 class Practice:
-    def __init__(self, name: str, car, line, conditions, driver, full: bool = False):
-        """`full`: with everything that a race simulates (sim/full.py), on fresh tyres and little fuel; else the bare car.
-        `conditions`: (flap, hills) along the line. `driver(sim, plans)` makes a driver whose car c follows plans[c]."""
+    def __init__(self, name: str, car, line, conditions, driver, world: World = World()):
+        """`conditions`: (flap, hills) along the line. `driver(sim, plans)` makes a driver whose car c follows plans[c]."""
         self.name, self.car, self.line, self.conditions, self._driver = name, car, line, conditions, driver
-        self._full, self._rng = full, np.random.default_rng(0)
+        self._world, self._rng = world, np.random.default_rng(0)
         self.starts = parts(line, plan_speeds(line, car, 1.0, *conditions)[0])
 
     def share(self, values: np.ndarray) -> np.ndarray:
@@ -62,6 +77,7 @@ class Practice:
         n, count = len(values), len(self.starts)
         sim = self._sim(n)
         driver = self._driver(sim, [self.share(v) for v in values])
+        driver.feels_tyres = self._world.wearing
         length, places = sim.tracks[0].length, self.line.station_s[self.starts]
         order = np.concatenate([[count - 1], np.arange(count)])
         edges = np.append(0.0, np.append((places - places[-1]) % length, 2 * length)[:count])
@@ -74,9 +90,6 @@ class Practice:
         seconds, well = np.full((n, count), np.nan), np.ones((n, count), dtype=bool)
         fine, alive = np.ones(n, dtype=bool), np.ones(n, dtype=bool)
         while alive.any() and now < 400.0:
-            if self._full:
-                out = sim.condition.outputs
-                driver.trust = np.minimum(np.minimum(out.grip_front, out.grip_rear), 1.0)
             step = np.maximum(sim.step(driver.act()), 0.0)
             gone, now = gone + step, now + sim.dt
             slip = np.abs(sim.force[:, FORCE["slip_rear"]])
@@ -100,10 +113,16 @@ class Practice:
         return seconds, well
 
     def _sim(self, n: int) -> BatchSim:
-        if not self._full:
-            return BatchSim([self.name] * n, n, self.car, effects=[RunOff()])
-        from .full import all_effects   # which needs nearly all of the simulator
-        sim = BatchSim([self.name] * n, n, self.car, wearing=True, effects=all_effects(corrected=True))
+        ground = [RunOff()] if self._world.ground else []
+        if not self._world.wearing:
+            return BatchSim([self.name], n, self.car, effects=ground)
+        from .full import all_effects   # these need nearly all of the simulator
+        from .motor_2026 import Motor2026
+        if isinstance(self.car, Car2026):   # the other effects know the power unit of 2025
+            effects = [EngineMap(), Motor2026(), *([Airflow()] if ground else []), *ground, Ride()]
+        else:
+            effects = [e for e in all_effects(corrected=True) if ground or not isinstance(e, RunOff)]
+        sim = BatchSim([self.name], n, self.car, wearing=True, effects=effects)
         for c in range(n):
             sim.fit(c, fuel=FUEL_KG)
         return sim
@@ -165,10 +184,10 @@ def parts(line, speed: np.ndarray) -> np.ndarray:
     return np.array(keep)
 
 
-def practised(name: str, car, line, conditions, driver, full: bool = False, folder: Path = FOLDER) -> np.ndarray:
+def practised(name: str, car, line, conditions, driver, world: World = World(), folder: Path = FOLDER) -> np.ndarray:
     """The share of the grip at every point of the line, from `folder` if it has been driven before."""
-    practice = Practice(name, car, line, conditions, driver, full)
-    what = repr((VERSION, full, TRIES, CARS_OUT, type(car).__name__, car)).encode() + line.points.tobytes()
+    practice = Practice(name, car, line, conditions, driver, world)
+    what = repr((VERSION, world, TRIES, CARS_OUT, type(car).__name__, car)).encode() + line.points.tobytes()
     file = Path(folder) / f"{name}-{hashlib.sha256(what).hexdigest()[:16]}.json"
     try:
         values = np.array(json.loads(file.read_text())["shares"], dtype=float)

@@ -12,7 +12,8 @@ from f1sim.car.params import CARS
 from f1sim.sim.dynamics import FORCE
 from f1sim.sim.airflow import Airflow
 from f1sim.sim.expert import ExpertDriver
-from f1sim.sim.limit_plan import edges, is_sharp
+from f1sim.sim.limit_plan import edges
+from f1sim.sim.practice import World
 from f1sim.sim.weather import Sky
 
 from .braking import BrakingRoom
@@ -40,6 +41,8 @@ SLIDE = 0.14               # sideways speed as a share of the speed (8 degrees):
 SETTLED_S = 1.0            # s before a braking point by which a move has to have begun [E]
 MEET_BEFORE_S = 1.5        # ...from this long before a braking point: elsewhere there is time to sort it out [E]
 MEET_S = np.linspace(0.2, 1.4, 5)      # s ahead at which a driver checks that its path stays clear of another car's [E]
+ALONGSIDE_M, SIDE_ROOM_M = 1.5, 2.7    # sideways from which a car is alongside, and what two cars leave between their middles [E]
+BESIDE_S = np.array([0.0, 0.3, 0.6, 0.9])   # s ahead at which a driver checks that [E]
 STRAIGHT, STRAIGHT_S = 0.004, 1.0      # 1/m: a pass starts only if the road bends less for this long
 SEE_S = 3.0
 GAP_M, GAP_S = 2.0, 0.15   # nose to tail when following
@@ -71,8 +74,7 @@ class RaceDrivers:
         n = race.sim.n_cars
         self._sky = next((e for e in race.sim.effects if isinstance(e, Sky)), None)
         self._levels = GRIP_LEVELS if self._sky is None and race.damage is None else WET_LEVELS
-        self.paths = paths_for(race.sim.names[0], race.sim.car, self._levels, fast,
-                               is_sharp(race.sim.car) and race.sim.wearing is not None)
+        self.paths = paths_for(race.sim.names[0], race.sim.car, self._levels, fast, World.of(race.sim))
         self.felt = np.ones(n)  # share of the usual grip each driver counts on in this weather
         self.expert = ExpertDriver(race.sim, levels=self.paths.plans)
         self.expert.releases_brakes = any(isinstance(e, Airflow) for e in race.sim.effects)
@@ -80,7 +82,7 @@ class RaceDrivers:
         self.pace = drawn if pace is None else np.asarray(pace, dtype=float)
         self._easing = Easing(n)
         self._in_lane = np.zeros(n, dtype=bool)  # in the pit lane a step ago
-        self._kept, self._held = edges(race.sim.roads[0], race.sim.car) if self.expert.hands else None, Held(n)
+        self._kept, self._held = edges(race.sim.roads[0], race.sim.car, race.sim.runoff is not None) if self.expert.hands else None, Held(n)
         self._shift = self._shifts() if self.expert.releases_brakes else None
         self._trail = Trail(n, self.paths.length)
         self._corners = Corners(self.expert.plans[LINE], self.expert._bend[LINE, :self.expert._n[LINE]], self.paths.length)
@@ -197,11 +199,32 @@ class RaceDrivers:
         path = self.paths.lateral(expert.path, sim.s)
         if self._kept is not None:
             left, right = (k[sim.near] for k in self._kept)
-            expert.aside[:2] += self._held.step(expert.aside[0], np.minimum(right - sim.right - path, shift),
-                                                np.maximum(sim.left - left - path, shift), sim.dt)
+            low, high = np.minimum(right - sim.right - path, shift), np.maximum(sim.left - left - path, shift)
+            wanted = np.clip(expert.aside[0] + self._beside(), low, high)
+            expert.aside[:2] += self._held.step(expert.aside[0], wanted, wanted, sim.dt)
             return
         expert.aside[0] = np.clip(expert.aside[0], np.minimum(EDGE_ROOM_M - sim.right - path, shift),
                                   np.maximum(sim.left - EDGE_ROOM_M - path, shift))
+
+    def _beside(self) -> np.ndarray:
+        """m to the left that each car moves over for one alongside, where their paths come too near each other shortly. The
+        racing line uses all of the road, and in a braking zone or a bend it is too late for another path."""
+        sim, race, path = self.race.sim, self.race, self.expert.path
+        length, move = self.paths.length, np.zeros(self.race.sim.n_cars)
+        on = np.flatnonzero(race.running & ~race.absent & ~sim.held)
+        for i, c in enumerate(on):
+            for o in on[i + 1:]:
+                ahead = (sim.s[o] - sim.s[c] + length / 2) % length - length / 2
+                apart = sim.lateral[o] - sim.lateral[c]
+                if abs(ahead) > OVERLAP_M + 1.0 or abs(apart) < ALONGSIDE_M:
+                    continue
+                side = np.sign(apart)
+                goes = lambda k: self.paths.lateral(path[k], sim.s[k] + BESIDE_S * max(sim.v[k], 0.0)) + self.expert.aside[0, k]
+                short = SIDE_ROOM_M - float((side * (goes(o) - goes(c))).min())
+                if short > 0:
+                    move[c] -= 0.5 * side * short
+                    move[o] += 0.5 * side * short
+        return move
 
     def _shifts(self) -> np.ndarray:
         """(3, paths, stations every STEP_M): `keep_on_road` for each path."""
