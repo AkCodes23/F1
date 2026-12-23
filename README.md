@@ -16,9 +16,11 @@ The simulation core depends only on NumPy, SciPy, Numba, and Gymnasium. The 3D v
 
 In a race window, trained algorithms share a 16-car grid alongside rule-based baseline cars. Toggle the pit-wall panel with `T` to inspect ten live telemetry pages, or log every channel to disk with `--log`.
 
-[![Race film from the 3D viewer: the start at Spielberg, night races at Sakhir and Singapore, and an onboard shot](docs/images/race-pov-preview.gif)](docs/images/race-pov-battle.mp4)
+[![Film of a fight at Monza: a Mercedes and a Ferrari side by side out of the first chicane, then the Mercedes pulls ahead](docs/images/race-monza-duel.webp)](docs/images/race-monza-duel.mp4)
 
-Version 0.2.0, straight from the race window at high quality: trackside cameras at the start in Spielberg and at night in Sakhir, a chase through Singapore, and an onboard at 270 km/h. All 16 cars have rule-based drivers with `--aggressive`. Frames were rendered one by one, so the film says nothing about frame rate. [Watch the full film (20 s, 1280x720, 6.1 MB)](docs/images/race-pov-battle.mp4).
+A fight for fifth place on the last lap of a simulated race of 16 cars at Monza. The Mercedes runs beside the Ferrari through the first chicane, takes the place on the way out and is clear before the second. Places, gaps, speeds and engine sound come from the simulation. The pictures are ray-traced in Blender like the one at the top, with light and trees added. [Watch the film with sound (44 s, 1280x720, 17 MB)](docs/images/race-monza-duel.mp4).
+
+This is the race window itself, which draws in real time:
 
 ![Race window at Singapore at night behind a McLaren: timing tower, track map with every car, steering wheel with gear and speed, battery and tyre temperatures](docs/images/race-night.jpg)
 
@@ -29,7 +31,7 @@ Version 0.2.0, straight from the race window at high quality: trackside cameras 
 
 ![A McLaren in its box with the whole crew at work](docs/images/race-pit-stop.jpg)
 
-The film and these pictures are frames of the race window; `tools/readme_pictures.py` takes the pictures again. `I` shows the steering wheel, `O` the track map, and `H` lists every key.
+These pictures are frames of the race window; `tools/readme_pictures.py` takes the pictures again. `I` shows the steering wheel, `O` the track map, and `H` lists every key.
 
 ### Gallery
 

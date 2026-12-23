@@ -1,11 +1,9 @@
-"""Pictures and film of the race window for the README, taken off-screen: docs/images.
+"""Pictures of the race window for the README, taken off-screen: docs/images.
 
     python tools/readme_pictures.py                     # every still
     python tools/readme_pictures.py race-pit-stop       # one of them
-    python tools/readme_pictures.py --film out/film     # the frames of the film, for ffmpeg
 
-Races are the same for the same seed, so a new version gives the same scenes with its own cars and looks. Slow without a
-graphics card: about 2 s a frame. Different names may run side by side.
+Races are the same for the same seed, so a new version gives the same scenes with its own cars and looks. Different names may run side by side.
 """
 from __future__ import annotations
 
@@ -19,12 +17,12 @@ from PIL import Image
 from f1sim.race.field import Entrant
 from f1sim.race.sessions import new_entries
 from f1sim.sim.weather import Weather
-from f1sim.viewer import cameras, quality, scenery
+from f1sim.viewer import cameras, quality
 from f1sim.viewer.grand_prix import RaceSession
 from f1sim.viewer.race import RaceView, open_window
 
 IMAGES = Path(__file__).parents[1] / "docs" / "images"
-FPS, SETTLE_S = 30, 2.0
+SETTLE_S = 2.0            # for the rows of the standings to find their places
 AIM_UP_M = 0.6             # height on the car at which such a camera looks
 
 
@@ -36,7 +34,6 @@ class Scene(NamedTuple):
     view: str
     panels: bool = False
     page: str = ""        # key of a telemetry page
-    seconds: float = 0.0  # of film
     place: tuple[float, ...] = ()   # of a camera of its own, m from the car: ahead, right, up; then degrees across, and
                                     # what it looks at: ahead and right of the car
     wet: bool = False
@@ -53,13 +50,6 @@ STILLS = {
     "telemetry-engine": Scene("Suzuka", 1, 122.4, 6, "chase", True, "6", keys="i"),
     "telemetry-aero": Scene("Sakhir", 1, 55.4, 3, "trackside", True, "7"),
     "telemetry-tyres": Scene("Spa", 1, 150.4, 1, "chase", True, "2"),
-}
-FILM = {
-    "1": Scene("Spielberg", 4, -1.0, 4, "trackside", seconds=5.0),
-    "2": Scene("Spielberg", 4, 21.0, 14, "trackside", seconds=4.0),
-    "3": Scene("Sakhir", 1, 9.0, 5, "trackside", seconds=4.0),
-    "4": Scene("Singapore", 1, 11.0, 15, "chase", seconds=3.5),
-    "5": Scene("Spielberg", 4, 24.0, 13, "onboard", True, seconds=3.5),
 }
 
 
@@ -113,28 +103,12 @@ def take(name: str) -> None:
     picture(app).save(IMAGES / f"{name}.jpg", quality=90)
 
 
-def film(part: str, folder: Path) -> None:
-    folder.mkdir(parents=True, exist_ok=True)
-    app, scene = open_window(part, offscreen=True), FILM[part]
-    view = open_scene(scene)
-    for k in range(round(scene.seconds * FPS)):
-        view.advance(1 / FPS)
-        app.step()
-        picture(app).save(folder / f"{part}_{k:04d}.jpg", quality=95)
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("name", nargs="?", help=", ".join(STILLS) + "; with --film: " + ", ".join(FILM))
-    parser.add_argument("--film", type=Path, metavar="folder")
+    parser.add_argument("name", nargs="?", help=", ".join(STILLS))
     args = parser.parse_args()
-    if args.film and args.name is None:
-        parser.error("--film needs a part: " + ", ".join(FILM))   # one window for each program
     quality.choose("high")
-    if args.film:
-        scenery.WINDOW_SIZE = (1280, 720)
-        film(args.name, args.film)
-    elif args.name:
+    if args.name:
         take(args.name)
     else:
         import subprocess

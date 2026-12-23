@@ -76,6 +76,7 @@ Body roll over kerbs and wheels that lock stay off; [docs/FEATURES.md](docs/FEAT
 - While you drive, `R` and `Esc` have to be pressed twice, and `Tab`, `Q`, `,` and `.` do nothing.
 - Windows wider than 16:9 show more at the sides from behind and on board a car. They used to cut off the top of the picture.
 - Key hints and answers stand beside the standings instead of on them, and the hint names the battery key.
+- A 44 s film with sound of a fight for fifth place at Monza in the README, ray-traced from a simulated race. It replaces the film of 0.2.0.
 - New race-window pictures in the README with timing tower, track map, steering wheel and four telemetry pages.
 
 #### Fixed
