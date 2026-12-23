@@ -41,13 +41,13 @@ def test_a_car_in_free_air_spends_what_it_gets_back_and_no_more_at_its_usual_cha
 
 
 def test_both_cars_of_a_fight_spend_more_than_a_car_in_free_air():
-    race, use = field([5000, 4960, 3000], [0.6, 0.6, 0.6])
+    race, use = field([5000, 4975, 3000], [0.6, 0.6, 0.6])
     ahead, behind, alone = spends(race, use)
     assert ahead == behind > 1.3 * alone
 
 
 def test_a_fight_empties_the_battery_to_the_reserve_and_then_fills_it_again():
-    race, use = field([5000, 4960], [0.6, 0.6])
+    race, use = field([5000, 4975], [0.6, 0.6])
     charge = race.sim.condition.state.charge
     seen = []
     for share in (0.6, RESERVE + 0.05, RESERVE - 0.01, 0.4, FILLED - 0.01, FILLED + 0.01, 0.4):
