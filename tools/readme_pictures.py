@@ -1,7 +1,7 @@
 """Pictures and film of the race window for the README, taken off-screen: docs/images.
 
     python tools/readme_pictures.py                     # every still
-    python tools/readme_pictures.py hero-banner         # one of them
+    python tools/readme_pictures.py race-pit-stop       # one of them
     python tools/readme_pictures.py --film out/film     # the frames of the film, for ffmpeg
 
 Races are the same for the same seed, so a new version gives the same scenes with its own cars and looks. Slow without a
@@ -45,12 +45,7 @@ class Scene(NamedTuple):
 RAIN = Weather(rain=6.0, water=0.8)
 
 STILLS = {
-    "hero-banner": Scene("Monaco", 1, 12.3, 7, "chase", place=(9.5, 2.5, 1.1, 46, -3, 1)),
-    "race-spielberg": Scene("Spielberg", 4, 14.24, 6, "chase", place=(9, -4, 0.9, 55, 0, 0)),
-    "race-sakhir": Scene("Sakhir", 1, 7.5, 11, "chase", place=(9, -3, 1.1, 50, -5, -1)),
-    "race-rain": Scene("Montreal", 1, 29.26, 12, "chase", place=(8.5, 2.5, 0.9, 48, -5, -1.5), wet=True),
     "race-pit-stop": Scene("Spielberg", 4, 163.6, 2, "chase", place=(7.5, -5, 2.6, 58, 0, 1)),
-    "race-singapore": Scene("Singapore", 1, 12.5, 15, "chase"),
     "race-onboard": Scene("Spielberg", 4, 24.0, 13, "onboard", True),
     "telemetry-overview": Scene("Spielberg", 4, 99.0, 5, "chase", True, "1"),
     "telemetry-engine": Scene("Spielberg", 4, 100.0, 5, "chase", True, "6"),
