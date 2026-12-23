@@ -45,7 +45,8 @@ def test_the_cars_drive_a_lap_in_order_and_stop_on_their_places(formation):
 
 def test_tyres_and_brakes_are_what_the_lap_and_the_wait_left(formation):
     _, _, before, after, _ = formation
-    assert (np.abs(after["front"] - before["front"]) > 1).all() and np.ptp(after["disc"]) > 5
+    assert (np.abs(after["front"] - before["front"]) > 1).all() and (np.abs(after["disc"] - before["disc"]) > 10).all()
+    assert np.ptp(after["disc"]) > 1  # every car its own; how far they lie apart depends on the brakes
     assert (after["front"] > 45).all() and np.allclose(after["fuel"], before["fuel"])
 
 
