@@ -29,5 +29,9 @@ uv run pytest -m viewer -q
 - Put new physics features behind an option that defaults to off, and document each feature with its source mark in [docs/FEATURES.md](docs/FEATURES.md).
 - Keep `Silverstone` and `Suzuka` out of training rounds so they stay valid held-out test circuits.
 - Write a failing test first, then add the fix. Keep files under about 400 lines and functions under 50 lines.
-- Add a line under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for every notable feature, fix, or breaking change.
+- Give every upgrade a version number of its own at the top of [CHANGELOG.md](CHANGELOG.md): 0.2.x for the simulator and the car, 0.3.x for reinforcement learning.
 - Do not commit raw OpenF1 telemetry (`data/reference/`), generated caches (`data/cache/`), training outputs (`runs/`), or local renders (`out/`).
+
+## Licence of contributions
+
+The project is under the [PolyForm Noncommercial License 1.0.0](LICENSE), and AkCodes23 may also license it to others on other terms, commercial ones included. By opening a pull request you confirm that the work is yours, and you allow AkCodes23 to use and license it in both ways.

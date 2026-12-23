@@ -10,6 +10,8 @@ Newest version first. Every upgrade has its own number, in the order in which it
 
 Only `0.2.0` is a published release. The numbers after it mark upgrades on `main`.
 
+**Licence, 2026-12-23:** the project moved from the MIT License to the [PolyForm Noncommercial License 1.0.0](LICENSE), so commercial use needs permission from AkCodes23. Copies taken before that, `0.2.0` included, stay under MIT. Third-party material keeps its own terms ([list](THIRD_PARTY_LICENSES.md)).
+
 ## 0.3.x: reinforcement learning (planned)
 
 Version 0.3 will be work on the RL side. Nothing of it is done yet.

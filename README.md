@@ -175,6 +175,6 @@ Every upgrade has its own number in the [changelog](CHANGELOG.md).
 
 ## Licences and notices
 
-Simulator source code is licensed under the MIT License ([LICENSE](LICENSE)). Circuit data, OpenStreetMap run-off and pit-lane data, and third-party notices appear in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+**No commercial use.** The simulator is free to use, change and share for non-commercial purposes under the [PolyForm Noncommercial License 1.0.0](LICENSE). Any commercial use needs written permission from [AkCodes23](https://github.com/AkCodes23). Versions up to commit `da063a3` (23 December 2026), release `v0.2.0` included, were under the MIT License. Circuit data, OpenStreetMap run-off and pit-lane data, and third-party code keep their own terms, listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
-This is an unofficial open-source project. It is not affiliated with Formula 1, the FIA, or any team. F1 and Formula 1 are trademarks of Formula One Licensing B.V. `LIVERIES` defines 11 original invented teams. Optional real team names in `TEAMS` and local emblems in `data/local/logos/` are kept for personal, non-commercial use.
+This is an unofficial project whose source is public. It is not affiliated with Formula 1, the FIA, or any team. F1 and Formula 1 are trademarks of Formula One Licensing B.V. `LIVERIES` defines 11 original invented teams. Optional real team names in `TEAMS` and local emblems in `data/local/logos/` are kept for personal, non-commercial use.

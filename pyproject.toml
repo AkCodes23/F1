@@ -3,7 +3,8 @@ name = "f1sim"
 version = "0.2.5"
 description = "Headless Formula 1 physics and reinforcement-learning simulator with a 3D Ursina viewer"
 readme = "README.md"
-license = { file = "LICENSE" }
+license = "PolyForm-Noncommercial-1.0.0"
+license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md"]
 requires-python = ">=3.12,<3.13"
 keywords = [
     "formula-1",
@@ -17,7 +18,6 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3.12",
     "Topic :: Games/Entertainment :: Simulation",
