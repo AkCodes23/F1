@@ -344,6 +344,9 @@ different starts [M]. The air of the circuit is not in it: the report shows that
   off by +3% (ideal) and -2% (driven) with 0.85, and by +10% and +6% with 0.774. It drives 12% harder than round 1. This disagrees with
   round 1, which saw so much force only in the top tenth of real samples at 130 to 150 km/h; the check circuits, with one to four exits,
   now drive out up to 8% too quickly. It was not lowered for that, because the check circuits are not for tuning.
+  **Measured again with up to 14 cars per circuit** (`python -m f1sim.realism.stops`, 2026-12-23): 0.92 stays. Over 64 exits from
+  120 to 160 km/h the median error is 0%. The mean is +5% because of a few exits far off: Suzuka 5,494 m, Singapore 3,637 m, Sao Paulo 2,548 m. From 160 to 220 km/h the car is 2% too quick (84 exits). More or less traction would move all exits alike and mend none of these.
+  The one-lap figures that called Monaco 19% too slow rest on three samples each, so the report now gives them no verdict.
 
 ## Drag and downforce per circuit
 

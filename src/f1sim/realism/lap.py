@@ -112,21 +112,24 @@ def _pairs(found: dict, rows: list[dict], real: Trace) -> dict[str, dict]:
     add("braking", "starts to brake later by", "m", found["brakes later by m"], LIMITS["brake point"], fastest, relative=False)
     add("braking", "hardest braking", "g", found["hardest braking g"], None, None,
         note="no verdict: one lap at 4 samples a second reads 0.6 g too little and varies from 3.7 to 6.0 g, see realism/stops.py")
-    for phase, section in (("braking", "braking"), ("driving out", "traction")):
-        for a, b in TIMED_KMH[phase]:
-            timed = found[f"{phase} {a}-{b} s"]
-            add(section, f"{phase} {a}-{b} km/h", "s", timed, LIMITS[section], _middle([100 * 0.25 * gap / r for r, _ in timed]))
+    for a, b in TIMED_KMH["braking"]:
+        timed = found[f"braking {a}-{b} s"]
+        add("braking", f"braking {a}-{b} km/h", "s", timed, LIMITS["braking"], _middle([100 * 0.25 * gap / r for r, _ in timed]))
+    for a, b in TIMED_KMH["driving out"]:
+        add("traction", f"driving out {a}-{b} km/h", "s", found[f"driving out {a}-{b} s"], None, None,
+            note="no verdict: one lap has about three samples in it, see the many cars below")
     return out
 
 
 def _stops(circuit: str, ideal: Trace, real: Trace) -> dict[str, dict]:
-    """The stops of up to 14 cars, as `_pairs`."""
+    """The stops of up to 14 cars and how they drive out of corners, as `_pairs`."""
     gap, out = float(np.median(np.diff(real.t))), {}
-    for (a, b), timed in stops.stops(circuit, ideal).items():
-        what = f"stops {a}-{b} km/h, many cars"
-        out[what] = {"section": "braking", "what": what, "unit": "s", "pairs": timed, "limit": LIMITS["braking"], "source": STOPS_SOURCE,
-                     "resolution": _middle([100 * 0.25 * gap / r for r, _ in timed]),
-                     "note": "" if timed else NO_STOP}
+    for section, name, found in (("braking", "stops", stops.stops), ("traction", "driving out", stops.exits)):
+        for (a, b), timed in found(circuit, ideal).items():
+            what = f"{name} {a}-{b} km/h, many cars"
+            out[what] = {"section": section, "what": what, "unit": "s", "pairs": timed, "limit": LIMITS[section], "source": STOPS_SOURCE,
+                         "resolution": _middle([100 * 0.25 * gap / r for r, _ in timed]),
+                         "note": "" if timed else NO_STOP}
     return out
 
 

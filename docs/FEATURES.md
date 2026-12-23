@@ -384,7 +384,7 @@ published; limit lines and boxes there are estimates [E], 40 and 56 m off in the
 | Lap time | ideal lap with the wings of the circuit on the fastest line (CALIBRATION.md, "Which ideal lap") | best qualifying lap 2023-2025 [M] | 3%, set by the owner |
 | Corners: slowest speed and time, slow, medium, fast | same lap | same lap | 5% [E] |
 | Straights: speed at their end, top speed | same lap | same lap; the wings were set from it | 5 km/h [E] |
-| Braking and driving out | same lap | same lap | 10%, brake point 10 m [E] |
+| Braking and driving out | same lap | up to 14 cars per circuit, median of each stop and exit [M]; brake point: same lap | 10%, brake point 10 m [E] |
 | Power at the wheels by time at full throttle | flying lap of the race driver, alone, every effect on | 11 cars [M], CALIBRATION.md | 15 kW; over 9 s: 5 kW outside 536 to 574 [E] |
 | Pit lane and standing time | one stop; table of `race/slow_stops.py` | race medians [M] | 1.6 s, 0.2 s [E] |
 | Tyres: loss per lap, longest stint, pace gaps | `sim/tyre_laps.py` | `realism/tyres.py`, shared with `tools/check_tyres.py` [M] [R] | range over all ways to measure [M] |
@@ -458,8 +458,8 @@ Measured [M] in 17 pairs of races of 12 laps, 16 cars, on Spielberg, Monza, Sakh
 90% charge 41% -> 12% (safety cars and the start). Places changed on the road after lap 1 (7.2 and 7.4 a race), contacts (2.3 and 2.5) and
 race times did not change measurably. One car alone, by battery energy spent a lap: the first 2 MJ bring 1.9 s in Monza and 0.8 s in Spielberg and
 Budapest, the next 2 MJ 0.55, 0 and 0.1 s. A lap without battery loses more than a full one wins, so the store fills slowly.
-Known gap: in a two-car trial in Monza (a car 2 s a lap faster, three laps) the cars reached the first chicane level and brushed wheels at its
-apex in 3 of 5 trials, in none without this battery use; `race/room.py` leaves too little room there. In full fields contacts did not rise.
+Cars that reached Monza's first chicane level after such a pass brushed wheels at its apex in 3 of 5 two-car trials: at the edge of the road
+one car cannot give way any further. The other car now gives what it cannot (`race/room.py`, `beside`): 0 of 6 trials touch.
 
 ## Brakes, thin air and side wind (2026-12-23, after 0.2.0)
 

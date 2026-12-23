@@ -1,11 +1,14 @@
-"""How long every braking takes between two speeds: up to 14 real cars per circuit against the car's ideal lap.
+"""How long every braking and every drive out of a corner takes between two speeds: up to 14 real cars per circuit against the car's
+ideal lap.
 
     python -m f1sim.realism.stops            all circuits
     python -m f1sim.calibrate --brakes       the braking force that these stops ask for
 
 The report used to judge braking by the hardest moment of one lap. That says little: at 4 samples a second the ideal car, which brakes
 with 5.1 g, is read as 4.4 g, and the reading of a single real lap varies from 3.7 to 6.0 g between circuits [M]. The time of a whole
-stop needs no derivative, and the median over the cars that made it leaves out one driver's mistake.
+stop needs no derivative, and the median over the cars that made it leaves out one driver's mistake. Driving out has the same flaw: from
+120 to 160 km/h it takes 0.8 s, three samples, and one
+lap read Monaco 19% too slow where 14 cars put its four exits between 16% too fast and 7% too slow [M].
 
 Real: best qualifying laps, OpenF1, data/local/openf1 (tools/fetch_more_laps.py), kept on this computer only. Ours is read at the very
 places where the real car has a sample, so both are blurred alike. Cars that brake equally read equal; of a difference the blur hides
@@ -25,6 +28,7 @@ from f1sim.validate_traces import Trace, looped
 
 LAPS = REFERENCE.parent / "local" / "openf1"
 SPANS_KMH = ((300, 250), (250, 200), (200, 150), (150, 100))
+OUT_KMH = ((90, 140), (120, 160), (160, 220), (220, 270))
 LEAST_CARS = 4        # a place where fewer of them braked is left out [E]
 PLACE_M = 60.0        # stops that begin this close together are the same one [E]
 REACH_M = 100.0       # ours belongs to a real one that begins within this [E]
@@ -61,15 +65,29 @@ def real_laps(circuit: str, folder: Path = LAPS) -> tuple[tuple[np.ndarray, np.n
     return tuple(out)
 
 
+def gains(t: np.ndarray, kmh: np.ndarray, low: float, high: float) -> list[tuple[float, float]]:
+    """(when it passes `high`, seconds since `low`) of every uninterrupted gain of speed: a loss, seen backwards."""
+    return [(-at, took) for at, took in slowings(-t[::-1], kmh[::-1], high, low)]
+
+
+def exits(circuit: str, ideal: Trace, folder: Path = LAPS) -> dict[tuple[int, int], list[tuple[float, float]]]:
+    """As `stops`, of driving out of corners."""
+    return _timed(circuit, ideal, folder, OUT_KMH, gains)
+
+
 def stops(circuit: str, ideal: Trace, folder: Path = LAPS) -> dict[tuple[int, int], list[tuple[float, float]]]:
     """(real, ours) in seconds for every span of speed and every place where enough cars braked: medians over the cars."""
+    return _timed(circuit, ideal, folder, SPANS_KMH, slowings)
+
+
+def _timed(circuit: str, ideal: Trace, folder: Path, spans, changes) -> dict[tuple[int, int], list[tuple[float, float]]]:
     loop = looped(ideal, load_road(circuit, CARS["f1-2025"]).track.length)
-    found: dict[tuple[int, int], list[tuple[float, float, float]]] = {span: [] for span in SPANS_KMH}
+    found: dict[tuple[int, int], list[tuple[float, float, float]]] = {span: [] for span in spans}
     for t, kmh, s in real_laps(circuit, folder):
         mine, clock = 3.6 * np.interp(s, loop.s, loop.v), np.interp(s, loop.s, loop.t)
         for span, events in found.items():
-            ours = [(float(np.interp(at, clock, s)), took) for at, took in slowings(clock, mine, *span)]
-            for at, took in slowings(t, kmh, *span):
+            ours = [(float(np.interp(at, clock, s)), took) for at, took in changes(clock, mine, *span)]
+            for at, took in changes(t, kmh, *span):
                 place = float(np.interp(at, t, s))
                 near = min(ours, key=lambda o: abs(o[0] - place), default=None)
                 if near is not None and abs(near[0] - place) <= REACH_M:
@@ -98,14 +116,17 @@ def main() -> None:
     if not known:
         print("No laps here (data/local/openf1). Fetch them with tools/fetch_more_laps.py.")
         return
-    found = {c: stops(c, ideal_lap(c)) for c in known}
-    print("time of a stop, ours against real: mean error % (mean size) events; + means that ours brakes less")
-    for group in (*GROUPS, "all circuits"):
-        cells = []
-        for span in SPANS_KMH:
-            miss = np.array([100 * (o / r - 1) for c in known if group in (group_of(c), "all circuits") for r, o in found[c][span]])
-            cells.append(f"{span[0]}-{span[1]} {miss.mean():+5.1f} ({np.abs(miss).mean():4.1f}) {len(miss):3}" if len(miss) else f"{span[0]}-{span[1]} -")
-        print(f"  {group:17}" + "  ".join(cells))
+    print("ours against real: mean error % (mean size) events; + means that ours takes longer")
+    for name, spans, find in (("stops", SPANS_KMH, stops), ("driving out", OUT_KMH, exits)):
+        print(name)
+        found = {c: find(c, ideal_lap(c)) for c in known}
+        for group in (*GROUPS, "all circuits"):
+            cells = []
+            for span in spans:
+                miss = np.array([100 * (o / r - 1) for c in known if group in (group_of(c), "all circuits") for r, o in found[c][span]])
+                cells.append(f"{span[0]}-{span[1]} {miss.mean():+5.1f} ({np.abs(miss).mean():4.1f}) {len(miss):3}" if len(miss)
+                             else f"{span[0]}-{span[1]} -")
+            print(f"  {group:17}" + "  ".join(cells))
 
 
 if __name__ == "__main__":
