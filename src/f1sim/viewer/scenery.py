@@ -19,6 +19,7 @@ from .landscape import Part, build_landscape
 from .pit_area import clear_kerbs, graded, pit_area
 from .pit_teams import box_teams, garage_signs
 from .runoff_ground import settled, skirted
+from .start_lights import COLUMNS
 from .terrain import Terrain, drawn_height
 from .themes import PAVEMENT, THEMES
 from .world_shader import sky_shader, world_shader
@@ -30,6 +31,7 @@ SHADOW_OFFSET = 4   # shadows lie on the ground, whose triangles they do not mat
 TREE_SHADOWS = "tree shadows"  # by this name rain.py finds them: there are none under a grey sky
 RUNOFF_OFFSET = 1
 GROOVE_ALPHA = 0.62
+START_LIGHT = 5.0       # how bright the red lamps of a start are [E]
 WORN = {"kerbs": 0.75, "lines": 0.35, "start": 0.5, "grid": 0.4, "drs": 0.4}   # how black tyres have made the paint, 0..1 [E]
 CASTERS = ("stands", "barriers", "trees", "roofs", "walls", "landmarks", "gantry", "pits", "masts", "boards")
 RUBBER_WIDE_M, RUBBER_LIFT_M = 5.2, 0.004   # [E]
@@ -88,7 +90,7 @@ def draw_track(road, n_cars: int | None = None, line=None) -> list[Entity]:
     for name in ("stands", "barriers", "roofs", "bridge", "landmarks", "masts"):
         if len(parts[name].mesh.vertices):
             solid.append(to_entity(terrain.raised(parts[name].mesh, parts[name].foot), name=name))
-    solid.append(to_entity(area.raised(road, parts["gantry"]) if area else terrain.raised(parts["gantry"].mesh), name="gantry"))
+    solid += _start_lights(lambda part: area.raised(road, part) if area else terrain.raised(part.mesh), parts)
     if area:
         solid += _pits(road, area, parts["pits"], teams)
         solid += _signs(road, area, teams, n_cars) if teams else []
@@ -99,6 +101,16 @@ def draw_track(road, n_cars: int | None = None, line=None) -> list[Entity]:
         solid.append(of(to_entity(terrain.raised(parts["walls"].mesh, parts["walls"].foot), uvs=parts["walls"].uvs, texture=_texture("facade"), name="walls"),
                         made_of.HOUSE))
     return backdrop + solid
+
+
+def _start_lights(raised, parts) -> list[Entity]:
+    """The gantry, and the red lamps of each column over their dark glass, hidden until they are on."""
+    made = [to_entity(raised(parts["gantry"]), name="gantry")]
+    for k in range(1, COLUMNS + 1):
+        lamp = of(to_entity(raised(parts[f"start light {k}"]), name=f"start light {k}"), made_of.LAMP, START_LIGHT)
+        lamp.visible = False
+        made.append(lamp)
+    return made
 
 
 def _ovals(terrain, mesh: MeshData, look) -> list[Entity]:

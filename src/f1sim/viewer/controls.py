@@ -5,11 +5,14 @@ from typing import Callable
 
 from . import style
 from .cameras import CHASE, HELICOPTER, ONBOARD, TRACKSIDE
+from .start_lights import COLUMNS
 from .widgets import Label, Panel, Shape
 
 BAR_H, GROUP_GAP, TOP_LAYER = 40.0, 8.0, 40
 MENU_COLUMNS, CELL_W, CELL_H = 3, 330.0, 44.0
 BANNER_H, BANNER_Y = 46.0, 92.0
+START_LAMP_R, START_LAMP_STEP, START_H, START_TEXT_H = 23.0, 62.0, 74.0, 34.0
+LAMP_OFF, LAMP_ON = (0.17, 0.05, 0.05, 1.0), (1.0, 0.09, 0.06, 1.0)
 BANNERS = {"flag": (style.AMBER, style.DARK_TEXT), "green": (style.GREEN, style.DARK_TEXT), "penalty": (style.RED, style.PAPER)}
 
 
@@ -93,6 +96,35 @@ class Banner(Panel):
         label = Label(self.root, 0, BANNER_H / 2, 22, text, ink, "bold", "center", width=780)
         width = label.drawn_width + 56
         Shape().rect(-width / 2, 0, width, BANNER_H, ground, 4).node(self.root).setBin("fixed", self.layer - 1)
+
+
+class StartSignal(Panel):
+    """The five lights of a start, large enough to see from the back of the grid, and what is said after they went out."""
+
+    def __init__(self):
+        width = COLUMNS * START_LAMP_STEP + 2 * style.PAD
+        super().__init__("start signal", (0.5, 0), (-width / 2, BANNER_Y), (width, START_H), TOP_LAYER - 9)
+        self._shown: tuple[int, str] | None = None
+        self.visible = False
+
+    def show(self, now: tuple[int, str] | None) -> None:
+        """What start_lights.signal() says."""
+        if now == self._shown:
+            return
+        self._shown, self.visible = now, now is not None
+        self.root.getChildren().detach()
+        if now is None:
+            return
+        lit, text = now
+        width, high = self.size[0], START_H + (START_TEXT_H if text else 0.0)
+        shape = Shape().rect(0, 0, width, high, style.INK_SOLID, style.RADIUS)
+        for k in range(COLUMNS):
+            x = style.PAD + (k + 0.5) * START_LAMP_STEP
+            shape.disc(x, START_H / 2, START_LAMP_R + 3, (0.0, 0.0, 0.0, 1.0), 40)
+            shape.disc(x, START_H / 2, START_LAMP_R, LAMP_ON if k < lit else LAMP_OFF, 40)
+        shape.node(self.root).setBin("fixed", self.layer - 1)
+        if text:
+            Label(self.root, width / 2, START_H + START_TEXT_H / 2 - 7, 20, text, face="bold", align="center", width=width - 2 * style.PAD)
 
 
 class Notice(Panel):

@@ -8,8 +8,10 @@ All notable changes to F1 RL Sim are recorded here in reverse chronological orde
 - `python -m f1sim.realism.stops` and `python -m f1sim.calibrate --brakes`: stops of up to 14 real cars per circuit, timed against the car's ideal lap, and the braking force they ask for.
 - Thin air cools the engine and the brake discs less (`Weather.cooling`): 20% less in Mexico City. Teams open the bodywork to make up for it, which costs up to 1.5% more drag. `f1-2025-calibrated` only.
 - A side wind carries slipstream and dirty air off the line of the car ahead (`race/wake.py`, `Race.wake_wind`). `f1-2025-calibrated` only.
+- Start lights in the race window: five columns of lamps on the gantry come on a second apart and go out together, for the start and for a restart after a red flag. A panel at the top shows the same lights from every view, then the reaction time of the car you follow (`viewer/start_lights.py`).
 
 ### Changed
+- The start gantry stands 14 m after the start line, before the car on pole. It stood at the finish line, which at 18 circuits lies up to 323 m behind the front of the grid.
 - `f1-2025-calibrated` and `f1-2026` brake 7% less hard (`brake_grip` 0.80 -> 0.74). Stops of many cars were 5 to 9% too short and are now 1 to 4% too short. On the single reference laps, braking from 260 to 160 km/h is now 5% too long. See `docs/CALIBRATION.md`.
 - Tyre wear per circuit and the pit wall's tyre plans are fitted again to the same races for the new brakes; 35 of 42 losses stay inside the measured range.
 - The realism report gives no verdict on the hardest braking any more: one lap at 4 samples a second cannot show it.

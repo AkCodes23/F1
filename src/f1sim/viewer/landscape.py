@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.spatial import cKDTree
 
+from f1sim.race.grid import start_line
 from f1sim.track.mesh import MeshData, find_crossings, visual_height
 
 from .floodlights import NONE, feet_of, masts
@@ -19,6 +20,7 @@ from .look import look_of
 from .pit_area import pit_area
 from .runoff_ground import runoff_ground
 from .shapes import EMPTY, at, boxes, merge, quads, shadows
+from .start_lights import lamp_panel
 from .themes import THEMES
 from .trackside import FENCE_BACK_M, barriers, boards, fences, sides
 
@@ -29,7 +31,7 @@ STREET_FRONT_M = 34.0  # from a street circuit's edge to the middle of the neare
 STAND_LENGTH_M, STAND_ROWS, ROW_DEPTH_M, ROW_RISE_M = 50.0, 12, 0.95, 0.62
 STAND_SETBACK_M = 24.0
 CORNER_STANDS = 7
-GANTRY_M = 6.0  # after the line
+GANTRY_M = 14.0  # after the start line, where the driver on pole can still see the lamps [E]
 WINDOW_TILE_M = 14.0  # the facade texture is four floors
 GROUND_TILE_M = 9.0
 CITY_HEIGHT_M = 60.0  # taller themes put their buildings further away, as a skyline
@@ -62,8 +64,10 @@ def build_landscape(track, name: str, teams=None) -> dict[str, Part]:
     forest, shade = _trees(track, site, theme, rng, look.sun_way)
     steel_foot, lamp_foot = feet_of(lights)
     barrier = np.column_stack([line.away for line in lines]) - BARRIER_ROOM_M
+    gantry, reds = _gantry(track, area)
     return {"shadows": Part(shade), "stands": Part(stands), "pits": Part(pits, foot=feet),
-            "gantry": Part(_gantry(track, area)), "barriers": Part(barriers(lines, theme.street)), "trees": forest, "crowd": people,
+            "gantry": Part(gantry), **{f"start light {k}": Part(red) for k, red in enumerate(reds, 1)},
+            "barriers": Part(barriers(lines, theme.street)), "trees": forest, "crowd": people,
             "masts": Part(lights.steel, foot=steel_foot), "lamps": Part(lights.lamps, foot=lamp_foot),
             "fences": Part(*fences(lines)), "boards": Part(*boards(lines)),
             "walls": walls, "roofs": roofs, "bridge": Part(_bridge(track, theme)),
@@ -176,21 +180,22 @@ def _stand(front, forward, out, rng) -> tuple[MeshData, MeshData, np.ndarray]:
     return merge(parts), people, uvs
 
 
-def _gantry(track, area) -> MeshData:
-    """Start lights over the line."""
-    forward, out = track.tangent[0], track.normal[0]
-    left, right = track.w_left[0] + 2.5, track.w_right[0] + 2.5
+def _gantry(track, area) -> tuple[MeshData, list[MeshData]]:
+    """The start lights before the grid: all that stands there, and the reds of each column while they are on."""
+    s = (start_line(track) + GANTRY_M) % track.length
+    x, y, heading = track.pose_at(s)
+    centre, forward = np.array([x, y]), np.array([np.cos(heading), np.sin(heading)])
+    out = np.array([-forward[1], forward[0]])
+    right, left = (width + 2.5 for width in track.widths_at(s))
     if area and area.lane.side > 0:
-        left = area.gantry_foot(GANTRY_M, left)
+        left = area.gantry_foot(s, left)
     elif area:
-        right = area.gantry_foot(GANTRY_M, right)
-    centre = track.centre[0] + forward * GANTRY_M
+        right = area.gantry_foot(s, right)
     feet = centre + out * np.array([[left], [-right]])
     middle = (centre + out * (left - right) / 2)[None]
-    lamps = middle + out * (np.arange(5) - 2)[:, None] * 1.3 - forward * 0.5
+    panel, reds = lamp_panel(centre - forward * 0.5, forward)
     return merge([boxes(at(feet, 0), forward, (0.5, 7.4, 0.5), (0.35, 0.36, 0.40)),
-                  boxes(at(middle, 6.4), forward, (0.7, 1.4, left + right), (0.14, 0.15, 0.18)),
-                  boxes(at(lamps, 6.75), forward, (0.2, 0.7, 0.7), (0.95, 0.08, 0.05))])
+                  boxes(at(middle, 6.4), forward, (0.7, 1.4, left + right), (0.14, 0.15, 0.18)), panel]), reds
 
 
 def _scatter(track, site, rng, count, near, far, radius) -> np.ndarray:

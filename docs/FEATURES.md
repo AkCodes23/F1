@@ -514,6 +514,7 @@ They read the simulation and never write to it: the same race with and without t
 | What | Where | Key | Marks |
 |---|---|---|---|
 | Sound made while you watch, no recordings: engine at three firings a turn (V6 four-stroke [R]), turbo and motor whine, gear changes, tyres, kerbs, gravel, wind, wheel guns, other cars with distance and Doppler at 343 m/s [P] | `viewer/sound_bank.py` (loops), `sound_mix.py` (what is heard), `sound.py` (speakers) | `N`, `[`, `]` | loudness and timbre [E] |
+| Start lights on the gantry before the grid, and as a panel at the top; then the reaction time of the followed car. Times from `race/starts.py` [R], shape of the lamps [E] | `viewer/start_lights.py` | - | - |
 | Track map: cars in team colours, sectors, pit lane, yellow flags, safety car | `viewer/track_map.py` | `O` | - |
 | Steering wheel, rev lights, pedals, ERS, delta, tyres; on board or while you drive | `viewer/cockpit.py` | `I` | wheel turns 10 times as far as the front wheels [E]; lights end at 11,700 rpm, where the car changes up [M] |
 | Season: calendar and both tables, one JSON file, the FIA points of `race/points.py` [R] | `viewer/season_race.py`, `season_panel.py`; `--season [FILE]` | `Y` | - |

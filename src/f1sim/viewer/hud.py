@@ -8,13 +8,14 @@ from f1sim.track.road import reference_lap
 
 from . import cameras, style
 from .cockpit import Cockpit
-from .controls import Banner, CircuitMenu, Notice, Toolbar
+from .controls import Banner, CircuitMenu, Notice, StartSignal, Toolbar
 from .driver_panel import DriverPanel
 from .key_help import KeyHelp
 from .keys import driving_hint, works
 from .pitwall import TOP, PitWall
 from .season_panel import SeasonPanel
 from .session import HumanSession
+from .start_lights import signal
 from .timing import OUT, PIT, RACING, Row, announcement, at_rest, clock, lap_text, rows_of
 from .tower import Tower
 from .track_map import TrackMap
@@ -40,6 +41,7 @@ class Hud:
         self._make_controls()
         self.menu = CircuitMenu(circuits, session.sim.names[0], view.move_to)
         self.banner, self.loading = Banner(), Notice("loading", 0.4, 30)
+        self.start = StartSignal()
         self.hint = Notice("hint", 0.64, 20)
         self.radio = Notice("radio", 0.7, 22)
         self.pole = reference_lap(session.sim.names[0], session.sim.car)
@@ -125,7 +127,7 @@ class Hud:
     @property
     def panels(self) -> list[Panel]:
         """From the one on top to the one at the back."""
-        return [self.loading, self.hint, self.radio, self.menu, self.help, self.season, *([self.weather] if self.weather else []), self.banner, self.bar, self.wall,
+        return [self.loading, self.hint, self.radio, self.menu, self.help, self.season, *([self.weather] if self.weather else []), self.start, self.banner, self.bar, self.wall,
                 self.cockpit, self.driver, self.map, self.tower]
 
     def refresh(self, force: bool = False) -> None:
@@ -143,6 +145,10 @@ class Hud:
             self._kept = getattr(session, "kept", False)
             if self.season.visible and hasattr(session, "outlook"):
                 self.season.say(session.outlook)
+        start = signal(session, view.followed)
+        self.start.show(start)
+        if start:       # in the same place, and it says the same in words
+            self.banner.show("", "")
         self._show_driver()
         self.wall.refresh(view.followed, force)
         heard = session.radio_line(view.followed) if hasattr(session, "radio_line") else ""

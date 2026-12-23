@@ -19,6 +19,7 @@ from .particles import Particles
 from .pit_area import pit_area
 from .safety_car import SafetyCar
 from .scenery import casters
+from .start_lights import signal
 from .sun_map import SunMap
 from .themes import THEMES
 from .trackside import barrier_distances
@@ -37,6 +38,7 @@ class Stage:
         self.state, self.safety_car = CarState(view.sim), SafetyCar(view)
         self.operator = Operator(self._towers(entities))
         self.helicopter = Helicopter()
+        self._reds = [e for e in entities if e.name.startswith("start light ")]
         self._entities, self._seen = entities, (None, None)
         self._shadows = self._sun = self.particles = None
         self._outfit()
@@ -97,6 +99,7 @@ class Stage:
     def draw(self, pose, blend: float, dt: float) -> None:
         """After the cars were placed and the camera was pointed."""
         self.safety_car.draw(blend, dt)
+        self._light_start()
         shot, followed = self.view.shot, pose[self.view.followed]
         eye, target = np.array(shot.position), np.array([followed[0], followed[2], followed[1]])
         down, turn = np.radians(shot.rotation[:2])
@@ -105,6 +108,13 @@ class Stage:
         if self._sun:
             self._sun.show(eye if np.linalg.norm(target - eye) < 80 else target - way * 60, way)
         self.particles.draw(pose, eye, dt, 70.0 / shot.fov)
+
+    def _light_start(self) -> None:
+        now = signal(self.view.session, self.view.followed)
+        for k, lamp in enumerate(self._reds):
+            lit = now is not None and k < now[0]
+            if lamp.visible != lit:
+                lamp.visible = lit
 
     def _throw_shadows(self, pose, middle) -> None:
         last = np.full((1, 6), NOWHERE * 2) if self.safety_car.pose is None else self.safety_car.pose[None]
