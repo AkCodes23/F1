@@ -147,6 +147,7 @@ class Hud:
                 self.season.say(session.outlook)
         start = signal(session, view.followed)
         self.start.show(start)
+        self.tower.on_grid(bool(start and start[0]))
         if start:       # in the same place, and it says the same in words
             self.banner.show("", "")
         self._show_driver()

@@ -16,6 +16,7 @@ VIEWS = (ONBOARD, CHASE, TRACKSIDE, HELICOPTER)
 ONBOARD_AT, ONBOARD_DOWN_DEG, ONBOARD_FOV, ONBOARD_NEAR_M = (0.0, 1.12, -0.17), 8.0, 84.0, 0.12
 CHASE_BACK_M, CHASE_UP_M, CHASE_AIM_UP_M, CHASE_FOV = 9.0, 3.0, 1.0, 75.0
 CHASE_TURN_RATE = 6.0      # 1/s, how quickly the camera swings behind the car
+WIDEST = 16 / 9            # shape of the window up to which a view keeps its angle across
 FAR_NEAR_M = 0.5           # nearest thing drawn in the other views
 PICK_LENGTH_M = 2.6        # half a car: how far from its middle a click still hits it
 PICK_AT_LEAST = 0.018      # the same on screen, in heights of the window, for cars far away
@@ -60,6 +61,13 @@ def chase(pose, yaw: float) -> Shot:
     position = (x - CHASE_BACK_M * np.cos(yaw), height + CHASE_UP_M - CHASE_BACK_M * climb, y - CHASE_BACK_M * np.sin(yaw))
     down = np.degrees(np.arctan2(CHASE_UP_M - CHASE_AIM_UP_M - CHASE_BACK_M * climb, CHASE_BACK_M))
     return Shot(tuple(map(float, position)), (float(down), float(90 - np.degrees(yaw)), 0.0), CHASE_FOV, FAR_NEAR_M)
+
+
+def for_window(shot: Shot, aspect: float) -> Shot:
+    """A wider window shows more at both sides, instead of less at the top, where the lights of a start hang."""
+    if aspect <= WIDEST:
+        return shot
+    return shot._replace(fov=float(2 * np.degrees(np.arctan(np.tan(np.radians(shot.fov) / 2) * aspect / WIDEST))))
 
 
 def car_axes(heading: float, climb: float, lean: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

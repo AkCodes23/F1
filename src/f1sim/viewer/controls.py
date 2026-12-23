@@ -11,7 +11,8 @@ from .widgets import Label, Panel, Shape
 BAR_H, GROUP_GAP, TOP_LAYER = 40.0, 8.0, 40
 MENU_COLUMNS, CELL_W, CELL_H = 3, 330.0, 44.0
 BANNER_H, BANNER_Y = 46.0, 92.0
-START_LAMP_R, START_LAMP_STEP, START_H, START_TEXT_H = 23.0, 62.0, 74.0, 34.0
+START_LAMP_R, START_LAMP_STEP, START_H, START_TEXT_H = 18.0, 50.0, 62.0, 34.0
+START_ASIDE = 255.0       # dp from the middle: the lamps on the gantry are left of it, from every place on every grid (test_start_lights.py)
 LAMP_OFF, LAMP_ON = (0.17, 0.05, 0.05, 1.0), (1.0, 0.09, 0.06, 1.0)
 BANNERS = {"flag": (style.AMBER, style.DARK_TEXT), "green": (style.GREEN, style.DARK_TEXT), "penalty": (style.RED, style.PAPER)}
 
@@ -99,11 +100,12 @@ class Banner(Panel):
 
 
 class StartSignal(Panel):
-    """The five lights of a start, large enough to see from the back of the grid, and what is said after they went out."""
+    """The five lights of a start, large enough to see from the back of the grid, and what is said after they went out. It
+    hangs beside the gantry, never over it."""
 
     def __init__(self):
         width = COLUMNS * START_LAMP_STEP + 2 * style.PAD
-        super().__init__("start signal", (0.5, 0), (-width / 2, BANNER_Y), (width, START_H), TOP_LAYER - 9)
+        super().__init__("start signal", (0.5, 0), (START_ASIDE, BANNER_Y), (width, START_H), TOP_LAYER - 9)
         self._shown: tuple[int, str] | None = None
         self.visible = False
 

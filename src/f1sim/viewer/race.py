@@ -212,9 +212,9 @@ class RaceView(Entity):
             self.yaw = own[3]
         self.yaw += (own[3] - self.yaw) * min(1.0, cameras.CHASE_TURN_RATE * dt)
         if self.view == cameras.ONBOARD:
-            shot = cameras.onboard(own)
+            shot = cameras.for_window(cameras.onboard(own), window.aspect_ratio)
         elif self.view == cameras.CHASE:
-            shot = cameras.chase(own, self.yaw)
+            shot = cameras.for_window(cameras.chase(own, self.yaw), window.aspect_ratio)
         else:
             shot = self.stage.shot(pose, dt)
         self.point(shot)

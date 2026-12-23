@@ -26,7 +26,7 @@ class Tower(Panel):
         self.head = HEAD if tall else RACE_HEAD
         self._height = self.head + n_cars * self.row_h + FOOT
         super().__init__("tower", (0, 0), (style.EDGE, style.EDGE), (WIDTH, self._height))
-        self.view, self._shown = "gaps", None
+        self.view, self._kept, self._shown = "gaps", None, None   # kept: the columns to go back to after a start
         self._y = None  # where each car's row is drawn
         self._slots = np.zeros(n_cars)
         self._todo: list[tuple[Row, bool]] = []
@@ -57,7 +57,20 @@ class Tower(Panel):
         self.rows = [_RowView(self, c, frame) for c in range(len(self._slots))]
 
     def change_columns(self) -> None:
-        self.view = NEXT_COLUMNS[self.view]
+        self._change_to(NEXT_COLUMNS[self.view])
+
+    def on_grid(self, waiting: bool) -> None:
+        """No columns while the lights of a start are on: nobody has a gap yet, and the lamps stay in sight beside the tower."""
+        if waiting and self._kept is None:
+            self._kept = self.view
+            self._change_to("grid")
+        elif not waiting and self._kept is not None:
+            kept, self._kept = self._kept, None
+            if self.view == "grid":     # else somebody has chosen other columns meanwhile
+                self._change_to(kept)
+
+    def _change_to(self, view: str) -> None:
+        self.view = view
         self._lay_out()
         self.show(*self._shown)
         self.advance(0.0, at_once=len(self.rows))
@@ -111,7 +124,7 @@ class _RowView:
         texts = (row.gap,) if self.tower.tall else cells(row, self.tower.view)
         for label, text in zip(self.figures, texts):
             label.set(text)
-        if not self.tower.tall:
+        if self.figures and not self.tower.tall:
             self.figures[0].set(texts[0], self._ahead_tint(row, chosen))
 
     def _draw(self, row: Row, chosen: bool) -> None:
@@ -168,7 +181,7 @@ class _RowView:
     def _trend(self, shape: Shape, row: Row, chosen: bool) -> None:
         """An arrow before the time to the car ahead: green and up while it shrinks, red and down while it grows."""
         way = _trend(row.closing)
-        if not way or row.status != "racing":
+        if not way or row.status != "racing" or "AHEAD" not in self.tower.edges:
             return
         x, y = self.tower.edges["AHEAD"] - COLUMN_W["AHEAD"] + 12, self.line
         tint = _readable(style.GREEN if way < 0 else style.RED, chosen)

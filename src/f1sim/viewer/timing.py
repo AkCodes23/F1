@@ -37,8 +37,8 @@ class Row(NamedTuple):
 
 
 BOARD = ("ahead", "closing", "last", "best", "age", "gained", "fastest", "personal_best", "drs")
-COLUMNS = {"gaps": ("AHEAD", "LEADER", "LAST LAP"), "laps": ("AHEAD", "LAST LAP", "BEST LAP"), "short": ("AHEAD",)}
-NEXT_COLUMNS = {"gaps": "laps", "laps": "short", "short": "gaps"}
+COLUMNS = {"gaps": ("AHEAD", "LEADER", "LAST LAP"), "laps": ("AHEAD", "LAST LAP", "BEST LAP"), "short": ("AHEAD",), "grid": ()}
+NEXT_COLUMNS = {"grid": "gaps", "gaps": "laps", "laps": "short", "short": "gaps"}
 _FIELD = {"AHEAD": "ahead", "LEADER": "gap", "LAST LAP": "last", "BEST LAP": "best"}
 WORDS = {PIT: "PIT", OUT: "OUT"}
 
@@ -46,7 +46,7 @@ WORDS = {PIT: "PIT", OUT: "OUT"}
 def cells(row: Row, view: str) -> tuple[str, ...]:
     """What the columns of a view say about a car. The first one tells when it is in the pits or out."""
     texts = ["" if name == "LEADER" and row.gap == "leader" else getattr(row, _FIELD[name]) for name in COLUMNS[view]]
-    if row.status in WORDS:
+    if row.status in WORDS and texts:
         texts = [WORDS[row.status], *("" if row.status == OUT or _FIELD[name] == "gap" else text
                                       for name, text in zip(COLUMNS[view][1:], texts[1:]))]
     return tuple(texts)

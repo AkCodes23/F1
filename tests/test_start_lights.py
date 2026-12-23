@@ -8,11 +8,12 @@ import pytest
 
 from f1sim.car.params import CARS
 from f1sim.race.full_race import full_race
-from f1sim.race.grid import starting_grid
+from f1sim.race.grid import start_line, starting_grid
 from f1sim.race.realism import Realism
 from f1sim.race.starts import Starts
 from f1sim.track.road import circuits, load_road
-from f1sim.viewer.landscape import _gantry
+from f1sim.viewer import cameras
+from f1sim.viewer.landscape import GANTRY_M, _gantry
 from f1sim.viewer.pit_area import pit_area
 from f1sim.viewer.start_lights import AFTER_S, COLUMNS, LAMP_R_M, lamp_panel, signal
 
@@ -57,9 +58,36 @@ def test_the_lights_hang_before_the_grid_of_every_circuit(name):
     grid = starting_grid(track)
     ahead = np.array([np.cos(grid.heading[0]), np.sin(grid.heading[0])])
     way = reds[2].vertices[:, [0, 2]].mean(axis=0) - (grid.x[0], grid.y[0])
-    assert 12 < way @ ahead < 25 and np.hypot(*way) < 27                           # just before the car on pole
+    assert 26 < way @ ahead < 38 and np.hypot(*way) < 40                           # just before the car on pole
     feet = gantry.vertices[gantry.vertices[:, 1] < 0.1][:, [0, 2]]
     assert len(feet) and not any(track.project(*foot).on_track for foot in feet)
+
+
+@pytest.mark.parametrize("shape", [4 / 3, 1.6, 16 / 9, 21 / 9, 32 / 9])
+def test_no_panel_lies_over_the_lamps(shape):
+    """From behind and on board every car on every grid. dp, from the top and from the middle of the window."""
+    pytest.importorskip("ursina")
+    from f1sim.viewer import style, tower
+    from f1sim.viewer.controls import BAR_H, START_ASIDE
+    from f1sim.viewer.terrain import drawn_height
+    car = CARS["f1-2025-calibrated"]
+    for name in circuits(car):
+        road = load_road(name, car)
+        track, grid, (height, _) = road.track, starting_grid(road.track), drawn_height(road)
+        slope, tilt = np.gradient(height, track.length / len(track.s)), np.tan(road.bank)
+        _, reds = _gantry(track, pit_area(track))
+        lamps = np.vstack([red.vertices for red in reds])
+        lamps = np.vstack([lamps, lamps + (0, 1.45, 0)])                           # the dark rows and the housing above them too
+        lamps[:, 1] += np.interp((start_line(track) + GANTRY_M) % track.length, track.s, height, period=track.length)
+        for c in range(len(grid.s)):
+            level, climb, lean = (np.interp(grid.s[c], track.s, a, period=track.length) for a in (height, slope, tilt))
+            pose = np.array([grid.x[c], grid.y[c], level + grid.lateral[c] * lean, grid.heading[c], climb, lean])
+            for shot in (cameras.chase(pose, pose[3]), cameras.onboard(pose)):
+                across, up, _ = (cameras.on_screen(lamps, cameras.for_window(shot, shape), shape)[0] * style.SCREEN_H).T
+                where = name, c, shape
+                assert style.SCREEN_H / 2 - up.max() > style.EDGE + BAR_H, where                         # below the buttons
+                assert across.max() < START_ASIDE, where                                                 # left of the panel
+                assert across.min() > style.EDGE + tower.BESIDE - shape * style.SCREEN_H / 2, where      # right of the tower
 
 
 WINDOW = """
@@ -74,8 +102,10 @@ while view.session.race.t < 0.3:
     lamps = [e.visible for e in view.stage._reds]
     assert len(lamps) == 5 and lamps == [k < starts.lights for k in range(5)], (view.session.race.t, lamps)
     assert view.hud.start.visible and not view.hud.banner.visible
+    assert (view.hud.tower.view == "grid") == (starts.lights > 0)
     seen.append(sum(lamps))
 assert set(seen) == {0, 1, 2, 3, 4, 5} and seen[-1] == 0
+assert view.hud.tower.view == "gaps"
 while view.session.race.t < 4:
     view.advance(0.05)
 assert not view.hud.start.visible
