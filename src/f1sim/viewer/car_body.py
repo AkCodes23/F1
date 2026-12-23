@@ -62,8 +62,8 @@ def engine_cover(d: Detail) -> Solid:
     hoop = [(-0.46, 0, 0.845, 0.115, 0.124, 0.25, 2.4, 2.0), (-0.30, 0, 0.865, 0.112, 0.112, 0.16, 2.5, 2.0),
             (-0.20, 0, 0.872, 0.106, 0.104, 0.105, 2.5, 2.2), (-0.185, 0, 0.872, 0.098, 0.096, 0.097, 2.5, 2.2)]
     parts = [body(cover, d.ring, _n(24, d, 6), PAINT), body(hoop, max(8, d.ring * 2 // 3), _n(7, d), PAINT, caps=(True, False)),
-             body([(-0.215, 0, 0.872, 0.097, 0.095, 0.096, 2.5, 2.2), (-0.186, 0, 0.872, 0.098, 0.096, 0.097, 2.5, 2.2)],
-                  max(8, d.ring * 2 // 3), 2, HOLE, caps=(True, False)),
+             body([(-0.30, 0, 0.872, 0.090, 0.088, 0.090, 2.5, 2.2), (-0.200, 0, 0.872, 0.097, 0.095, 0.096, 2.5, 2.2)],
+                  max(8, d.ring * 2 // 3), 2, HOLE, caps=(False, True)),
              plate([(-1.02, 0.70), (-0.70, 0.86), (-1.05, 0.885), (-2.02, 0.800), (-2.10, 0.755), (-2.05, 0.50), (-1.6, 0.56)][::-1],
                    0.0, 0.012, ACCENT)]
     if d.small:   # the bar in the intake, and the tailpipe
@@ -127,14 +127,14 @@ def helmet(d: Detail) -> list[Solid]:
 
 
 def halo(d: Detail) -> list[Solid]:
-    a = np.linspace(np.radians(200), np.radians(-20), 21 if d.small else 7)
+    a = np.linspace(np.radians(200), np.radians(-20), 27 if d.small else 9)
     hoop = np.column_stack([0.292 * np.cos(a), 0.855 - 0.045 * np.maximum(np.sin(a), 0), -0.02 + 0.60 * np.sin(a) * (1 - 0.10 * np.cos(a) ** 2)])
     hoop = np.vstack([(-0.255, 0.70, -0.36), hoop, (0.255, 0.70, -0.36)])
     sides = 10 if d.ring > 20 else 6 if d.small else 4
-    made = [rod(hoop, 0.042, 0.026, sides, CARBON, chord=(0, 0, 1)),
+    made = [rod(hoop, 0.026, 0.042, sides, CARBON, chord=(0, 1, 0)),
             rod([(0, 0.812, 0.60), (0, 0.745, 0.72), (0, 0.640, 0.86)], 0.034, 0.014, sides, CARBON)]
     if d.small:   # the fairing on top
-        made.append(rod(hoop[4:-4] + (0, 0.020, 0.012), 0.040, 0.012, 6, ACCENT, chord=(0, 0, 1)))
+        made.append(rod(hoop[4:-4] + (0, 0.020, 0.012), 0.012, 0.040, 8, ACCENT, chord=(0, 1, 0)))
     return made
 
 

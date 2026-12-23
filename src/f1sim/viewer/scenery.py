@@ -9,16 +9,16 @@ from panda3d.core import AntialiasAttrib, Filename, SamplerState, TransparencyAt
 from ursina import Entity, Mesh, Texture, Ursina, camera, color, scene, window
 from ursina.shaders import unlit_shader
 
-from f1sim.track.mesh import (MeshData, build_brake_boards, build_drs_lines, build_grid_boxes, build_roadside,
+from f1sim.track.mesh import (MeshData, build_brake_boards, build_drs_lines, build_grid_boxes,
                               build_rubber_groove, build_track_meshes, edge_heights)
 
 from . import foliage, quality, scene_light, textures, trackside
 from . import world_shader as made_of
 from .decals import sheet_texture
 from .landscape import Part, build_landscape
-from .pit_area import clear_kerbs, clear_posts, graded, pit_area
+from .pit_area import clear_kerbs, graded, pit_area
 from .pit_teams import box_teams, garage_signs
-from .runoff_ground import settled
+from .runoff_ground import settled, skirted
 from .terrain import Terrain, drawn_height
 from .themes import PAVEMENT, THEMES
 from .world_shader import sky_shader, world_shader
@@ -84,7 +84,6 @@ def draw_track(road, n_cars: int | None = None, line=None) -> list[Entity]:
     backdrop = _backdrop(track, theme, look, parts["hills"].mesh, terrain.mean)
     ground = of(to_entity(terrain.mesh), made_of.GROUND)
     solid = [ground, *_ovals(terrain, parts["shadows"].mesh, look), *_runoff(terrain, parts["runoff"].mesh), _road(track, *edge_heights(track, height, road.bank)),
-             to_entity(clear_posts(build_roadside(track, height)["posts"], area)),
              *_track_paint(road, height, area, line)]
     for name in ("stands", "barriers", "roofs", "bridge", "landmarks", "masts"):
         if len(parts[name].mesh.vertices):
@@ -117,7 +116,7 @@ def _ovals(terrain, mesh: MeshData, look) -> list[Entity]:
 def of(entity: Entity, kind: float, *numbers: float) -> Entity:
     """Tell the shader what a thing is made of, see world_shader.py."""
     entity.set_shader_input("matter", tuple([kind, *numbers, 0.0, 0.0, 0.0][:4]))
-    if entity.texture is None:
+    if not entity.model.hasTexture():
         entity.texture = _texture("grain")
     return entity
 
@@ -216,7 +215,7 @@ def _runoff(terrain, mesh) -> list[Entity]:
     """Gravel and asphalt on the ground, below the kerbs and lines."""
     if not len(mesh.vertices):
         return []
-    return [of(to_entity(settled(terrain.raised(mesh), terrain.at), RUNOFF_OFFSET), made_of.GROUND)]
+    return [of(to_entity(skirted(settled(terrain.raised(mesh), terrain.at)), RUNOFF_OFFSET), made_of.GROUND)]
 
 
 def _trackside(terrain, parts) -> list[Entity]:

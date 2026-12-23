@@ -24,8 +24,8 @@ PAN_S, ZOOM_S, SPEED_S = 0.18, 0.55, 0.35         # how softly a camera follows 
 STAY_M = 12.0                      # a camera keeps a car this much longer than its stretch, so that two do not flicker
 CELL_M = 3.0                       # of the map of what hides a car
 
-HELI_OUT_M, HELI_UP_M, HELI_FOV, HELI_TURN = 62.0, 46.0, 24.0, 0.035   # rad/s, how slowly it circles the car
-HELI_S = 1.3
+HELI_OUT_M, HELI_UP_M, HELI_FOV, HELI_TURN = 66.0, 52.0, 32.0, 0.035   # rad/s, how slowly it circles the car
+HELI_S = 0.8
 
 
 class Hiding:

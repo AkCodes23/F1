@@ -78,7 +78,7 @@ vec3 mirrored_sky(vec3 way, float blur, vec3 world) {   // what polished paint s
 }
 
 vec3 on_film(vec3 light) {   // exposure and the shoulder of a camera, to screen colours
-    vec3 x = light * flood.y * 0.92;
+    vec3 x = light * flood.y * 0.66;
     x = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
     x = pow(x, vec3(1.0 / 2.2));
     return clamp(mix(vec3(dot(x, vec3(0.30, 0.59, 0.11))), x, 1.12), 0.0, 1.0);
