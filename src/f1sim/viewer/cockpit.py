@@ -109,11 +109,11 @@ class Cockpit(Panel):
         shape.rect(-72, -66, 144, 14, SCREEN, 3)
         for x, y, tint in KNOBS:
             shape.disc(x, y, 8.5, SCREEN).disc(x, y, 6, style.mix(tint, SHELL, 0.25))
-        shape.rect(-3, -RADIUS + 16, 6, 14, style.RED)  # the mark at the top, to see how far it is turned
-        shape.node(self.wheel)
+        shape.rect(-4, -84, 8, 13, style.RED, 2)  # the mark at the top, to see how far it is turned
         step = 140 / LIGHTS
         for k in range(LIGHTS):
-            Shape().rect(-70 + k * step, -63, step - 2.5, 8, style.FAINT, 2).node(self.wheel)
+            shape.rect(-70 + k * step, -63, step - 2.5, 8, style.FAINT, 2)
+        shape.node(self.wheel)
         self.lights = [Shape().rect(-70 + k * step, -63, step - 2.5, 8, style.GREEN if k < 5 else style.RED if k < 10 else style.BLUE, 2).node(self.wheel)
                        for k in range(LIGHTS)]
         self._lit = LIGHTS

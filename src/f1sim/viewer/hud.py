@@ -78,7 +78,9 @@ class Hud:
 
     def _arrange_instruments(self) -> None:
         wheel = self._aboard not in self.swapped if self._aboard else self._aboard in self.swapped
-        self.cockpit.visible, self.driver.visible = wheel, not wheel
+        if wheel != self.cockpit.visible:
+            self.cockpit.visible, self.driver.visible = wheel, not wheel
+            self._show_driver()    # it stood still while the other one was shown
         shown = self.cockpit if wheel else self.driver
         self.map.place(self.tower.y + self.tower.size[1] if self.tower.visible else style.EDGE, self.wall.visible, (shown.x, shown.y), screen_width())
 
@@ -141,14 +143,17 @@ class Hud:
             self._kept = getattr(session, "kept", False)
             if self.season.visible and hasattr(session, "outlook"):
                 self.season.say(session.outlook)
-        now = session.telemetry.latest(view.followed)
-        if now:
-            row = next(row for row in self.rows if row.car == view.followed)
-            now = now if session.telemetry.live[view.followed] else at_rest(now)
-            (self.cockpit if self.cockpit.visible else self.driver).show(row, now, view.tints[view.followed], self._words(row))
+        self._show_driver()
         self.wall.refresh(view.followed, force)
         heard = session.radio_line(view.followed) if hasattr(session, "radio_line") else ""
         self.radio.show(f"Radio: {heard}" if heard else "")
+
+    def _show_driver(self) -> None:
+        view, telemetry = self.view, self.session.telemetry
+        if now := telemetry.latest(view.followed):
+            row = next(row for row in self.rows if row.car == view.followed)
+            now = now if telemetry.live[view.followed] else at_rest(now)
+            (self.cockpit if self.cockpit.visible else self.driver).show(row, now, view.tints[view.followed], self._words(row))
 
     def _side(self) -> str:
         """Beside the lap counter: your own laps while driving alone, else the real pole position's time."""

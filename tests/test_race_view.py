@@ -225,3 +225,82 @@ def test_an_empty_text_has_a_finite_place():
 
 def test_sessions_that_are_not_races_get_the_same_interface():
     run(PLAIN)
+
+
+PANELS = TOWER + """
+import hashlib
+from f1sim.race.control import SAFETY_CAR
+sessions = [RaceSession("Spielberg", cars=5, laps=3, seed=3) for _ in range(2)]
+view = RaceView(sessions[0], "", "")
+view.ignore = True
+for _ in range(40):
+    view.advance(0.05)
+hud = view.hud
+
+# every car has a dot where it is on the circuit, inside the map
+assert hud.map.visible and all(hud.map.dots)
+low, high = np.array([0, 0]), np.array(hud.map.size)
+for dot, place in zip(hud.map.dots, hud.map.fit(view.now[:, :2])):
+    assert np.allclose((dot.getX(), -dot.getY()), place, atol=2.0) and (place > low).all() and (place < high).all()
+assert hud.map.safety.isHidden()
+sessions[0].control._send_safety_car(sessions[0].race.distance)
+hud.map.advance()
+assert sessions[0].control.state == SAFETY_CAR and not hud.map.safety.isHidden()
+sessions[0].control.state = 0
+view.input("o")
+view.advance(0.05)
+assert not hud.map.visible
+view.input("o")
+
+# from on board there is a steering wheel, which turns with the front wheels: to the left is anticlockwise
+assert hud.driver.visible and not hud.cockpit.visible
+view.input("c")
+view.input("c")
+view.advance(0.05)
+assert view.view == "onboard" and hud.cockpit.visible and not hud.driver.visible
+view.before = view.now = view._snapshot()
+view.now[view.followed, 6] = view.before[view.followed, 6] = 0.1
+hud.advance(0.05)
+assert abs(hud.cockpit.wheel.getR() + 57.3) < 0.2
+shown = view.session.telemetry.latest(view.followed)
+assert hud.cockpit.gear.text == f"{shown['gear']:.0f}" and hud.cockpit.speed.text == f"{shown['speed']:.0f}"
+view.input("i")
+view.advance(0.05)
+assert hud.driver.visible and hud.driver.gear.text == hud.cockpit.gear.text
+
+# one large panel at a time, and Esc closes it; without a season file the panel says how to begin
+view.input("y")
+assert hud.season.visible
+view.input("h")
+assert hud.help.visible and not hud.season.visible
+view.input("escape")
+assert not hud.help.visible
+
+# sound: keys work without a device
+view.input("n")
+assert view.sound.muted and hud.loading.visible
+view.input("]")
+assert not view.sound.muted
+
+# all of it only looks: the same race without a window comes to the same place
+state = lambda s: hashlib.sha1(np.column_stack([s.sim.x, s.sim.y, s.sim.v]).tobytes()).hexdigest()
+plain = sessions[1]
+fresh = RaceSession("Spielberg", cars=5, laps=3, seed=3)
+again = RaceView(fresh, "", "")
+again.ignore = True
+for key in ("c", "t", "y", "y", "i", "o", "]"):
+    again.input(key)
+    for _ in range(20):
+        again.advance(0.05)
+        again.sound.listen(again, 0.05)
+while plain.race.t < fresh.race.t - 1e-9:
+    plain.step()
+assert state(plain) == state(fresh)
+app.step()
+"""
+
+
+def test_map_wheel_season_and_sound_follow_the_race_and_leave_it_alone(tmp_path, monkeypatch):
+    monkeypatch.setenv("F1SIM_SETTINGS", str(tmp_path / "viewer.json"))
+    monkeypatch.chdir(tmp_path)     # without a season file
+    run(PANELS)
