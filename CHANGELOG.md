@@ -4,14 +4,10 @@ All notable changes to F1 RL Sim are recorded here in reverse chronological orde
 
 ## [Unreleased]
 
-### Changed
-- New README pictures, film and charts made with 0.2.0. `tools/readme_pictures.py` and `tools/readme_charts.py` make them again for a later version.
-
-### Known faults
-- Rule-based drivers brake in the flat-out bend at about 1,050 m in Spielberg during races. Their practice (`sim/practice.py`) lowers the grip of a bend when the next corner goes wrong, whatever was tried in the bend itself. Other circuits are probably affected.
-
 Planned:
 
+- Fix the practice step of the rule-based driver (see the known gaps of 0.2.0) and measure every circuit again.
+- Car engineering: aerodynamics, brakes and power unit.
 - Retrain all six active RL algorithms across 12 circuits on Modal so models drive without falling back to rules on unseen tracks.
 - Follow the opt-in car physics roadmap in `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md` and RL roadmap in `docs/CLOUD_RL_PLAN_2026-12-21.md`.
 
@@ -30,7 +26,7 @@ New physics applies to `f1-2025-calibrated` and the new `f1-2026`. `f1` and `f1-
 - Single brake discs with telemetry.
 - Opt-in effects: fuel that moves the weight (`fuel_tank`), damage on the side that was hit (`sided_damage`), body roll over a kerb (`body_roll`) and lock-ups (`Realism(lock_ups=True)`).
 - `tools/check_power.py`, `tools/fit_tyre_roads.py` and `tools/lapping_study.py`.
-- A 30 fps video of a Spielberg race in the README (`docs/images/race-pov-battle.mp4`).
+- README pictures of night races, the helicopter camera and the onboard view, and a 20 s film of Spielberg, Sakhir and Singapore (`docs/images/race-pov-battle.mp4`). `tools/readme_pictures.py` and `tools/readme_charts.py` make the pictures, the film's frames and the charts again.
 
 ### Changed
 - Downforce and load sensitivity follow published figures, and tyre friction is fitted again (x 0.85). Ideal laps on 23 circuits are 1.3% faster than real ones, against 3.4% in 0.1.0. Slow corners are 6% too fast, against 13%.
@@ -41,6 +37,7 @@ New physics applies to `f1-2025-calibrated` and the new `f1-2026`. `f1` and `f1-
 - Drivers dive for a corner from 0.12 s behind instead of 0.26 s, which never worked. A car on a flat tyre drives home at 45 m/s at most.
 - Races of rule-based drivers need 30 to 40% less processor time, with identical results.
 - `tools/race_trace.py` and `tools/race_event_log.py` use 16 cars by default.
+- All other README pictures show this version. The lap chart, circuit overview and architecture diagram are SVG files drawn from the simulator.
 
 ### Fixed
 - Slow cars crossed the road in front of a car that was lapping them, or returned to the racing line too early (`race/closing.py`).
@@ -54,6 +51,7 @@ New physics applies to `f1-2025-calibrated` and the new `f1-2026`. `f1` and `f1-
 - Tests that need private lap data are skipped when it is missing, and `pytest` starts from a clean clone.
 
 ### Known gaps
+- Rule-based drivers brake to about 255 km/h in races in a bend at Spielberg (about 1,050 m) that is flat out at over 300. Their practice (`sim/practice.py`) lowers the grip of a bend when the next corner goes wrong, whatever was tried in the bend itself. Other circuits are probably affected.
 - Slow corners are too fast, most of all at Sakhir. The hardest braking is 7% too weak.
 - Cars overtake 1.4 times per 100 car-laps, against 3.2 in real races.
 - Las Vegas cannot be raced, and banking is incomplete.
