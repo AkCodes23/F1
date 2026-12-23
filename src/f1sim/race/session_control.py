@@ -188,6 +188,7 @@ class SessionDrivers(ModelDrivers):
 
     def __init__(self, race, control: SessionControl, policies, **options):
         super().__init__(race, control, policies, **options)
+        self.lessons = None      # learnt in practice; each slide of a lap at the limit would only make the next one slower (lessons.py)
         self.orders = LetThemBy(self)
         self.way, self.warm_up = ClearingOff(self), Warming(self)
 
@@ -216,10 +217,6 @@ class SessionDrivers(ModelDrivers):
 
     def _follow(self, c: int, others: np.ndarray, ahead: np.ndarray) -> float:
         return super()._follow(c, self._in_the_way(c, others), ahead)
-
-    def _undisturbed(self, ahead: np.ndarray) -> np.ndarray:
-        """Only a lap against the clock teaches anything about how fast a corner can be taken (lessons.py)."""
-        return super()._undisturbed(ahead) & (self.control.mode == PUSH)
 
     def _keep_on_road(self, v: np.ndarray) -> None:
         self.expert.aside = self.expert.aside + self.warm_up.aside

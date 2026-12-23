@@ -18,17 +18,17 @@ from f1sim.race.full_race import full_race
 from f1sim.race.points import QualifyingFormat
 from f1sim.race.qualifying import QualifyingContest
 from f1sim.race.realism import Realism
-from f1sim.race.roster import driver_gaps, line_up
+from f1sim.race.roster import line_up
+from f1sim.race.team_weekend import FINAL_CARS, PACE, team_pace
 from f1sim.race.weekend import Qualifying
 
 REAL = {"p8": 0.79, "p16": 1.75, "q1_p8": 0.64, "q1_p12": 0.87, "q1_p16": 1.48, "step12": -0.37, "step23": -0.18}
-PACE, PACE_WORTH = 0.985, 0.26     # share of the grip of the fastest driver; % of a lap per % of it, driven on 23 circuits [M]
 
 
 def contest(track: str, seed: int, share: float, teams: bool = True) -> dict:
     race = full_race(track, 16, 40, seed=seed, realism=Realism(form=True, blue_flags=True, team_cars=teams))
-    session = Qualifying(range(16), QualifyingFormat(final_cars=8).scaled(share))
-    pace = PACE - (driver_gaps(16) / 100 / PACE_WORTH if teams else 0.0) * np.ones(16)
+    session = Qualifying(range(16), QualifyingFormat(final_cars=FINAL_CARS).scaled(share))
+    pace = team_pace() if teams else np.full(16, PACE)
     begun = time.time()
     q = QualifyingContest(race, session, pace=pace, seed=seed)
     q.run()
