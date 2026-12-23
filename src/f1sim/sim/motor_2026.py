@@ -25,6 +25,7 @@ from .telemetry import Channel
 
 FULL = 0.98            # pedal above which the throttle counts as fully open
 SPARE = 0.5            # share of the motor's power that a bend taken at part throttle gives back, for the plan only [E]
+LIGHT_PRESS = 0.05     # share of the pedal: the least that counts as braking
 SETTLES = 6            # rounds until speed and plan fit each other
 
 
@@ -109,6 +110,16 @@ class Motor2026(Effect):
         state.fuel[:] = np.maximum(state.fuel - burnt, 0.0)
         state.charge[:] += stored
         state.harvested[:] += stored
+        self._ease_cold_discs(sim, actions)
+
+    def _ease_cold_discs(self, sim, actions: np.ndarray) -> None:
+        """The motor does most of the rear braking, which leaves the rear discs too cold to bite. What it brakes needs no bite:
+        only the rest of the rear braking follows the discs, here and as the driver feels it for the next step [P]."""
+        p, state, out = sim.condition.car_params[0], sim.condition.state, sim.condition.outputs
+        demand = np.maximum(-actions[:, 1], LIGHT_PRESS) * sim.car.brake_force * (1 - sim.car.brake_front)
+        room = np.clip(np.minimum(p.store_capacity - state.charge, p.harvest_limit - state.harvested) / p.ers_taper, 0, 1)
+        motor = np.minimum(ELECTRIC_W * room / np.maximum(sim.v, 1.0) / demand, 1.0)
+        out.brake_rear[:] = motor + (1 - motor) * out.brake_rear
 
     def channels(self) -> tuple[Channel, ...]:
         return (Channel("motor_2026", "ERS", "kW", "electric power at the motor, below zero while the engine recharges the store",

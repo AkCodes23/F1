@@ -197,7 +197,7 @@ def parts(line, speed: np.ndarray) -> np.ndarray:
 def practised(name: str, car, line, conditions, driver, world: World = World(), folder: Path = FOLDER) -> np.ndarray:
     """The share of the grip at every point of the line, from `folder` if it has been driven before."""
     practice = Practice(name, car, line, conditions, driver, world)
-    version = (VERSION, "with all effects") if isinstance(car, Car2026) else VERSION
+    version = (VERSION, "rear brakes that need no warmth") if isinstance(car, Car2026) else VERSION
     what = repr((version, world, TRIES, CARS_OUT, type(car).__name__, car)).encode() + line.points.tobytes()
     file = Path(folder) / f"{name}-{hashlib.sha256(what).hexdigest()[:16]}.json"
     try:
