@@ -60,6 +60,10 @@ Throughput on 64 cars at Spielberg (`f1-2025-calibrated`, 50 warmup steps, 3 run
 - Default effects: **138,050.6 car-steps/s**
 - With `split_yaw=True` and `dirty_air_heating=True`: **139,595.2 car-steps/s**
 
+On one processor core (2026-12-23, shared cloud machine, processor time, `all_effects(corrected=True)`): 127,000 with 64 cars, 37,400 with 16,
+37,900 with 16 and every opt-in effect. A race of 16 rule-based drivers with contacts, pits and race control: about 3,500; two thirds of that time
+are the drivers.
+
 Any new physics effect must keep the full car at or above 25,000 car-steps/s and within 25% of the default baseline.
 
 ## Test markers
