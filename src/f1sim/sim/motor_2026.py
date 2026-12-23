@@ -8,7 +8,7 @@
   * if that is not enough, where help is worth least, at the ends of the straights, the engine recharges the store at
     full throttle for a few seconds;
   * the wings open wherever a straight lasts over 3 s, for every car.
-In a race the car would also defend and attack with its store; nothing here decides that. The effect takes the place of PowerUnit's ERS modes,
+How much of the store to keep, and when to attack with `override`, is the driver's choice (race/battery.py). The effect takes the place of PowerUnit's ERS modes,
 whose plans assume 120 kW: leave PowerUnit in "auto".
 """
 from __future__ import annotations
@@ -79,17 +79,17 @@ class Motor2026(Effect):
             cost, clip, income[i] = ideal_lap(track, sim.car, p, zones)[3]
             sim._drs[i], sim._drs[i, : len(zones)] = False, zones
             self._cost[i, : len(cost)], self._clip[i, : len(clip)] = cost, clip
-        self._budget = Budget(income[sim.track_id], np.full(n, p.store_capacity), np.full(n, p.deploy_limit))
+        self.budget = Budget(income[sim.track_id], np.full(n, p.store_capacity), np.full(n, p.deploy_limit))
         self.motor_w, self.clip_w, self.spare_w = np.zeros((3, n))    # W: drives, taken at full throttle, taken in bends
 
     def renew(self, sim, c: int) -> None:
-        self._budget.renew(c, sim.condition.state.charge[c])
+        self.budget.renew(c, sim.condition.state.charge[c])
         self.motor_w[c] = self.clip_w[c] = self.spare_w[c] = 0.0
 
     def before(self, sim, cond: np.ndarray, actions: np.ndarray) -> None:
         state, at = sim.condition.state, (sim.track_id, sim.near)
-        self._budget.update(sim.laps, state.deployed, state.charge)
-        planned = (self._cost[at] <= self._budget.joules) | self.override
+        self.budget.update(sim.laps, state.deployed, state.charge)
+        planned = (self._cost[at] <= self.budget.joules) | self.override
         share = np.where(planned, electric_limit(sim.v, self.override) / ELECTRIC_W, 0.0)
         sim.wearing.limit_deployment(cond, share)
         self.motor_w = np.clip(2 * actions[:, 1] - 1, 0, 1) * share * sim.condition.outputs.ers_available

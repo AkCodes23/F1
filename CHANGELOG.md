@@ -9,6 +9,7 @@ All notable changes to F1 RL Sim are recorded here in reverse chronological orde
 - Thin air cools the engine and the brake discs less (`Weather.cooling`): 20% less in Mexico City. Teams open the bodywork to make up for it, which costs up to 1.5% more drag. `f1-2025-calibrated` only.
 - A side wind carries slipstream and dirty air off the line of the car ahead (`race/wake.py`, `Race.wake_wind`). `f1-2025-calibrated` only.
 - Start lights in the race window: five columns of lamps on the gantry come on a second apart and go out together, for the start and for a restart after a red flag. A panel at the top shows the same lights from every view, then the reaction time of the car you follow (`viewer/start_lights.py`). No panel covers the lamps from behind or on board any car on the grid; for that the timing tower has no columns of gaps until the lights go out.
+- Rule-based drivers manage their battery (`race/battery.py`): about half full in free air, spent down to 20% in a fight and slowly filled again, and empty at the flag. Before, cars carried it round 75 to 85% full. `f1-2025-calibrated` and `f1-2026` only.
 
 ### Changed
 - The start gantry stands 28 m after the start line, before the car on pole. It stood at the finish line, which at 18 circuits lies up to 323 m behind the front of the grid.

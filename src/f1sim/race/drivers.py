@@ -20,6 +20,7 @@ from f1sim.sim.limit_plan import edges
 from f1sim.sim.practice import World
 from f1sim.sim.weather import Sky
 
+from .battery import BatteryUse
 from .braking import BrakingRoom, slowest
 from .closing import Closing
 from .easing import EDGE_ROOM_M, Easing, Held, keep_on_road
@@ -89,6 +90,7 @@ class RaceDrivers(PathChoice):
         self.lessons = Lessons(n, self._corners.starts, self.paths.length) if len(self._corners.starts) > 1 else None
         self._defends = np.zeros(n, dtype=np.int64)  # the path a car took to defend, until the corner is behind it
         self._boost, self._chasing = Boost(race.sim, self._style), np.zeros(n, dtype=bool)
+        self._battery = BatteryUse(race) if self.expert.hands else None
         self._stranded, self._parking = np.zeros(n, dtype=bool), np.zeros(n, dtype=bool)
         self._attacks = np.zeros(n, dtype=bool)  # out of the slipstream beside a slower car
         self._luck, self._alert = np.random.default_rng([race.seed, 1]), np.ones(n, dtype=bool)
@@ -130,6 +132,8 @@ class RaceDrivers(PathChoice):
                                        np.inf if self._closing is None else self._closing.nurses(c))
             grip[c] *= self._air(c, others, ahead[c]) * (self._style.dare if self._chasing[c] or self._attacks[c] else 1.0)
         self._boost.use(self._chasing)
+        if self._battery:
+            self._battery.update(self._chasing)
         self._joining &= np.abs(expert.offset) > JOINED_M
         grip = np.where(self._joining, grip * JOINING_CARE, grip)
         expert.brakes = self._brakes()
