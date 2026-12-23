@@ -20,7 +20,7 @@ from .settings import load_settings, save_settings
 from .sound_bank import sound_files
 from .sound_mix import CarSound, Ear, Mixer, Voice, guns
 
-ABOARD = {cameras.ONBOARD: 1.0, cameras.CHASE: 0.75, cameras.TRACKSIDE: 0.0}
+ABOARD = {cameras.ONBOARD: 1.0, cameras.CHASE: 0.75, cameras.TRACKSIDE: 0.0, cameras.HELICOPTER: 0.0}
 VOLUME_STEP, FIRST_VOLUME = 0.1, 0.7
 FAST_RATE, FAST_LEVEL = 2, 0.35      # playback faster than this is a blur: quieter
 HALF_TRACK_M = 0.8                   # from the middle of the car to the middle of a tyre

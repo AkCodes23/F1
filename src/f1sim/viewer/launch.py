@@ -10,7 +10,7 @@ from panda3d.core import ClockObject
 from f1sim.car.params import CARS
 from f1sim.track.road import circuits
 
-from . import cameras
+from . import cameras, quality
 from .curves import LearningCurves
 from .replay import ReplayWriter
 from .scenery import open_window, save_png
@@ -27,6 +27,7 @@ def parser(description: str) -> argparse.ArgumentParser:
     parser.add_argument("--screenshot", type=Path, help="simulate --after seconds off-screen, save a PNG and exit")
     parser.add_argument("--after", type=float, default=10.0)
     parser.add_argument("--view", choices=cameras.VIEWS, default=cameras.CHASE, help="where the camera is at the start")
+    parser.add_argument("--quality", choices=list(quality.LEVELS), default=quality.STANDARD, help="of the picture; low for a weak laptop (Q changes it)")
     parser.add_argument("--log", type=Path, metavar="FOLDER", help="write every telemetry sample to CSV files here")
     parser.add_argument("--record", type=Path, metavar="FILE", help="also write a replay, such as out/race.f1replay")
     return parser
@@ -47,6 +48,7 @@ def run(args, session, prefix, help_text) -> None:
 
     title = prefix + title_of(args)
     atexit.register(lambda: session.telemetry.close())  # whichever circuit is open by then
+    quality.choose(args.quality)
     app = open_window(title, offscreen=bool(args.screenshot))
     view = RaceView(session, prefix, help_text)
     view.set_view(args.view)

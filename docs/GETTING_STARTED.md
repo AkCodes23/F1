@@ -81,7 +81,8 @@ uv run python -m f1sim.viewer.grand_prix --season seasons/first.json
 | --- | --- |
 | `Tab` | Switch the followed car |
 | `Left click` on a car | Jump into its onboard camera |
-| `C` | Cycle camera view (chase, onboard, trackside) |
+| `C` | Cycle camera view (chase, television, helicopter, onboard) |
+| `Q` | Picture quality: low, medium, high (`--quality` sets it at the start) |
 | `T` | Toggle the pit-wall telemetry panel |
 | `P` | Next telemetry page |
 | `1` to `0` | Jump directly to a telemetry page tab |

@@ -502,3 +502,29 @@ They read the simulation and never write to it: the same race with and without t
 
 Without an audio device the window is silent and otherwise the same. `tools/render_sound.py` writes a WAV and compares its spectrum with rpm / 60 x 3.
 The other sessions of a round run in a thread of the same process, so frames are slower meanwhile; at a circuit where the driver has not practised yet it takes minutes.
+
+## The race window as television (2026-12-23)
+Pictures only: no physics, no reward and no driver depends on them, and `tests/test_race_picture.py` checks that a race
+with and without a window is the same to the last bit. Light, colours, camera places and distances are set by eye [E].
+
+- **Car** (`viewer/car_body.py`, `car_shape.py`, `car_paint.py`): 5.6 m long, 2.0 m wide, 3.6 m between the axles [R], four
+  elements in front, two behind. One mesh for all cars in three levels of detail; the shader turns wheels, opens the DRS flap,
+  drops a lost nose, lets hot discs glow (`car_state.py`) and paints emblem, name and number where `decals.py` says.
+- **Safety car** (`safety_car.py`): where `race/control.py` has it, orange lights on until it is called in [R B5.13.6], then
+  into the pit lane. No maker's shape or name.
+- **Cameras** (`C`): chase, television, helicopter, onboard. `tv_cameras.py` puts a tower behind the barrier for every 130 to
+  330 m of road, outside bends and where nothing stands in between; it pans, zooms and cuts to the next. Invented places [E].
+- **Light** (`race_day.py`, `look.py`, `scene_light.py`): the sun stands as it did 30 minutes into the 2025 race [P]. Sakhir,
+  Jeddah, Singapore, Las Vegas and Lusail are dark and floodlit, Yas Marina is at dusk. Two maps of shadows: cars, and
+  what stands still (`sun_map.py`, drawn again every 45 m).
+- **Surfaces** (`world_shader.py`): grain, patches and seams from one texture; rubber lies round the racing line at the
+  height of the road (`tests/test_road_picture.py`). Lamps are mirrored in a wet road.
+- **Smoke, dust, sparks** (`particles.py`): from locked or sliding tyres, cars beside the road and a grinding plank.
+- **Quality** (`--quality low|medium|high`, `Q`, `quality.py`): low has no shadow maps and no second pass. Anti-aliasing and
+  the number of trees change with the next circuit.
+
+Spielberg, 16 cars, chase view, [M] on a processor only: before 51 draw calls and 413,000 triangles in sight, 0.17 ms of
+Python per frame for `RaceView.draw`; now 43 to 44 calls, 308,000 (low) to 356,000 triangles, 0.6 to 0.8 ms. The passes for
+shadow maps are not in these counts. **Frames per second on a real graphics card are not measured**; drawn by the processor,
+low takes about as long as before (0.4 s at 960 x 540 from behind a car), medium and high 6 to 8 times as long there and
+over 20 times from a television camera, so a machine without a graphics card needs low.

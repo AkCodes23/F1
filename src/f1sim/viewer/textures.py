@@ -21,27 +21,14 @@ def _image(rgb) -> Image.Image:
     return Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8), "RGB")
 
 
-def asphalt() -> Image.Image:
-    """Across the image is across the road; the two darker grooves are where tyres run."""
+def grain() -> Image.Image:
+    """What roughens every surface, seamless, for world_shader.py: red fine and long like blades or streaks, green round
+    like stones, blue soft and patchy."""
     rng = np.random.default_rng(1)
-    across = np.linspace(0, 1, SIZE)
-    groove = sum(np.exp(-(((across - c) / 0.09) ** 2)) for c in (0.36, 0.64))
-    tone = 0.33 + 0.028 * _noise(rng, 0.7) + 0.012 * _noise(rng, 14) - 0.065 * groove[None, :]
-    return _image(tone[..., None] * np.array([1.0, 1.0, 1.03]))
-
-
-def paving() -> Image.Image:
-    """Asphalt without grooves, for the pits; vertex colours make it lighter where there is concrete."""
-    rng = np.random.default_rng(5)
-    tone = 0.31 + 0.028 * _noise(rng, 0.7) + 0.014 * _noise(rng, 18)
-    return _image(tone[..., None] * np.array([1.0, 1.0, 1.03]))
-
-
-def ground() -> Image.Image:
-    """Neutral mottling; the vertex colour decides whether it is grass or sand."""
-    rng = np.random.default_rng(2)
-    tone = 0.86 + 0.07 * _noise(rng, 1.0) + 0.05 * _noise(rng, 6) + 0.04 * _noise(rng, 30)
-    return _image(np.repeat(tone[..., None], 3, axis=2))
+    blades = 0.62 * _noise(rng, (1.6, 0.5)) + 0.45 * _noise(rng, 0.7) + 0.35 * _noise(rng, (5, 2))
+    stones = 0.75 * _noise(rng, 1.1) + 0.45 * _noise(rng, 0.5) + 0.25 * _noise(rng, 4)
+    patches = 0.55 * _noise(rng, 34) + 0.45 * _noise(rng, 13) + 0.35 * _noise(rng, 5) + 0.12 * _noise(rng, 1)
+    return _image(0.5 + 0.17 * np.stack([layer / layer.std() for layer in (blades, stones, patches)], axis=2))
 
 
 def facade() -> Image.Image:

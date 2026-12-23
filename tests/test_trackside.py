@@ -95,7 +95,7 @@ def test_trees_and_stands_stand_behind_the_catch_fence(name):
     parts = build_landscape(track, name)
     distances = barrier_distances(track, BARRIER_M)
     for part in ("trees", "stands"):
-        ground = parts[part].mesh.vertices[::5, [0, 2]]
+        ground = (parts[part].mesh.vertices[:, [0, 2]] if parts[part].foot is None else parts[part].foot)[::5]  # trunks: branches may reach over
         beyond, i = lateral(track, ground)
         fence = np.where(beyond > 0, distances[i, LEFT], distances[i, RIGHT]) + FENCE_BACK_M
         # the nearest station's figure is not quite that of the place, and the pits move the barrier
@@ -125,8 +125,11 @@ def test_draw_track_wires_detail_meshes_and_skips_empty(monkeypatch):
     class FakeEntity:
         def __init__(self, tag, depth_offset, data):
             self.tag, self.depth_offset, self.data = tag, depth_offset, data
+            self.model, self.texture = SimpleNamespace(hasTexture=lambda: False), None
+            self.inputs = {}
             self.transparency = self.color_scale = self.depth_write = None
 
+        def set_shader_input(self, name, value): self.inputs[name] = value
         def setBin(self, *args): pass
         def setDepthTest(self, *args): pass
         def setDepthWrite(self, flag): self.depth_write = flag

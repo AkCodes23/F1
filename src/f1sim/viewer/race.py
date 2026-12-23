@@ -14,7 +14,7 @@ from f1sim.car.params import CARS
 from f1sim.sim.expert import ExpertDriver
 from f1sim.track.road import circuits
 
-from . import cameras, slipstream
+from . import cameras, quality, slipstream
 from .cars import car_models, car_tints
 from .crew_view import CrewView
 from .curves import ROOM
@@ -28,6 +28,7 @@ from .replay import ReplayWriter
 from .scenery import draw_track, open_window  # noqa: F401  (the second one for tests)
 from .session import HumanSession, LiveSession, Playback, WatchSession, active_runs, pick_checkpoints, same_car
 from .sound import Sound, loudspeakers
+from .stage import Stage
 from .terrain import drawn_height
 from .timing import next_car
 
@@ -99,6 +100,7 @@ class RaceView(Entity):
 
     def _clear(self) -> None:
         self.hud.remove()
+        self.stage.remove()
         inside = [e for e in scene.entities if any(e is p or e.has_ancestor(p) for p in self.parts)]
         for entity in reversed(inside):  # children first: the library does not remove them with their parent
             destroy(entity)
@@ -116,11 +118,11 @@ class RaceView(Entity):
         track = self.track = road.track
         self.height, _ = drawn_height(road)
         self.slope, self.tilt = np.gradient(self.height, track.length / len(track.s)), np.tan(road.bank)
-        draw_track(road, self.sim.n_cars if self.in_teams else None)
+        surroundings = draw_track(road, self.sim.n_cars if self.in_teams else None, getattr(session, "racing_line", None))
         self.cars = car_models(self.tints, self.sim.car, self.in_teams)
         self.has_wakes = any(ch.name == "tow" and ch.modelled for ch in session.telemetry.channels)
         self.wakes, self.rain = slipstream.Wakes(self.cars), RainView(self)
-        self.spots = cameras.Spots(track, self.height)
+        self.stage = Stage(self, surroundings)
         self.yaw = None
         self.crews = CrewView(self) if getattr(session, "race", None) is not None else None
         self.before = self.now = self._snapshot()
@@ -161,6 +163,7 @@ class RaceView(Entity):
             if self.session.sim is not self.sim:  # the next round of a season
                 self._rebuild()
             self.now = self._snapshot()
+            self.stage.after_step()
             if self.crews:
                 self.crews.after_step(self.now)
             if self.recorder:
@@ -189,7 +192,9 @@ class RaceView(Entity):
         pose = start + blend * (self.now - start)
         condition = self.sim.condition
         self.draw_cars(pose, [-1] * len(self.cars) if condition is None else condition.state.compound)
+        self.stage.dress_cars(dt)
         self._point_camera(pose, moved[self.followed] >= JUMP_M, dt)
+        self.stage.draw(pose, blend, dt)
         if self.crews:
             self.crews.draw(self.crews.film.now, blend * self.sim.dt)
         if self.has_wakes:
@@ -211,7 +216,7 @@ class RaceView(Entity):
         elif self.view == cameras.CHASE:
             shot = cameras.chase(own, self.yaw)
         else:
-            shot = cameras.trackside(own, self.spots.nearest(self.sim.s[self.followed]))
+            shot = self.stage.shot(pose, dt)
         self.point(shot)
 
     def point(self, shot: cameras.Shot) -> None:
@@ -333,6 +338,11 @@ class RaceView(Entity):
     def replay_stop(self) -> None:
         if self.crews:
             self.crews.next_replay()
+
+    def next_quality(self) -> None:
+        name = quality.after(self.stage.level.name)
+        self.stage.choose(name)
+        self.hud.say(f"Picture quality: {name}")
 
     def next_battery_mode(self) -> None:
         mode = self.session.next_battery_mode() if hasattr(self.session, "next_battery_mode") else None

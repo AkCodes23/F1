@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Callable
 
 from . import style
-from .cameras import CHASE, ONBOARD, TRACKSIDE
+from .cameras import CHASE, HELICOPTER, ONBOARD, TRACKSIDE
 from .widgets import Label, Panel, Shape
 
 BAR_H, GROUP_GAP, TOP_LAYER = 40.0, 8.0, 40
@@ -17,7 +17,7 @@ class Toolbar(Panel):
     """One line of buttons at the top right. `actions`: what each button name does."""
 
     def __init__(self, actions: dict[str, Callable]):
-        groups = [[(ONBOARD, 96), (CHASE, 76), (TRACKSIDE, 100)], [("-", 38), ("rate", 78), ("+", 38)],
+        groups = [[(ONBOARD, 96), (CHASE, 76), (TRACKSIDE, 100), (HELICOPTER, 108)], [("-", 38), ("rate", 78), ("+", 38)],
                   [("Telemetry", 108)], [("Keys", 64)]]
         groups = [[(name, w)] for name, w in (("Box", 72), ("Drive", 72), ("Weather", 96), ("Season", 84), ("Circuits", 96)) if name in actions] + groups
         width = sum(w for group in groups for _, w in group) + GROUP_GAP * (len(groups) - 1)

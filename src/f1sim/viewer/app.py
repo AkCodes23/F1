@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 from ursina import EditorCamera, Entity, Text, Ursina, Vec3, application, camera, color, destroy, time, window
+from ursina.shaders import unlit_shader
 
 from f1sim.car.params import CARS
 from f1sim.track.catalog_v2 import CIRCUITS
@@ -40,7 +41,7 @@ class TrackViewer(Entity):
         self.ride_s, self.ride_speed = 0.0, 0.0
         self.orbit = EditorCamera(rotation_smoothing=0, zoom_speed=2)
         self.panel = Entity(parent=camera.ui, model="quad", color=color.rgba(0.05, 0.06, 0.08, 0.78), origin=(-0.5, 0.5),
-                            position=window.top_left + (0.015, -0.015), z=1, scale=(0.80, 0.115))
+                            position=window.top_left + (0.015, -0.015), z=1, scale=(0.80, 0.115), shader=unlit_shader)
         self.title = Text(position=window.top_left + (0.03, -0.03), scale=1.6, color=color.white)
         self.subtitle = Text(position=window.top_left + (0.03, -0.085), color=color.white)
         Text(HELP, position=window.bottom_left + (0.03, 0.05), scale=0.8, color=color.white)
