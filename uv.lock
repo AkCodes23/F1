@@ -102,7 +102,7 @@ nvtx = [
 
 [[package]]
 name = "f1sim"
-version = "0.2.0"
+version = "0.2.5"
 source = { editable = "." }
 dependencies = [
     { name = "gymnasium" },

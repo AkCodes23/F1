@@ -24,7 +24,7 @@ from f1sim.viewer.grand_prix import RaceSession
 from f1sim.viewer.race import RaceView, open_window
 
 IMAGES = Path(__file__).parents[1] / "docs" / "images"
-FPS, SETTLE_S = 30, 0.25
+FPS, SETTLE_S = 30, 2.0
 AIM_UP_M = 0.6             # height on the car at which such a camera looks
 
 
@@ -40,16 +40,19 @@ class Scene(NamedTuple):
     place: tuple[float, ...] = ()   # of a camera of its own, m from the car: ahead, right, up; then degrees across, and
                                     # what it looks at: ahead and right of the car
     wet: bool = False
-
+    keys: str = ""        # pressed before the picture: i for the steering wheel
 
 RAIN = Weather(rain=6.0, water=0.8)
 
 STILLS = {
     "race-pit-stop": Scene("Spielberg", 4, 163.6, 2, "chase", place=(7.5, -5, 2.6, 58, 0, 1)),
-    "race-onboard": Scene("Spielberg", 4, 24.0, 13, "onboard", True),
-    "telemetry-overview": Scene("Spielberg", 4, 99.0, 5, "chase", True, "1"),
-    "telemetry-engine": Scene("Spielberg", 4, 100.0, 5, "chase", True, "6"),
-    "telemetry-aero": Scene("Spielberg", 4, 101.0, 5, "chase", True, "7"),
+    "race-start-lights": Scene("Monza", 1, -0.8, 2, "chase", True),
+    "race-night": Scene("Singapore", 1, 22.4, 10, "chase", True, keys="i"),
+    "race-onboard": Scene("Singapore", 1, 34.0, 10, "onboard", True),
+    "telemetry-overview": Scene("Monza", 1, 45.4, 11, "onboard", True, "1"),
+    "telemetry-engine": Scene("Suzuka", 1, 122.4, 6, "chase", True, "6", keys="i"),
+    "telemetry-aero": Scene("Sakhir", 1, 55.4, 3, "trackside", True, "7"),
+    "telemetry-tyres": Scene("Spa", 1, 150.4, 1, "chase", True, "2"),
 }
 FILM = {
     "1": Scene("Spielberg", 4, -1.0, 4, "trackside", seconds=5.0),
@@ -72,6 +75,8 @@ def open_scene(scene: Scene, title: str = "") -> RaceView:
     if scene.page:
         view.input("t")
         view.input(scene.page)
+    for key in scene.keys:
+        view.input(key)
     view.before = view.now = view._snapshot()
     for _ in range(round(SETTLE_S / session.sim.dt)):
         view.advance(session.sim.dt)

@@ -1,6 +1,6 @@
 # F1 RL Sim
 
-> **Version 0.2.0 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism, cloud RL training and the public API are still changing. Expect breaking changes before 1.0.
+> **Version 0.2.5 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism, cloud RL training and the public API are still changing. Expect breaking changes before 1.0. The 0.2.x versions improve the simulator and the car; [version 0.3 will be work on the RL side](#versions-and-roadmap).
 
 ![An Aston Martin on the kerb and an Alpine beside it at Spielberg in low evening sun, a full grandstand and mountains behind](docs/images/hero-banner.jpg)
 
@@ -18,12 +18,16 @@ In a race window, trained algorithms share a 16-car grid alongside rule-based ba
 
 Version 0.2.0, straight from the race window at high quality: trackside cameras at the start in Spielberg and at night in Sakhir, a chase through Singapore, and an onboard at 270 km/h. All 16 cars have rule-based drivers with `--aggressive`. Frames were rendered one by one, so the film says nothing about frame rate. [Watch the full film (20 s, 1280x720, 6.1 MB)](docs/images/race-pov-battle.mp4).
 
+![Race window at Singapore at night behind a McLaren: timing tower, track map with every car, steering wheel with gear and speed, battery and tyre temperatures](docs/images/race-night.jpg)
+
 | | |
 | --- | --- |
-| ![A McLaren in its box with the whole crew at work](docs/images/race-pit-stop.jpg) | ![Onboard with a Williams at 262 km/h, an Aston Martin alongside](docs/images/race-onboard.jpg) |
-| A tyre change at Spielberg | Onboard, with timing tower and track map |
+| ![Grid at Monza with all five red lights on, McLaren in front, Mercedes and Red Bull ahead](docs/images/race-start-lights.jpg) | ![Onboard with a McLaren at 228 km/h through Singapore at night](docs/images/race-onboard.jpg) |
+| All five lights on at Monza | Onboard in Singapore, 0.5 s behind an Alpine |
 
-The film and these two pictures are frames of the race window; `tools/readme_pictures.py` takes the pictures again.
+![A McLaren in its box with the whole crew at work](docs/images/race-pit-stop.jpg)
+
+The film and these pictures are frames of the race window; `tools/readme_pictures.py` takes the pictures again. `I` shows the steering wheel, `O` the track map, and `H` lists every key.
 
 ### Gallery
 
@@ -42,11 +46,14 @@ These five are ray-traced in Blender like the picture at the top: the cars, circ
 
 Every physics effect registers its own telemetry channels. In a full race on `f1-2025-calibrated`, the simulator exposes more than 160 live channels across 18 groups (motion, driver inputs, aero, brakes, four-corner tyres, ERS, power unit, cooling, weather, damage, and race state). Channels that nothing computes yet stay explicitly blank under `not_modelled` in `channels.json` rather than showing invented values.
 
-![Overview telemetry page beside a Williams at 266 km/h on Spielberg: speed, throttle and brake, steering, G traces and the G-G circle](docs/images/telemetry-overview.jpg)
+![Overview page onboard a Ferrari at Monza, a pack of cars ahead: speed, throttle and brake, steering, G traces and the G-G circle](docs/images/telemetry-overview.jpg)
 
-![Engine and battery telemetry page under braking at 232 km/h: motor recovering 120 kW, power at the wheels, engine speed and fuel flow](docs/images/telemetry-engine.jpg)
+| | |
+| --- | --- |
+| ![Engine page behind an Aston Martin at Suzuka: battery, motor power, power at the wheels and engine speed](docs/images/telemetry-engine.jpg) | ![Aero page with a Mercedes and a Ferrari nose to tail at Sakhir: downforce, drag, aero balance and ride height](docs/images/telemetry-aero.jpg) |
+| Engine and battery, Suzuka | Aerodynamics, Sakhir |
 
-![Car and aero telemetry page under braking at 146 km/h: downforce, drag, aero balance, and front and rear ride height](docs/images/telemetry-aero.jpg)
+![Tyre page behind a Mercedes on the kerb at Spa: surface and core temperature, wear and grip used, front and rear](docs/images/telemetry-tyres.jpg)
 
 ### Logged flying lap analysis
 
@@ -143,9 +150,20 @@ Press `Tab` to switch cars, `T` to toggle telemetry, `P` (or `1` to `0`) to flip
 | [docs/REALISM_PLAN.md](docs/REALISM_PLAN.md) | Original realism roadmap and acceptance rules. |
 | [docs/CLOUD_RL_PLAN_2026-12-21.md](docs/CLOUD_RL_PLAN_2026-12-21.md) | Planned RL observation, reward, and generalisation upgrades. |
 | [docs/CAR_PHYSICS_ROADMAP_2026-12-21.md](docs/CAR_PHYSICS_ROADMAP_2026-12-21.md) | Planned opt-in physics upgrades across every car subsystem. |
-| [CHANGELOG.md](CHANGELOG.md) | Recent releases, fixes, and removals. |
+| [CHANGELOG.md](CHANGELOG.md) | Every version, newest first. |
+| [docs/archive/0.1.x](docs/archive/0.1.x/README.md) | Details and pictures of 0.1.x: circuits, environment and basic car. |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Local checks, coding limits, and pull request rules. |
 | [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) | Data licences, OpenF1 note, and trademark disclaimers. |
+
+## Versions and roadmap
+
+| Line | About | State |
+| --- | --- | --- |
+| 0.3.x | Reinforcement learning: all six algorithms trained again on today's car, across 12 circuits, with better observations and rewards | Planned, nothing done yet |
+| 0.2.x | Simulator and car: physics, race drivers, race window | Current, `0.2.5` |
+| 0.1.x | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
+
+Every upgrade has its own number in the [changelog](CHANGELOG.md).
 
 ## Known limits
 

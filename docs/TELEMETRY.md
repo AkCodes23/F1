@@ -8,11 +8,13 @@ Every channel belongs to one of two lists. If the physics computes it, it gets a
 
 Press `T` in any race or live viewer window to open the pit-wall panel. Press `P`, click a tab, or hit number keys `1` to `0` to switch pages. Charts scroll across the latest 15 seconds of history and redraw at 10 Hz (every other physics step). The G-G circle in the top-right corner scales to `6.0 g` full deflection, with braking upward and left turns pushing the dot right.
 
-![Overview telemetry page beside a Williams at 266 km/h on Spielberg: speed, throttle and brake, steering, G traces and the G-G circle](images/telemetry-overview.jpg)
+![Overview page onboard a Ferrari at Monza: speed, throttle and brake, steering, G traces and the G-G circle](images/telemetry-overview.jpg)
 
-![Engine and battery telemetry page under braking at 232 km/h: motor recovering 120 kW, power at the wheels, engine speed and fuel flow](images/telemetry-engine.jpg)
+![Engine page behind an Aston Martin at Suzuka: battery, motor power, power at the wheels and engine speed](images/telemetry-engine.jpg)
 
-![Car and aero telemetry page under braking at 146 km/h: downforce, drag, aero balance, and front and rear ride height](images/telemetry-aero.jpg)
+![Aero page with a Mercedes and a Ferrari at Sakhir: downforce, drag, aero balance and ride height](images/telemetry-aero.jpg)
+
+![Tyre page behind a Mercedes at Spa: surface and core temperature, wear and grip used](images/telemetry-tyres.jpg)
 
 ### All 10 pages on `f1-2025-calibrated`
 

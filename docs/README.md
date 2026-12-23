@@ -25,5 +25,6 @@ Everything here describes the current Python simulator and Ursina 3D viewer. Sta
 ## Repository notices
 
 - [CONTRIBUTING.md](../CONTRIBUTING.md) explains local checks, coding limits, and pull request rules.
-- [CHANGELOG.md](../CHANGELOG.md) tracks milestone releases and major fixes.
+- [CHANGELOG.md](../CHANGELOG.md) lists every version, newest first.
+- [archive/0.1.x](archive/0.1.x/README.md) keeps the details and pictures of 0.1.x.
 - [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) lists licences and attributions for track data, OpenStreetMap run-off, OpenF1-derived values, and trademarks.
