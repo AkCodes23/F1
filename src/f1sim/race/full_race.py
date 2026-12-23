@@ -9,7 +9,7 @@ import numpy as np
 
 from f1sim.car.condition_params import ConditionParams
 from f1sim.car.params import CARS
-from f1sim.car.race_car import CORRECTED, race_car
+from f1sim.car.race_car import CORRECTED, NEXT, race_car
 from f1sim.car.setup import Setup
 from f1sim.sim.climate import RoadHeat, circuit_weather
 from f1sim.sim.cooling import Cooling
@@ -34,6 +34,7 @@ FUEL_PER_KM, SPARE_KG = 0.34, 2.0  # kg; measured at Spielberg, and what is left
 # The corrected car with RACE_DAY burnt a median 0.296 (Monza), 0.305 (Spielberg) and 0.287 kg/km (Silverstone) on green laps [M],
 # docs/BUG_HUNT_2026-12-20.md, and winners had 23 to 31 kg left with 0.34. The highest of the three, rounded up. Needs the laptop check
 CORRECTED_FUEL_PER_KM = 0.31
+FUEL_PER_KM_2026 = 0.23  # its tank of 70 kg over a race distance [R]
 
 
 def openings_for(cooling: float, opening_air: float) -> float:
@@ -46,19 +47,19 @@ def full_race(track: str, cars: int, laps: int, car: str = CORRECTED, weather: W
               engine_wear: Sequence[float] | None = None, setups: Sequence[Setup] | None = None) -> Race:
     """Cars that drivers were trained on race without the corrections, at sea level, as they did in training. `realism`: by
     default RACE_DAY for the corrected car and nothing for the others; the drivers of conduct.py and models.py act on it.
-    Without `weather` the corrected car gets the usual one of the circuit, and a road that follows the sun; others get Weather().
+    Without `weather` the corrected car and that of 2026 get the usual one of the circuit, and a road that follows the sun; others get Weather().
     `engine_wear`: of each car's engine, 0 new to 1, in a season that counts parts (components.py).
     `setups`: one for each car, as changes from the car of the circuit (practice.py)."""
-    corrected = car == CORRECTED
+    corrected = car in (CORRECTED, NEXT)
     realism = realism or (RACE_DAY if corrected else NOTHING)
     usual_day = corrected and weather is None
     weather = weather or (circuit_weather(track) if usual_day else Weather())
     if corrected and not weather.altitude:
         weather = replace(weather, altitude=FACTS[track].altitude_m)
     usual = replace(weather if usual_day else Weather(), altitude=weather.altitude).density  # the air the wings were chosen for
-    if realism.team_cars and not corrected:
+    if realism.team_cars and car != CORRECTED:
         raise ValueError(f"the teams' cars are measured against {CORRECTED!r}, not {car!r}")
-    effects = all_effects(weather, seed, corrected, lock_ups=realism.lock_ups)
+    effects = all_effects(weather, seed, corrected, lock_ups=realism.lock_ups, rules_2026=car == NEXT)
     if realism.team_cars:  # after the tyres of the circuit, and after Garage, which checks its set-ups against the car of the simulation
         effects.insert(1 + next(i for i, e in enumerate(effects) if isinstance(e, Garage)), TeamCars(field_cars(cars)))
     if usual_day:
@@ -82,12 +83,13 @@ def full_race(track: str, cars: int, laps: int, car: str = CORRECTED, weather: W
         race.pits.stand = SlowStops(race, race.realism.pit_crew)
     if race.realism.pit_crew:
         race.pits.boxes = PitBoxes(race)
-    if corrected:
+    if car == CORRECTED:  # that of 2026 has its own motor and plan (sim/motor_2026.py)
         next(e for e in race.sim.effects if isinstance(e, PowerUnit)).set_mode(slice(None), ers="race")
     return race
 
 
 def race_fuel(track: str, laps: int, car: str = CORRECTED) -> float:
     """kg for the race, and no more than the tank holds."""
-    per_km = CORRECTED_FUEL_PER_KM if car == CORRECTED else FUEL_PER_KM
-    return min(per_km * laps * load_road(track, CARS[car]).track.length / 1000 + SPARE_KG, ConditionParams().max_fuel)
+    per_km = {CORRECTED: CORRECTED_FUEL_PER_KM, NEXT: FUEL_PER_KM_2026}.get(car, FUEL_PER_KM)
+    tank = CARS[car].power_unit(ConditionParams()).max_fuel if car == NEXT else ConditionParams().max_fuel
+    return min(per_km * laps * load_road(track, CARS[car]).track.length / 1000 + SPARE_KG, tank)
