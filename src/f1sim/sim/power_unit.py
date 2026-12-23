@@ -88,7 +88,7 @@ class PowerUnit(Effect):
 
     def bind(self, sim) -> None:
         n, p = sim.n_cars, self.params
-        self._sim, self._plan, self._cost, self._budget = sim, None, None, None
+        self._sim, self._plan, self._cost, self.budget = sim, None, None, None
         self.engine = np.full(n, STANDARD)            # index into ENGINE_MODES
         self.ers = np.full(n, AUTO)                   # index into ERS_MODES
         self.fault = np.zeros(n, dtype=np.int64)      # index into FAULTS
@@ -205,8 +205,8 @@ class PowerUnit(Effect):
     def renew(self, sim, c: int) -> None:
         self._friction[c] = 0.0
         self.store.renew(c, self._limits.store_capacity[c])
-        if self._budget is not None:
-            self._budget.renew(c, self._book(sim).charge[c])
+        if self.budget is not None:
+            self.budget.renew(c, self._book(sim).charge[c])
 
     def before(self, sim, cond: np.ndarray, actions: np.ndarray) -> None:
         if not (self._driving or self._braking):
@@ -235,10 +235,10 @@ class PowerUnit(Effect):
             return share
         share = np.where(self.ers == BALANCED, share * self._plan[sim.track_id, sim.near], share)
         book = self._book(sim)
-        self._budget.update(sim.laps, book.deployed, book.charge)
+        self.budget.update(sim.laps, book.deployed, book.charge)
         lim = self._limits
         direct = np.minimum(lim.mguh_direct * lim.mguh_power * lim.mguk_efficiency / lim.mguk_power, 1.0)
-        return np.where(self.ers == RACE, share * fading_share(self._cost[sim.track_id, sim.near], self._budget.joules, direct), share)
+        return np.where(self.ers == RACE, share * fading_share(self._cost[sim.track_id, sim.near], self.budget.joules, direct), share)
 
     def _book(self, sim):
         return sim.condition.state if sim.wearing else self.store
@@ -313,7 +313,7 @@ class PowerUnit(Effect):
         income = np.array([plan.income for plan in plans])
         self._plan = self._cost <= income[:, None]
         braked = np.array([plan.braked for plan in plans])  # with a direct feed the rest never sees the battery
-        self._budget = Budget(np.where(self._limits.mguh_direct > 0, braked[sim.track_id], income[sim.track_id]), self._limits.store_capacity, self._limits.deploy_limit)
+        self.budget = Budget(np.where(self._limits.mguh_direct > 0, braked[sim.track_id], income[sim.track_id]), self._limits.store_capacity, self._limits.deploy_limit)
 
     # ---------------------------------------------------------------- telemetry
 

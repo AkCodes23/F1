@@ -8,6 +8,7 @@ All notable changes to F1 RL Sim are recorded here in reverse chronological orde
 - `python -m f1sim.realism.stops` and `python -m f1sim.calibrate --brakes`: stops of up to 14 real cars per circuit, timed against the car's ideal lap, and the braking force they ask for.
 - Thin air cools the engine and the brake discs less (`Weather.cooling`): 20% less in Mexico City. Teams open the bodywork to make up for it, which costs up to 1.5% more drag. `f1-2025-calibrated` only.
 - A side wind carries slipstream and dirty air off the line of the car ahead (`race/wake.py`, `Race.wake_wind`). `f1-2025-calibrated` only.
+- Rule-based drivers manage their battery (`race/battery.py`): about half full in free air, spent down to 20% in a fight and slowly filled again, and empty at the flag. Before, cars carried it round 75 to 85% full. `f1-2025-calibrated` and `f1-2026` only.
 
 ### Changed
 - `f1-2025-calibrated` and `f1-2026` brake 7% less hard (`brake_grip` 0.80 -> 0.74). Stops of many cars were 5 to 9% too short and are now 1 to 4% too short. On the single reference laps, braking from 260 to 160 km/h is now 5% too long. See `docs/CALIBRATION.md`.

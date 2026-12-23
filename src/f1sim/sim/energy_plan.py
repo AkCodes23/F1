@@ -17,6 +17,7 @@ CORNERING = 0.8              # share of the cornering grip in use above which fu
 KEPT_CHARGE = 0.6            # charge at the line that a race aims for: room to defend and room to recover [E]
 CORRECTION = 0.4             # share of the distance to it that one lap makes up [E]
 FADE_J = 0.8e6               # J of the plan over which the battery fades out, instead of a cut from full to nothing [E]
+LEAST_USED = 0.5             # a car that spends less of its joules than this was held up, and the plan is not to blame [E]
 INCOME_SMOOTH = 0.5          # exponential smoothing weight on per-lap measured income to damp full-store clipping [E]
 
 
@@ -73,13 +74,23 @@ def fading_share(cost: np.ndarray, joules: np.ndarray, direct: np.ndarray) -> np
 
 class Budget:
     """J each car may spend this lap: what the last lap gave back, and a share of what it has too much or too little.
-    The plan's guess of the income is good for the first lap only: traffic, fuel and weather change it."""
+    The plan's guess of the income is good for the first lap only: traffic, fuel and weather change it.
+
+    A driver who manages his battery (race/battery.py) says with `aim` how much he wants to keep, and how fast to get there.
+    That counts at once, also in the middle of a lap. Without a driver every car keeps to KEPT_CHARGE."""
 
     def __init__(self, income: np.ndarray, capacity: np.ndarray, most: np.ndarray):
         self.joules, self._capacity, self._most = income.copy(), capacity, most
         self._base_income, self._income = income.copy(), income.copy()
         self._laps = np.zeros(len(income), dtype=np.int64)
         self._spent, self._charge = np.zeros(len(income)), capacity.copy()
+        self._kept: np.ndarray | None = None        # share of the store, once a driver aims at one
+        self._haste = np.full(len(income), CORRECTION)
+        self._used = np.ones(len(income))           # share of its joules that a car finds the full throttle to spend
+
+    def aim(self, kept: np.ndarray, haste: np.ndarray) -> None:
+        """For every car: the share of the store to keep, and the share of the distance to it that one lap makes up."""
+        self._kept, self._haste = kept, haste
 
     def update(self, laps: np.ndarray, deployed: np.ndarray, charge: np.ndarray) -> None:
         """Before each step, with the laps done, J spent since the line and J in the battery."""
@@ -87,11 +98,18 @@ class Budget:
         if crossed.any():
             measured = self._spent + charge - self._charge
             self._income = np.where(crossed, (1.0 - INCOME_SMOOTH) * self._income + INCOME_SMOOTH * measured, self._income)
-            wanted = self._income + CORRECTION * (charge - KEPT_CHARGE * self._capacity)
-            self.joules = np.where(crossed, np.clip(wanted, 0.0, self._most), self.joules)
+            if self._kept is None:
+                wanted = self._income + CORRECTION * (charge - KEPT_CHARGE * self._capacity)
+                self.joules = np.where(crossed, np.clip(wanted, 0.0, self._most), self.joules)
+            else:
+                used = np.clip(self._spent / np.maximum(self.joules, 1.0), LEAST_USED, 1.0)
+                self._used = np.where(crossed, 0.5 * (self._used + used), self._used)
             self._charge = np.where(crossed, charge, self._charge)
+        if self._kept is not None:
+            wanted = self._income + self._haste * (self._charge - self._kept * self._capacity)
+            self.joules = np.clip(wanted, 0.0, self._most) / self._used
         self._laps, self._spent = laps.copy(), deployed.copy()
 
     def renew(self, c: int, charge: float) -> None:
-        self._laps[c], self._spent[c], self._charge[c] = 0, 0.0, charge
+        self._laps[c], self._spent[c], self._charge[c], self._used[c] = 0, 0.0, charge, 1.0
         self._income[c] = self.joules[c] = self._base_income[c]
