@@ -4,6 +4,12 @@ All notable changes to F1 RL Sim are recorded here in reverse chronological orde
 
 ## [Unreleased]
 
+### Changed
+- New README pictures, film and charts made with 0.2.0. `tools/readme_pictures.py` and `tools/readme_charts.py` make them again for a later version.
+
+### Known faults
+- Rule-based drivers brake in the flat-out bend at about 1,050 m in Spielberg during races. Their practice (`sim/practice.py`) lowers the grip of a bend when the next corner goes wrong, whatever was tried in the bend itself. Other circuits are probably affected.
+
 Planned:
 
 - Retrain all six active RL algorithms across 12 circuits on Modal so models drive without falling back to rules on unseen tracks.

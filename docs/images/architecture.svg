@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 800" font-family="system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" role="img" aria-label="The headless core feeds training and the separate race window; nothing flows back from the window">
+<rect width="1600" height="800" fill="#12161d"/>
+<text x="40.0" y="52.0" font-size="30" fill="#efefef" font-weight="700" text-anchor="start">How the simulator is built</text>
+<text x="40.0" y="80.0" font-size="16" fill="#a6adb8" font-weight="400" text-anchor="start">Physics, racing and training run without a window. The viewer only reads what they compute.</text>
+<rect x="40" y="104" width="1000" height="356" rx="10" fill="#12161d" stroke="#338ced"/>
+<text x="62.0" y="136.0" font-size="18" fill="#efefef" font-weight="700" text-anchor="start">Headless core</text>
+<text x="200.0" y="136.0" font-size="14" fill="#a6adb8" font-weight="400" text-anchor="start">src/f1sim, NumPy, SciPy, Numba</text>
+<rect x="62" y="156" width="230" height="148" rx="10" fill="#1a202a" stroke="#2a323f"/>
+<text x="78.0" y="186.0" font-size="16" fill="#efefef" font-weight="600" text-anchor="start" font-family="ui-monospace, Consolas, Menlo, monospace">track/</text>
+<text x="78.0" y="212.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">24 circuits, 1:1 scale</text>
+<text x="78.0" y="234.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Edges, heights, DRS zones</text>
+<text x="78.0" y="256.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Kerbs, gravel, barriers</text>
+<text x="78.0" y="278.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Racing lines</text>
+<rect x="304" y="156" width="230" height="148" rx="10" fill="#1a202a" stroke="#2a323f"/>
+<text x="320.0" y="186.0" font-size="16" fill="#efefef" font-weight="600" text-anchor="start" font-family="ui-monospace, Consolas, Menlo, monospace">car/</text>
+<text x="320.0" y="212.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">f1 and f1-2025, frozen</text>
+<text x="320.0" y="234.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">f1-2025-calibrated</text>
+<text x="320.0" y="256.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">f1-2026</text>
+<text x="320.0" y="278.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Wings for each circuit</text>
+<path d="M292 230L304 230M297 225L304 230L297 235" stroke="#a6adb8" stroke-width="2" fill="none"/>
+<rect x="546" y="156" width="230" height="148" rx="10" fill="#1a202a" stroke="#2a323f"/>
+<text x="562.0" y="186.0" font-size="16" fill="#efefef" font-weight="600" text-anchor="start" font-family="ui-monospace, Consolas, Menlo, monospace">sim/</text>
+<text x="562.0" y="212.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Compiled physics steps</text>
+<text x="562.0" y="234.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Tyres, brakes, power unit</text>
+<text x="562.0" y="256.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Weather, damage, bumps</text>
+<text x="562.0" y="278.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Driver at the limit</text>
+<path d="M534 230L546 230M539 225L546 230L539 235" stroke="#a6adb8" stroke-width="2" fill="none"/>
+<rect x="788" y="156" width="230" height="148" rx="10" fill="#1a202a" stroke="#2a323f"/>
+<text x="804.0" y="186.0" font-size="16" fill="#efefef" font-weight="600" text-anchor="start" font-family="ui-monospace, Consolas, Menlo, monospace">race/</text>
+<text x="804.0" y="212.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">16 cars, wakes, contact</text>
+<text x="804.0" y="234.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Pit stops and strategy</text>
+<text x="804.0" y="256.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Flags, safety car, penalties</text>
+<text x="804.0" y="278.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Weekends and seasons</text>
+<path d="M776 230L788 230M781 225L788 230L781 235" stroke="#a6adb8" stroke-width="2" fill="none"/>
+<rect x="62" y="324" width="472" height="116" rx="10" fill="#1a202a" stroke="#2a323f"/>
+<text x="78.0" y="354.0" font-size="16" fill="#efefef" font-weight="600" text-anchor="start" font-family="ui-monospace, Consolas, Menlo, monospace">data/</text>
+<text x="78.0" y="380.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Circuits, run-off, kerbs and pit lanes with their sources</text>
+<text x="78.0" y="402.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Published figures and fits of real laps</text>
+<rect x="546" y="324" width="472" height="116" rx="10" fill="#1a202a" stroke="#2a323f"/>
+<text x="562.0" y="354.0" font-size="16" fill="#efefef" font-weight="600" text-anchor="start" font-family="ui-monospace, Consolas, Menlo, monospace">realism/ and tools/</text>
+<text x="562.0" y="380.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">python -m f1sim.realism compares every figure with real data</text>
+<text x="562.0" y="402.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Fits, studies and checks</text>
+<rect x="1070" y="104" width="490" height="356" rx="10" fill="#12161d" stroke="#e76624"/>
+<text x="1092.0" y="136.0" font-size="18" fill="#efefef" font-weight="700" text-anchor="start">Training</text>
+<text x="1184.0" y="136.0" font-size="14" fill="#a6adb8" font-weight="400" text-anchor="start">src/f1sim/rl, PyTorch</text>
+<rect x="1092" y="156" width="446" height="88" rx="10" fill="#1a202a" stroke="#2a323f"/>
+<text x="1108.0" y="186.0" font-size="16" fill="#efefef" font-weight="600" text-anchor="start" font-family="ui-monospace, Consolas, Menlo, monospace">env.py, racing.py</text>
+<text x="1108.0" y="212.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Gymnasium environments, alone and in traffic</text>
+<rect x="1092" y="256" width="446" height="88" rx="10" fill="#1a202a" stroke="#2a323f"/>
+<text x="1108.0" y="286.0" font-size="16" fill="#efefef" font-weight="600" text-anchor="start" font-family="ui-monospace, Consolas, Menlo, monospace">train.py, tune.py, evaluate.py</text>
+<text x="1108.0" y="312.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">FastTD3, FlashSAC, PPO, SAC, TQC, Apprentice</text>
+<rect x="1092" y="356" width="446" height="84" rx="10" fill="#1a202a" stroke="#2a323f"/>
+<text x="1108.0" y="386.0" font-size="16" fill="#efefef" font-weight="600" text-anchor="start" font-family="ui-monospace, Consolas, Menlo, monospace">tools/cloud_train.py</text>
+<text x="1108.0" y="412.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">The same runs on Modal</text>
+<path d="M1040 200L1092 200M1085 195L1092 200L1085 205" stroke="#a6adb8" stroke-width="2" fill="none"/>
+<path d="M540 460L540 544M535 537L540 544L545 537" stroke="#a6adb8" stroke-width="2" fill="none"/>
+<path d="M1315 460L1315 544M1310 537L1315 544L1320 537" stroke="#a6adb8" stroke-width="2" fill="none"/>
+<text x="554.0" y="496.0" font-size="14" fill="#a6adb8" font-weight="400" text-anchor="start">state and telemetry</text>
+<text x="1329.0" y="496.0" font-size="14" fill="#a6adb8" font-weight="400" text-anchor="start">trained models</text>
+<path d="M40 512H1560" stroke="#3a4454" stroke-dasharray="8 7"/>
+<text x="40.0" y="502.0" font-size="14" fill="#a6adb8" font-weight="400" text-anchor="start">The core never imports the viewer</text>
+<rect x="40" y="544" width="1520" height="226" rx="10" fill="#12161d" stroke="#00a888"/>
+<text x="62.0" y="576.0" font-size="18" fill="#efefef" font-weight="700" text-anchor="start">Race window</text>
+<text x="190.0" y="576.0" font-size="14" fill="#a6adb8" font-weight="400" text-anchor="start">src/f1sim/viewer, Ursina and Panda3D</text>
+<rect x="62" y="596" width="360" height="152" rx="10" fill="#1a202a" stroke="#2a323f"/>
+<text x="78.0" y="626.0" font-size="16" fill="#efefef" font-weight="600" text-anchor="start" font-family="ui-monospace, Consolas, Menlo, monospace">grand_prix.py, race.py</text>
+<text x="78.0" y="652.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">16-car races, take over any car</text>
+<text x="78.0" y="674.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Season mode, weather, battery</text>
+<text x="78.0" y="696.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Replays</text>
+<rect x="434" y="596" width="360" height="152" rx="10" fill="#1a202a" stroke="#2a323f"/>
+<text x="450.0" y="626.0" font-size="16" fill="#efefef" font-weight="600" text-anchor="start" font-family="ui-monospace, Consolas, Menlo, monospace">stage.py, tv_cameras.py</text>
+<text x="450.0" y="652.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Cars, safety car, crews</text>
+<text x="450.0" y="674.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Chase, onboard, TV, helicopter</text>
+<text x="450.0" y="696.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Night races, rain, smoke</text>
+<rect x="806" y="596" width="360" height="152" rx="10" fill="#1a202a" stroke="#2a323f"/>
+<text x="822.0" y="626.0" font-size="16" fill="#efefef" font-weight="600" text-anchor="start" font-family="ui-monospace, Consolas, Menlo, monospace">pages.py, hud.py</text>
+<text x="822.0" y="652.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Timing tower and track map</text>
+<text x="822.0" y="674.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">10 telemetry pages</text>
+<text x="822.0" y="696.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Steering wheel</text>
+<rect x="1178" y="596" width="360" height="152" rx="10" fill="#1a202a" stroke="#2a323f"/>
+<text x="1194.0" y="626.0" font-size="16" fill="#efefef" font-weight="600" text-anchor="start" font-family="ui-monospace, Consolas, Menlo, monospace">sound.py, quality.py</text>
+<text x="1194.0" y="652.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Engine, tyres, wind</text>
+<text x="1194.0" y="674.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">Low, medium, high picture</text>
+<text x="1194.0" y="696.0" font-size="15" fill="#a6adb8" font-weight="400" text-anchor="start">for weak and strong laptops</text>
+</svg>

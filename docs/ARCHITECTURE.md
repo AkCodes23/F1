@@ -2,7 +2,7 @@
 
 F1 RL Sim separates fast headless simulation from rendering. You can run millions of physics steps, full seasons, and multi-car evaluations on a server with no display or PyTorch viewer dependencies installed.
 
-![System architecture diagram showing headless core, RL training layer, strict one-way boundary, and separate Ursina 3D viewer](images/architecture.png)
+![How the simulator is built: headless core, training, and a race window that only reads what they compute](images/architecture.svg)
 
 ## One-way dependency rule
 
