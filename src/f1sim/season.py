@@ -1,7 +1,8 @@
 """A whole season, one weekend at a time:
 
     python -m f1sim.season new --file seasons/first.json --laps 5        the trained models and the rules
-    python -m f1sim.season new --file seasons/rules.json --cars 22       rule-based drivers, two to a team
+    python -m f1sim.season new --file seasons/rules.json --cars 16       rule-based drivers, two to a team
+    python -m f1sim.season new --file seasons/teams.json --teams         the eight teams, each with its own car (docs/TEAMS.md)
     python -m f1sim.season next --file seasons/first.json                qualifying and race of the next round
     python -m f1sim.season new --file seasons/parts.json --parts         counts and wears the parts of the power units
     python -m f1sim.season standings --file seasons/first.json
@@ -19,11 +20,14 @@ from f1sim.race.components import Parts, Use, load_parts, parts_file, save_parts
 from f1sim.race.points import RaceResult, Standing
 from f1sim.race.season import Round, RoundResult, Season, load, save
 from f1sim.race.sessions import FULL_FIELD, YEAR, RealSimulator, Simulator, field_of, new_entries, run_weekend
+from f1sim.race.team_weekend import TeamSimulator
 
 DEFAULT_LAPS = 5
 
 
 def open_real(season: Season) -> Simulator:
+    if season.teams:
+        return TeamSimulator([entry.name for entry in season.entries])
     return RealSimulator(field_of(season.entries, season.seed))
 
 
@@ -55,6 +59,8 @@ def _parser() -> argparse.ArgumentParser:
                                  help="of each race" if name == "new" else "for this round only")
         if name == "new":
             command.add_argument("--cars", type=_count(2, FULL_FIELD), help="rule-based drivers instead of the trained models")
+            command.add_argument("--teams", action="store_true",
+                                 help="16 drivers in the cars of eight teams, with practice, set-ups and a qualifying on a shared road")
             command.add_argument("--parts", action="store_true", help="limits, wear and grid penalties of power units")
             command.add_argument("--seed", type=_count(0), default=0)
     return parser
@@ -72,7 +78,9 @@ def _count(least: int, most: int | None = None) -> Callable[[str], int]:
 def _new(args) -> None:
     if args.file.exists():
         raise ValueError(f"{args.file} exists already; choose another name")
-    season = Season(YEAR, args.laps, args.seed, new_entries(args.cars))
+    if args.teams and args.cars not in (None, FULL_FIELD):
+        raise ValueError(f"the teams have {FULL_FIELD} cars")
+    season = Season(YEAR, args.laps, args.seed, new_entries(FULL_FIELD if args.teams else args.cars), teams=args.teams)
     if args.parts:
         save_parts(Parts(len(season.entries)), parts_file(args.file))
     save(season, args.file)

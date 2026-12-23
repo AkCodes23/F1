@@ -436,3 +436,14 @@ Budapest +6.5 -> +1.0%, Sakhir +4.8 -> +0.6%; not used for tuning: Silverstone +
 Jeddah +5.8 -> +1.5%. The ideal lap is that of a point without the drag of turned tyres, so zero is not the true limit.
 Against real laps the lap is now -5.0% (Sakhir) to +1.4% (Spielberg), faster than real on six of the eight: the grip of the tyres was
 fitted with a slower driver in mind (`docs/CALIBRATION.md`) and was not touched here.
+
+## Teams, practice, qualifying and starts (2026-12-23)
+Opt-in: `python -m f1sim.season new --teams`, `TeamSimulator` or `realism=GRAND_PRIX`. Method, tables, checks and what failed: [TEAMS.md](TEAMS.md).
+
+| Feature | Switch | Evidence | Check |
+|---|---|---|---|
+| Eight teams with their own drag, downforce and power, drivers apart | `team_cars` | 23 qualifying sessions and speed traces of 2025 [M] [F] | 8 held-out circuits: mean gap per team within 0.11% of a lap |
+| Practice, wings per team, parc ferme, sets of tyres | `TeamSimulator` | sets and sessions [R], what teams know [E] | error of the wing level falls with each session |
+| Qualifying on a shared road, 16-12-8 cars | `TeamSimulator` | format [R], steps between segments [F], the rest [E] | spread and steps against 2025, `tools/measure_qualifying.py` |
+| Formation lap | `formation_lap` | order [R], speeds [E] | temperatures at the lights |
+| Queue behind the safety car, rolling restart, DRS a lap later | `rolling_restart` | gaps and lap times of 18 races [M], DRS [R] | the field closes up to about 0.6 s between cars |
