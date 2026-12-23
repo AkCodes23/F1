@@ -38,6 +38,7 @@ Most grip in a corner, in g: 2.1 at 72 km/h (was 2.3), 2.5 at 108 (2.7), 3.6 at 
 **The fit** (`python -m f1sim.calibrate --tyres`). Every corner of the four fit circuits counts with its slowest speed and its time, against a driver who
 loses 1% to the ideal lap [E]. Factor on the old friction: 0.851, and 0.852, 0.852, 0.828, 0.865 without Monza, Budapest, Spielberg, Sakhir (the round before spread from 0.84
 to 0.91). Asked alone, on fixed lines, the check circuits want 0.852 and the 13 others 0.834. Lap time was not fitted.
+The tool gives it as a share of "f1-2025": 0.739 (0.725 to 0.755 without one circuit), so 1.75 and 1.91.
 
 **The best confirmation was not planned.** The four circuits between walls, judged with the whole car inside the walls, used to be 3.4 to 3.7% too fast. They took no
 part in any choice, and are now at -1.4 to -2.1%.
@@ -100,6 +101,10 @@ of the speed error falls from 6.9 to 6.0%. The bias of slow corners there falls,
 | Driven now, s | 80.05 | 74.83 | 65.78 | 85.92 | 85.30 | 87.20 | 68.86 | 86.80 | |
 | ... against real | +1.6% | -0.1% | +2.8% | -3.6% | **+0.5%** | **+0.3%** | -1.6% | -0.6% | **-0.1% (1.4)** |
 | ... against its ideal lap | +1.4% | +1.7% | +1.2% | +0.5% | +1.5% | +1.5% | -0.2% | +1.6% | +1.1% |
+
+On 22 circuits (all but Shanghai, Las Vegas) the driven lap is -0.1% against the real one, mean size 1.5%, and 1.3% slower than the ideal; from -3.6% in Sakhir to +2.9% in
+Zandvoort. In Austin the driver loses 3.2% (1.4% before): he cuts two slow corners too far inside at any speed, and practice makes him ever slower there. In Shanghai
+our line crosses the inside of the last hairpin by 2.5 m, so with the ground beside the road simulated he leaves the road there, now as before.
 
 **What else was tried** (fixed lines, tyre friction fitted again each time; cost of the misses on the fit circuits, then on the check circuits):
 
@@ -465,8 +470,8 @@ Spielberg +0.6%, -5.3%; Sakhir -5.5%, +25.4%; Montreal -1.3%, +7.0%; Shanghai -1
 
 ## Races with this car
 
-**2026-12-23, 16 cars, 8 laps, seeds 1 to 3** (`tools/race_event_log.py`), hits between cars with the old -> new grip: Monza 3, 8, 0 -> 0, 0, 1; Spielberg 0, 0, 0 -> 0, 0, 0.
-Nobody retired. Penalties in the six races 16 -> 19. The new races were run before the asphalt factors were fitted again.
+**2026-12-23, 16 cars, 8 laps, seeds 1 to 3** (`tools/race_event_log.py`), hits between cars with the old -> new grip: Monza 3, 8, 0 -> 0, 1, 5; Spielberg 0, 0, 0 -> 0, 2, 1.
+Nobody retired. Penalties in the six races 16 -> 22. With the same grip and the old asphalt factors it was one hit in all six: three seeds do not tell such numbers apart.
 
 **Round 2.**
 8 cars, 3 laps, tyre wear, all effects, race control, our drivers; today's line against the faster one at Spa and Spielberg, dry with
@@ -501,6 +506,9 @@ Drivers stop before a tyre is finished, so the data cannot show what comes after
 
 These are fits: each circuit has one free number. The only blind test is how compounds differ: fitted to the 12 old races, one step
 softer loses 1.30 times as much in the 8 new ones, really 1.34 +- 0.17. A life counts to 2.5 s of loss [E]; SaoPaulo's real C3 lost more than that itself.
+
+**With the car of 2026-12-23** the factors were fitted again: 35 of 42 tyres in the range, 38 over all ways to measure, 12 of 22 pace gaps (before: 36, 38, 12; new car
+with the old factors: 32, 38, 11). The numbers below are from before.
 
 **Nothing known beforehand predicts a circuit.** Error on a circuit left out of the fit, s per lap (same 42 tyres): one constant 0.033, abrasion class
 0.034, sliding energy per lap 0.033, road temperature 0.036, lap length 0.034, start pressures 0.035. On the 13 circuits with a published abrasion
