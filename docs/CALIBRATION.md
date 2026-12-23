@@ -54,9 +54,33 @@ Whoever changes the car must run `tools/fit_tyre_roads.py` and then `tools/make_
 **Tried and not kept** (cost of the misses on the fit circuits, then the check circuits; friction fitted again each time):
 
 - Tyre friction that levels off above the 6000 N to which it is published: 41.5 -> 43.3, 16.8 -> 17.5. Levelling off at 9000 N changes nothing.
-- A free load sensitivity, and less downforce at low speed: no less scatter in slow corners (10 to 11%). The shape of the roads is the likelier cause.
+- A free load sensitivity, and less downforce at low speed: no less scatter in slow corners (10 to 11%). The roads do not explain it either, see "Slow corners in Sakhir".
 - More or less engine power: the pull on straights gives 618 kW on the fit and 632 kW on the check circuits; the car has 625.
 - A rear wing that bends at high speed: above 310 km/h the car already pulls slightly too hard.
+
+## Slow corners in Sakhir: not the road (2026-12-23)
+
+Question: does a wrong road make our car 5 to 27% too fast in the six slow corners there? Checked with the car that brakes with 0.74, against the median of the cars' best laps, a new racing line for
+every variant. The road was not changed. Slowest speed in km/h, corners named by their place in m:
+
+| Variant | Lap, s | 752 | 1550 | 2276 | 2742 | 4128 | 4938 |
+|---|---|---|---|---|---|---|---|
+| Real cars, median (lap: the fastest) | 89.17 | 68 | 124 | 78 | 76 | 142 | 130 |
+| As it is | 85.72 | 80 | 132 | 95 | 100 | 175 | 145 |
+| Road centre from the map, same width | 85.96 | 74 | 128 | 96 | 93 | 175 | 153 |
+| 2 m of room to both white lines | 88.23 | 74 | 123 | 90 | 89 | 167 | 125 |
+| 4 m of room | 91.39 | 63 | 113 | 85 | 75 | 140 | 105 |
+| Tyre friction 90% | 89.57 | 75 | 121 | 90 | 93 | 158 | 134 |
+| Tyre friction 80% | 94.47 | 71 | 113 | 84 | 87 | 144 | 124 |
+
+- **Centre:** the mapped road (OpenStreetMap) lies up to 6 m from ours in these bends, but gives back 0.24 s of the 3.45 s and leaves 2276 and 4128 as they are.
+- **Width:** at 2276 even 4 m less on both sides of a 14 m road is not enough, while 1550 and 4938 are then far too slow. No believable width does it.
+- **Grip:** the friction that repairs the lap (90%) leaves three corners 11 to 23% too fast. One factor cannot do it.
+- **Elsewhere:** over 56 slow corners on 12 circuits with measured roads, the speed error does not follow the distance between our road and the map (rank correlation 0.12 to 0.14, p over 0.3) or the
+  width (0.07). The mean is +4.2%, and +2.8% without Sakhir.
+
+A search for the line that ends elsewhere moves a slowest speed by about 5 km/h, so single cells are no finer than that. Not known: what real cars do in those three corners. The positions in the feed do
+not show their line. Published onboard video or a survey of the painted lines could.
 
 ## Grip and downforce of 2026-12-23
 
@@ -165,7 +189,7 @@ our line crosses the inside of the last hairpin by 2.5 m, so with the ground bes
 [M]. Real cars therefore seemed to brake 4 m later. `validate_traces.CLOCK_S` takes it out.
 
 **Not solved.**
-- Slow corners stay 9% too fast on average, most of all in Sakhir (+25%), Baku and Singapore; Spielberg and Spa are now too slow there. One number cannot do both; roads are the likelier cause.
+- Slow corners stay 9% too fast on average, most of all in Sakhir (+25%), Baku and Singapore; Spielberg and Spa are now too slow there. One number cannot do both. Roads were suspected; the check in "Slow corners in Sakhir" speaks against it.
 - Symonds gives 0.3 s a lap for 10 points (0.15 m2) of downforce "on average". The old car had 0.29 s, this one 0.18 (11 circuits, 0.07 in Catalunya). Friction that falls in a straight line with load
   is only published up to 6000 N; a rear tyre now carries over 10,000 N at 300 km/h, and there the car gains almost nothing from more downforce. Above about 310 km/h its cornering limit even falls slightly. On the
   eight circuits looked at (fit, check, Spa, Lusail) it lifts nowhere where the real car is flat above 250 km/h, but for a kink in Lusail (14 km/h).
@@ -523,7 +547,7 @@ the values of round 2 on both circuits, not wings per circuit.
 
 ## Next steps
 
-1. Slow corners, 9% too fast on average with a wide scatter: measured road edges at Sakhir, Baku, Melbourne and Miami come before any other change to the car.
+1. Slow corners, 9% too fast on average with a wide scatter: measured road edges at Baku, Melbourne and Miami come before any other change to the car. Sakhir's road was checked and is not the cause.
 2. A friction law for loads above 6000 N, so that more downforce still helps at 300 km/h.
 3. Find how close a real driver comes to the ideal lap from something better than simulated drivers on one circuit.
 4. Judge pace on a circuit whose shape fits the real lap better than Spielberg's.
