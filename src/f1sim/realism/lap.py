@@ -17,7 +17,7 @@ from f1sim.sim.weather import Weather
 from f1sim.track.catalog_v2 import CIRCUITS
 from f1sim.track.facts import FACTS
 from f1sim.track.fast_line import CACHE, cached_fast_line
-from f1sim.track.road import load_road
+from f1sim.track.road import least_margin, load_road
 from f1sim.validate import CORNER_WINDOW_M, FITTED_ON, REFERENCE, corners
 from f1sim.validate_car import AROUND_M, CHECK, REAL_MARGIN_M, SPEED_BANDS, TIMED_KMH, ideal_along, measure, real_of
 from f1sim.validate_traces import Trace, seen_like
@@ -51,7 +51,7 @@ def has_estimated_widths(circuit: str) -> bool:
 def ideal_lap(circuit: str, car=None, lines: Path = CACHE) -> Trace:
     """The limit of the car that races here. The line is worked out anew for a changed car or road, a minute each."""
     car = car or race_car(CAR, circuit)
-    return ideal_along(circuit, car, cached_fast_line(load_road(circuit, car), car, REAL_MARGIN_M, lines))
+    return ideal_along(circuit, car, cached_fast_line(load_road(circuit, car), car, least_margin(circuit, REAL_MARGIN_M), lines))
 
 
 def in_its_air(circuit: str):
@@ -76,7 +76,7 @@ def measure_circuit(circuit: str, lines: Path = CACHE) -> dict:
     found = measure(circuit, car, lap=ideal, more=straights)
     rows = corner_rows(real, seen_like(ideal, real, length), length)
     pairs = _pairs(found, rows, real)
-    line = cached_fast_line(load_road(circuit, car), car, REAL_MARGIN_M, lines)
+    line = cached_fast_line(load_road(circuit, car), car, least_margin(circuit, REAL_MARGIN_M), lines)
     thin = ideal_along(circuit, in_its_air(circuit), line).lap_s
     figures = [figure(where=circuit, **told) for told in pairs.values()]
     figures.append(figure("lap", "ideal lap in the air of the circuit", circuit, "s", [(real.lap_s, thin)], limit=None,
