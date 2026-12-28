@@ -5,7 +5,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 | Line | About | State |
 | --- | --- | --- |
 | [0.3.x](#03x-reinforcement-learning-planned) | Reinforcement learning: how the drivers learn | Planned, nothing done yet |
-| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Car frozen, `0.2.22` |
+| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Car frozen, `0.2.23` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every version from `0.2.0` on is a [published release](https://github.com/AkCodes23/F1/releases).
@@ -26,6 +26,19 @@ RL work that was done before stays listed under the version in which it happened
 ## 0.2.x: simulator and car
 
 The car is frozen since 0.2.22. Fixes to the race window and to races can still come in this line; changes to the car wait until the training of 0.3.x is done.
+
+### [0.2.23] - 2026-12-28: no more stops put off without end
+
+The frozen car is the same as in 0.2.22. Only the pit wall changed.
+
+#### Fixed
+- Traffic puts off a tyre stop by five laps at most. The pit wall looked every lap for a gap in which the car would come out alone; when the gap stayed a few laps away, the car stayed out until its tyres were worn out. In São Paulo with seed 3 a car drove 60 laps on one set, never stopped and spun. It now stops twice and finishes, and the longest stint of that race is 36 laps. Five laps is an estimate.
+
+#### Checked
+- The 69 full races of 0.2.22 again, with the same seeds. Cars whose tyres passed 100% wear: 4 before, none now. Cars that never stopped: 1 before, none now. Longest stint: 95% of a race before, 66% now.
+- 1,049 of 1,104 cars reached the flag, 95.0% (93.2%, 92.1% and 99.7% by seed), one more than before. One car is within chance; the fix does no harm there, it does not make races safer.
+- 31 races are the same as before, stop for stop. In the others stops move for many cars, not only for those that waited, and cars finish 2 places from where they were on average.
+- There are 4% more stops, 1.76 a car against 1.69. Finishing times over the changed races did not move by more than chance, but all three races in Jeddah became 28 to 51 s slower.
 
 ### [0.2.22] - 2026-12-28: the car is frozen
 

@@ -334,6 +334,7 @@ See `docs/CLOUD_RL_PLAN_2026-12-21.md` and `docs/CAR_PHYSICS_ROADMAP_2026-12-21.
 - Behind a safety car the seconds of a stop come back in the queue and only places are lost; under the VSC the seconds count [P].
 - Traffic: one car ahead costs `faster / p` s, p from the published 11% of laps at 1 s a lap [R], scaled by the overtakes per race of each
   circuit (f1-race-review.com, a private site) [R]; never more than the new tyres would gain. Sources in the file.
+- A stop that would be the fastest on a free road waits at most `WAIT_LAPS` 5 laps for a gap in traffic [E]; then the car comes in all the same.
 - A plan never fits more sets of a compound than the car has left. Not simulated: sets used up in practice, answers of other teams.
 - Lusail: at most 25 laps a set of slicks, laps behind the safety car count [R] (racefans.net, 2025-11-17). In the plan search too.
 
