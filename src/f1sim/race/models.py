@@ -22,6 +22,7 @@ import numpy as np
 
 from f1sim.sim.limits import lost
 
+from .briefing import Briefing
 from .cockpit import AHEAD_M, Cockpit
 from .conduct import RacingDrivers
 from .control import GREEN, VSC, VSC_ENDING, RaceControl
@@ -53,6 +54,7 @@ class ModelDrivers(RacingDrivers):
         self._has_model = np.array([p is not None for p in policies])
         self._racing = np.array([getattr(p, "racing", False) for p in policies])
         self._cockpit = self._shared_cockpit()
+        self._briefing = Briefing(self, self._cockpit.awareness) if self._cockpit.awareness else None
         self._sections = Sections(race.sim.n_cars, [self.paths.length], race.sim.n_cars)
         self.helped = np.zeros(race.sim.n_cars, dtype=bool)
         self._help_left = np.zeros(race.sim.n_cars)
@@ -78,6 +80,8 @@ class ModelDrivers(RacingDrivers):
         race, sim = self.race, self.race.sim
         if self._racing.any():
             self._sections.update(sim.t, sim.s, sim.v, sim.track_id, np.arange(sim.n_cars))
+        if self._briefing:
+            self._briefing.update()
         if len(cars):
             seen = look(sim, np.zeros(sim.n_cars, dtype=np.int64), ~race.absent, self._sections, cars)
             further = self._cockpit.look(*self._limits())[cars]

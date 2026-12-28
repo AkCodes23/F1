@@ -130,3 +130,37 @@ def test_a_model_that_knows_flags_keeps_the_wheel_under_a_yellow_one():
     field.control._instruct()
     field.act()
     assert not field.helped[0] and act.seen[-1][0, -1] == 1.0 and act.seen[-1][0, -3] < 5
+
+
+def test_a_model_that_knows_its_race_is_told_about_it():
+    from f1sim.race.awareness import SIZE
+    from f1sim.race.saving import Saving
+    act = steady((0.0, 0.2))
+    act.racing, act.extras = True, ("aware",)
+    race = Race("Spielberg", 3, 5, "f1-2025-calibrated", wearing=True, pits=True)
+    field = ModelDrivers(race, RaceControl(race), [act, act, None], saving=Saving(race))
+    for c, s in enumerate((900.0, 700.0, 500.0)):
+        race.place(c, 4318.0 + s, 0.0, speed=50.0)
+    race.pits.calls[1] = 1
+    field.saving.set(1, tyres=0.5)
+    for _ in range(5):
+        race.step(field.act())
+    told = field._cockpit.awareness.told
+    assert told.position.tolist() == [1, 2, 3] and told.laps_left.tolist() == [4, 4, 4]
+    assert told.push.tolist() == [0, -0.5, 0] and told.stop.tolist() == [0, 1, 0] and told.must_stop.all()
+    assert act.seen[-1].shape[1] > SIZE and np.isfinite(act.seen[-1]).all()
+
+
+def test_the_fuel_to_spare_is_what_the_last_kilometres_say():
+    act = steady((0.0, 0.2))
+    act.racing, act.extras = True, ("aware",)
+    race = Race("Spielberg", 1, 10, "f1-2025-calibrated", wearing=True, fuel=20.0)
+    field = ModelDrivers(race, RaceControl(race), [act])
+    lap = race.sim.tracks[0].length
+    race.place(0, 5 * lap, 0.0, speed=50.0)
+    start = field._briefing._from[0]
+    burnt = 10.0
+    race.sim.condition.state.fuel[0] = 20.0 - burnt
+    field.act()
+    needed = burnt / (5 * lap - start) * 5 * lap
+    assert field._cockpit.awareness.told.fuel[0] == pytest.approx(np.clip((9.5 - needed) / (0.05 * needed), -1, 1), abs=1e-6)
