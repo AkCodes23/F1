@@ -5,7 +5,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 | Line | About | State |
 | --- | --- | --- |
 | [0.3.x](#03x-reinforcement-learning-planned) | Reinforcement learning: how the drivers learn | Planned, nothing done yet |
-| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.20` |
+| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.21` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every version from `0.2.0` on is a [published release](https://github.com/AkCodes23/F1/releases).
@@ -29,6 +29,12 @@ Still to come in this line:
 
 - More car engineering: aerodynamics, brakes and power unit.
 - The opt-in car physics of `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
+
+### [0.2.21] - 2026-12-28: a sensitivity for the steering keys
+
+#### Added
+- `Z` makes the steering keys calmer and `X` sharper, in five steps, also while you drive. Step 3 is the steering of before. The choice is kept for the next race. A full change of direction takes about 0.8 s at step 1, 0.6 s at 2, 0.5 s at 3, 0.4 s at 4 and 0.3 s at 5.
+- Only the speed of the wheel changes: a held key turns it equally far at every step, and the grip limits of the driving help stay. A program that drives with keys alone finished 5, 3, 6, 5 and 8 of 8 laps at steps 1 to 5, on four circuits; so few laps show no clear order, except that the sharpest step did best.
 
 ### [0.2.20] - 2026-12-28: car damage that follows the crash
 
