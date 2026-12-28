@@ -84,7 +84,7 @@ def measure(algo: str, tracks: list[str], car: str, device: str, processes: int,
         clock.watch(env, "step_wait", "simulate")
         if hasattr(model, "explore"):
             from .parallel import train
-            model.settings = replace(model.settings, half=not plain if half is None else half) if device == "cuda" else model.settings
+            model.settings = replace(model.settings, half=model.settings.half and not plain if half is None else half) if device == "cuda" else model.settings
             for method, name in (("explore", "drive"), ("learn", "learn"), ("observe", "remember")):
                 clock.watch(model, method, name)
             train(model, env, clock)

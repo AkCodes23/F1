@@ -20,6 +20,7 @@ from f1sim.car.params import CARS
 from f1sim.track.road import circuits
 
 from .algorithms import ALGORITHMS, VARIANTS
+from .resume import learner_file
 from .store import forget_models, is_finished
 from .train import score_of
 
@@ -123,6 +124,8 @@ def train_side_by_side(jobs: list[list[str]], gpu_python: str | None) -> list[st
         algo, name = arguments[arguments.index("--algo") + 1], arguments[arguments.index("--name") + 1]
         if is_finished(RUNS / name):
             continue
+        if learner_file(RUNS / name, "latest").exists():     # cut short: it goes on
+            arguments = ["--resume", name]
         python = gpu_python if gpu_python and ALGORITHMS[algo][1] else sys.executable
         with open(Path("out") / f"{name}.log", "w") as log:
             started.append((name, subprocess.Popen([python, "-m", "f1sim.rl.train", *arguments], stdout=log,

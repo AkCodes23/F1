@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from f1sim.rl.exam import RaceExam
-from f1sim.rl.racing import RacingVecEnv
+from f1sim.rl.racing_env import RacingVecEnv
 from f1sim.rl.split import SplitRacingVecEnv, split
 
 CAR, TRACKS = "f1-2025-calibrated", ["Spielberg", "Monza", "Budapest"]

@@ -2,7 +2,7 @@
 import numpy as np
 
 from f1sim.race.sights import FADE_M, SIGHT_M, sized
-from f1sim.rl.racing import RacingVecEnv
+from f1sim.rl.racing_env import RacingVecEnv
 
 
 def car(ahead, left=0.0, faster=0.0, sideways=0.0):

@@ -36,9 +36,21 @@ Additional racing mechanics:
 
 ## Fair comparison rules
 
-Every algorithm receives the same tuning budget (15 minutes) and the same final training budget (40 minutes of wall-clock time) enforced by `Budget` in `src/f1sim/rl/train.py`. Checkpoints also record fixed step marks at `100_000`, `250_000`, and `500_000` steps so you can compare progress at equal sample counts.
+Every algorithm receives the same tuning budget (15 minutes) and the same final training budget (40 minutes of wall-clock time) enforced by `Budget` in `src/f1sim/rl/train.py`. Runs with cars alone also take an exam at `100_000`, `250_000`, and `500_000` steps, so you can compare progress at equal sample counts. Racing runs do not, because they pass those marks within seconds.
+
+The time of the exams is not counted in the budget.
 
 `Silverstone` and `Suzuka` are strictly held out from every training set. They measure how well a model generalises to circuits it never saw during training.
+
+## How a racing driver is judged
+
+**During training** (`src/f1sim/rl/exam.py`), every exam has 384 fixed starts of a minute among other cars and four laps alone on each circuit. A version that looks best races again from other starts, and has to be better by the mean of both, before it replaces `best.zip`. The best of many noisy marks would otherwise be partly luck.
+
+The score is pace against the real pole lap, minus the share of cars that go off, minus `0.1` for each contact per car and minute, plus a little for passes. With `--most-contacts MARK`, any version with fewer contacts than the mark beats any with more. Among those under the mark, the attack drill counts for most.
+
+**Afterwards**, `f1sim-evaluate` uses 2,000 other starts. With `--drills` it puts the driver into eight single moments (`src/f1sim/rl/drills.py`) and shows the rule driver's result from the same starts beside it: worn tyres, attack, side by side into a corner, joining at pit-lane speed, meeting a car that joins, a stopped car, a restart, and a grid start with 16 cars.
+
+**Several seeds.** `python -m f1sim.rl.judge STAGE` takes all finished runs of a stage through the same exam and drills. It calls one algorithm better only when each has three seeds and every run of the one is ahead of every run of the other.
 
 ## Common commands
 
@@ -50,12 +62,27 @@ uv run f1sim-train --algo fasttd3 --car f1-2025 --tracks Spielberg --minutes 40 
 uv run f1sim-train --algo fasttd3 --racing --upgraded --randomise --race-focus --decay \
   --car f1-2025-calibrated --tracks Spielberg Monza Sakhir Budapest --minutes 40 --name racing_fasttd3
 
+# Go on with a run that was cut short
+uv run f1sim-train --resume racing_fasttd3
+
+# A next stage on the driver of an earlier run, with the racing fully grown sooner
+uv run f1sim-train --algo fasttd3 --racing --upgraded --car f1-2025-calibrated --tracks Spielberg Monza Sakhir Budapest \
+  --start-from runs/racing_fasttd3/best.zip --grow 0.15 1 --name racing_fasttd3_next
+
+# The whole course: four algorithms, three seeds, one stage after the other. Start it again after any interruption.
+uv run python -m f1sim.rl.course
+
+# How fast is this computer? No training
+uv run python -m f1sim.rl.speed --algos ppo fasttd3 --device cpu cuda
+
 # Evaluate any checkpoint on trained and held-out circuits
 uv run f1sim-evaluate runs/racing_fasttd3/best.zip --tracks Spielberg Monza Silverstone Suzuka
 
 # Multi-seed experiments and comparison reports
 uv run f1sim-tune racing_many --seeds 0 1 2
-uv run python -m f1sim.rl.compare many_circuits realistic_car
+uv run python -m f1sim.rl.compare many_circuits realistic_car   # cars alone
+uv run python -m f1sim.rl.judge racing_many                     # races
+uv run f1sim-evaluate runs/racing_many_ppo/best.zip --drills
 ```
 
 ### Opt-in training flags
@@ -66,6 +93,10 @@ uv run python -m f1sim.rl.compare many_circuits realistic_car
 | `--randomise` | Per-episode grip `[0.90, 1.10]` and drag `[0.95, 1.05]` variation. |
 | `--race-focus` | Higher pass reward (`1.5`), slipstream and wheel-to-wheel bonuses, pedal-jerk penalty, and tighter grid starts. |
 | `--decay` | Learning-rate decay across the wall-clock budget. |
+| `--steady` | The learning rate of every algorithm falls to 5%, and the driver that is examined and kept is the mean of its latest versions (`average.py`). |
+| `--gamma 0.995` | Looks about 10 s ahead instead of 5 s. |
+| `--least-spread 0.1` | With `--upgraded`: an input that hardly ever moved, such as a flag, is not blown up when it does. |
+| `--bundle` | The three above in one. Their effect on driving has not been tested yet, so try it against a run without. |
 | `--extras weather flags` | Adds weather variation and race-control flag responses inside `Cockpit`. |
 
 ## Saved run directory layout
@@ -74,11 +105,25 @@ Each run writes one folder under `runs/<name>/`:
 
 - `best.zip` holds the highest-scoring checkpoint seen so far.
 - `latest.zip` holds the most recent checkpoint.
+- `latest_learner.pt` and `best_learner.pt` hold what learning goes on from: critics, optimisers and counters. The replay memory is not kept; it fills again within seconds.
+- `latest_driver.npz` and `best_driver.npz` hold the same drivers for the processes that run the exams.
 - `config.json` records algorithm, car model, track list, flags, seed, and hardware settings.
 - `manifest.json` records evaluation laps, crash rate, passes, and contacts for `best` and `latest`.
 - `progress.jsonl` appends time-series metrics for live plotting in `f1sim-live`.
 
 On Windows, `f1sim.rl.evaluate.load_policy` passes inference-only `custom_objects` so Linux-trained SB3 checkpoints load without `PosixPath` warnings.
+
+## Speed
+
+Measured on an RTX 5050 Laptop with a Ryzen 9 8940HX, 4 circuits in 4 processes, simulated steps of all cars per second:
+
+| Algorithm | Before | Now | Where the time goes now |
+| --- | --- | --- | --- |
+| PPO, 512 cars | under 14,800 (processor) | 31,300 (graphics card) | 53% learning, 32% simulation |
+| FastTD3, 1,024 cars | 17,100 | 26,500 | 94% learning |
+| FlashSAC, 1,024 cars | 12,300 | 15,400 | 94% learning |
+
+More circuits need more processes (`--processes`); there are never more processes than circuits. The processes of the simulation load no learning library, which takes them from 855 to 240 MB each.
 
 ## Remote training on Modal
 

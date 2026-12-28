@@ -15,7 +15,6 @@ How much of this counts, and how many cars drive alone at first, grows during tr
 """
 from __future__ import annotations
 
-import gymnasium as gym
 import numpy as np
 
 from f1sim.car.race_car import CORRECTED
@@ -29,8 +28,7 @@ from f1sim.sim.dynamics import COND
 from f1sim.sim.limits import lost
 from f1sim.sim.weather import Sky
 
-from .env import (CRASH_PENALTY, EPISODE_STEPS, PROGRESS_REWARD, STALL_METRES, STALL_STEPS, STEER_CHANGE_COST,
-                  F1VecEnv)
+from .episodes import CRASH_PENALTY, EPISODE_STEPS, PROGRESS_REWARD, STALL_METRES, STALL_STEPS, STEER_CHANGE_COST
 from .extras import Days, Flags
 from .passing import Passes
 from .racing_sim import line_offsets, race_sim, wrapped
@@ -112,6 +110,17 @@ class RacingEpisodes:
         self.past = None    # an older version of the learner, which drives some of the rivals; see `remember`
         self._by_past = np.zeros(n_cars, dtype=bool)
         self.rules = RuleDriver(self) if rivals else None
+
+    def expert(self) -> RuleDriver:
+        """The rules, also where no rival needs them."""
+        self._expert = self.rules or getattr(self, "_expert", None) or RuleDriver(self)
+        return self._expert
+
+    def by_rules(self, cars: np.ndarray) -> np.ndarray:
+        """Actions of the rules for these cars. They leave all other switches as they are."""
+        actions = np.zeros((len(cars), action_size(self.cockpit.extras)))
+        actions[:, :2] = (self.rules.show() if self.rules else self.expert().drive())[cars]
+        return actions
 
     def observe(self, cars=None) -> np.ndarray:
         seen = look(self.sim, self.race, self.present, self.sections, cars)
@@ -332,7 +341,7 @@ class RacingEpisodes:
         return LINE_COST * alone * np.clip(away - LINE_FREE_M, 0.0, LINE_MOST_M)
 
 
-class RacingVecEnv(F1VecEnv):
+class RacingFields:
     """Races on several circuits for the learners: the same number of cars on each, all seen as one row of cars."""
 
     def __init__(self, tracks, n_envs: int, car: str = CORRECTED, seed=0, episode_steps: int = EPISODE_STEPS,
@@ -346,10 +355,9 @@ class RacingVecEnv(F1VecEnv):
         self.fields = [RacingEpisodes(track, each // learners * racers, np.random.default_rng(s), car, episode_steps, racers,
                                       extras=extras, randomise=randomise, race_focus=race_focus)
                        for track, s in zip(tracks, seeds)]
-        self._each, self._returns, self.render_mode = each, np.zeros(n_envs), None
+        self._each, self._returns, self.num_envs = each, np.zeros(n_envs), n_envs
         self._actions_each = action_size(extras)
-        space = gym.spaces.Box(-5.0, 5.0, (sight_size(car) + extra_size(extras),), np.float32)
-        super(F1VecEnv, self).__init__(n_envs, space, gym.spaces.Box(-1.0, 1.0, (self._actions_each,), np.float32))
+        self.sizes = sight_size(car) + extra_size(extras), self._actions_each     # of what a car sees and does
 
     def remember(self, policy) -> None:
         """`policy`: a frozen version of the learner, for some of the rivals."""
@@ -368,6 +376,10 @@ class RacingVecEnv(F1VecEnv):
             field.clock[:] = clock
         self._returns[:] = 0
         return np.concatenate([field.observe(field.mine) for field in self.fields])
+
+    def step(self, actions):
+        self._actions = actions
+        return self.step_wait()
 
     def step_wait(self):
         parts = [self._step_field(k, field) for k, field in enumerate(self.fields)]

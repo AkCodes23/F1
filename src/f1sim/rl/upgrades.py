@@ -8,7 +8,7 @@ Every algorithm gets the same kinds of change, so the comparison stays even:
   "Overestimation, Overfitting, and Plasticity in Actor-Critic"; Seo et al. 2025, FastSAC.)
 - Off-policy learners use 3-step returns (SAC, TQC, FastTD3, FlashSAC). PPO and the Apprentice already look many
   steps ahead through their advantage estimate (GAE, lambda 0.95).
-- An input counts as spread out by at least LEAST_SPREAD, for every algorithm.
+- On request, an input counts as spread out by at least LEAST_SPREAD (part of `--bundle`).
 Without `--upgraded`, every result is bit-identical to before.
 """
 from __future__ import annotations
@@ -35,13 +35,13 @@ class RunningNorm(BaseFeaturesExtractor):
     The buffers are named running_* so that Stable-Baselines3 copies them into target critics with every update.
     """
 
-    def __init__(self, observation_space: gym.spaces.Box):
+    def __init__(self, observation_space: gym.spaces.Box, least_spread: float = 0.0):
         size = int(np.prod(observation_space.shape))
         super().__init__(observation_space, features_dim=size)
         self.register_buffer("running_mean", torch.zeros(size))
         self.register_buffer("running_var", torch.ones(size))
         self.register_buffer("running_count", torch.tensor(EPSILON))
-        self.register_buffer("running_least", torch.tensor(LEAST_SPREAD**2))
+        self.register_buffer("running_least", torch.tensor(float(least_spread) ** 2))
 
     def _load_from_state_dict(self, state_dict, prefix, *args) -> None:
         state_dict.setdefault(prefix + "running_least", torch.zeros(()))  # drivers saved before there was one
@@ -112,14 +112,15 @@ class NormedTQCPolicy(TQCPolicy):
 POLICIES = {"sac": NormedSACPolicy, "tqc": NormedTQCPolicy}
 
 
-def stable_baselines_changes(algo: str, gamma: float) -> dict:
+def stable_baselines_changes(algo: str, gamma: float, least_spread: float = 0.0) -> dict:
     """Arguments for an upgraded Stable-Baselines3 model; the policy class goes in place of "MlpPolicy"."""
-    change: dict = {"policy": POLICIES.get(algo, "MlpPolicy"), "features_extractor_class": RunningNorm}
+    change: dict = {"policy": POLICIES.get(algo, "MlpPolicy"), "features_extractor_class": RunningNorm,
+                    "features_extractor_kwargs": {"least_spread": least_spread}}
     if algo in POLICIES:
         change |= {"replay_buffer_class": NStepReplayBuffer, "replay_buffer_kwargs": {"n_steps": N_STEP, "gamma": gamma}}
     return change
 
 
-def parallel_changes(algo: str) -> dict:
+def parallel_changes(algo: str, least_spread: float = 0.0) -> dict:
     """Changes to the Settings of FastTD3 and FlashSAC."""
-    return {"n_step": N_STEP, "least_spread": LEAST_SPREAD, **({"critic_norm": True} if algo == "fasttd3" else {})}
+    return {"n_step": N_STEP, "least_spread": least_spread, **({"critic_norm": True} if algo == "fasttd3" else {})}

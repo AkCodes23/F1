@@ -6,6 +6,8 @@ waited for is the one that decides about stopping early. On a graphics card that
 """
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -14,6 +16,11 @@ from stable_baselines3.common.buffers import RolloutBuffer
 
 
 class QuickPPO(PPO):
+    def __init__(self, *args, **kwargs):
+        with warnings.catch_warnings():     # "primarily intended to run on the CPU": true of the original, see above
+            warnings.filterwarnings("ignore", message="You are trying to run")
+            super().__init__(*args, **kwargs)
+
     def train(self) -> None:
         self.policy.set_training_mode(True)
         self._update_learning_rate(self.policy.optimizer)

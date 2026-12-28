@@ -11,7 +11,7 @@ from f1sim.sim.batch import BatchSim
 from f1sim.car.params import CARS
 from f1sim.track.road import circuits, reference_lap
 
-from .env import Episodes
+from .episodes import Episodes
 
 TIME_LIMIT_S = 400.0
 SELECTION_CARS, SELECTION_SEED = 48, 123  # used during training to pick the best version
@@ -45,6 +45,7 @@ def load_policy(path: Path):
     else:
         model = cls.load(path, device="cpu", custom_objects=_INFERENCE_CUSTOM_OBJECTS)
     act = lambda obs: model.predict(obs, deterministic=True)[0]
+    act.model = model
     act.racing = config.get("racing", False)  # trained among other cars: it wants what race/sights.py shows
     act.extras = tuple(name for name in config.get("extras", ()) if name != "past")
     return act
@@ -92,6 +93,8 @@ def main(argv=None) -> None:
     parser.add_argument("--tracks", nargs="*", metavar="TRACK")
     parser.add_argument("--starts", type=int, default=RACE_REPORT_STARTS, help="of a driver trained in races: over all circuits together")
     parser.add_argument("--seed", type=int, default=REPORT_SEED, help="of those starts")
+    parser.add_argument("--drills", action="store_true", help="of a driver trained in races: single moments, beside the rule driver (drills.py)")
+    parser.add_argument("--processes", type=int, default=4, help="with --drills: so many share the circuits")
     args = parser.parse_args(argv)
     config_path = args.model.parent / "config.json"
     config = json.loads(config_path.read_text()) if config_path.exists() else {}
@@ -105,6 +108,13 @@ def main(argv=None) -> None:
     else:
         tracks = config.get("tracks") or known
     act = load_policy(args.model)
+    if args.drills:
+        if not act.racing:
+            parser.error("--drills are for a driver trained in races")
+        from .drills import side_by_side, table
+
+        print(table(*side_by_side(tracks, args.model, args.processes, car=car, seed=args.seed, extras=act.extras)))
+        return
     if act.racing:
         from .exam import RaceExam
 

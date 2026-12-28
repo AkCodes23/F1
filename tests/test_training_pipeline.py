@@ -1,0 +1,260 @@
+"""The training pipeline around the learners: the leaner PPO, going on with a run, averaging, choosing, drills and the verdict."""
+import copy
+import json
+import subprocess
+import sys
+
+import numpy as np
+import pytest
+
+pytest.importorskip("stable_baselines3")
+
+import torch
+from stable_baselines3 import PPO
+
+from f1sim.rl import course, drills, judge, train
+from f1sim.rl.algorithms import build
+from f1sim.rl.average import Average, driver_net
+from f1sim.rl.drills import DRILLS, DrillExam
+from f1sim.rl.driver import keep_driver, read_driver
+from f1sim.rl.env import F1VecEnv
+from f1sim.rl.quick_ppo import QuickPPO
+from f1sim.rl.racing import RACERS, RacingEpisodes
+from f1sim.rl.resume import keep_learner, learner_file, load_learner, read_learner
+
+CAR = "f1-2025-calibrated"
+
+
+def parameters(model) -> torch.Tensor:
+    return torch.cat([p.detach().flatten() for p in driver_net(model).parameters()])
+
+
+# ---------------------------------------------------------------- learners
+
+
+def test_the_leaner_ppo_learns_exactly_what_the_original_learns():
+    torch.set_num_threads(1)
+    ends = []
+    for kind in (PPO, QuickPPO):
+        model = kind("MlpPolicy", F1VecEnv(["Spielberg"], 8, seed=3), n_steps=32, batch_size=64, n_epochs=3, target_kl=0.03, seed=5, device="cpu")
+        model.learn(3 * 256)
+        ends.append((parameters(model), model._n_updates))
+    assert torch.equal(ends[0][0], ends[1][0]) and ends[0][1] == ends[1][1]
+
+
+@pytest.mark.parametrize("algo", ["ppo", "apprentice", "fasttd3", "flashsac"])
+def test_a_learner_goes_on_where_it_was_kept(algo, tmp_path):
+    env = F1VecEnv(["Spielberg"], 4, seed=1)
+    first, second = (build(algo, env, seed, float, "cpu", upgraded=True) for seed in (0, 1))
+    assert not torch.equal(parameters(first), parameters(second))
+    keep_learner(first, tmp_path, "best", budget={"trained": 5.0})
+    kept = read_learner(learner_file(tmp_path, "best"), "cpu")
+    load_learner(second, kept["learner"], same_run=False)
+    assert torch.equal(parameters(first), parameters(second)) and kept["budget"]["trained"] == 5.0
+
+
+def test_the_average_drives_and_the_learner_keeps_its_own_weights():
+    model = build("ppo", F1VecEnv(["Spielberg"], 4), 0, float, "cpu")
+    average, start = Average(model), parameters(model)
+    average.follow(0.5)
+    with torch.no_grad():
+        for p in driver_net(model).parameters():
+            p.add_(1.0)
+    average.follow(0.52)
+    with average.driving():
+        share = float((parameters(model) - start).mean())
+    assert share == pytest.approx(1 - np.exp(-1.0), abs=1e-3)
+    assert float((parameters(model) - start).mean()) == pytest.approx(1.0, abs=1e-3)
+
+
+# ---------------------------------------------------------------- settings and choice
+
+
+def test_the_bundle_is_three_settings_in_one():
+    given = train.parse(["--upgraded", "--bundle"])
+    assert given.steady and given.decay and given.gamma == train.BUNDLE_GAMMA and given.least_spread == 0.1
+    plain = train.parse(["--upgraded"])
+    assert not plain.steady and plain.gamma == 0.99 and plain.least_spread == 0.0
+    with pytest.raises(SystemExit):
+        train.parse(["--bundle"])
+
+
+def marks(crash=0.1, contacts=0.1, attack=0.3, pace=1.1):
+    lap = {"track": "Spielberg", "clean": True, "clean_share": 1.0, "flying_s": 60.0 * pace, "reference_s": 60.0}
+    return {"laps": [lap], "crash_rate": crash, "contacts": contacts, "passes": 0.0, "attack": attack}
+
+
+def test_contacts_over_the_mark_lose_and_then_the_attack_counts():
+    best = lambda *rows: max(range(len(rows)), key=lambda i: train.score_of(rows[i], 0.2))
+    assert best(marks(contacts=0.21, attack=1.0), marks(contacts=0.19, attack=0.0, pace=1.5)) == 1
+    assert best(marks(attack=0.3), marks(attack=0.4, pace=1.15)) == 1
+    assert best(marks(attack=0.3), marks(attack=0.3, pace=1.05)) == 1
+    assert best(marks(contacts=0.5), marks(contacts=0.3)) == 1, "none under the mark: the least rough"
+
+
+class _Marks:
+    """An exam with answers that are known beforehand."""
+
+    def __init__(self, *rows):
+        self.rows, self.asked = list(rows), []
+
+    def measure_file(self, path, seed=None):
+        self.asked.append(seed)
+        row = copy.deepcopy(self.rows.pop(0)) | {"starts": 10}
+        return row if seed is None else {k: v for k, v in row.items() if k != "laps"}
+
+
+def test_a_fluke_is_looked_at_again_and_does_not_replace_the_best(tmp_path):
+    (tmp_path / "config.json").write_text(json.dumps({"algo": "ppo", "variant": "default", "stage": None}))
+    model = build("ppo", F1VecEnv(["Spielberg"], 4), 0, float, "cpu")
+    exam = _Marks(marks(crash=0.2), marks(crash=0.2), marks(crash=0.1), marks(crash=0.4), marks(crash=0.3))
+    budget = train.Budget(tmp_path, ["Spielberg"], CAR, 1, 2, exam)
+    for steps in range(3):
+        budget._evaluate(model, steps)
+    assert exam.asked == [None, train.AGAIN_SEED, None, train.AGAIN_SEED, None]
+    assert budget.best_row["crash_rate"] == pytest.approx(0.2) and budget.best_row["steps"] == 0
+
+
+def test_a_stage_that_builds_on_another_is_examined_early(tmp_path, monkeypatch):
+    budget = train.Budget(tmp_path, ["Spielberg"], CAR, 40, 2, _Marks())
+    seen = []
+    monkeypatch.setattr(budget, "_evaluate", lambda model, steps: seen.append(budget.trained))
+    budget.early, budget.next_at = train.EARLY_S, 1200.0
+    for budget.trained in (10.0, 61.0, 90.0):
+        budget._tick = None
+        budget(None, 0)
+    assert seen == [61.0]
+
+
+# ---------------------------------------------------------------- drills
+
+
+@pytest.fixture(scope="module")
+def exam():
+    return DrillExam(["Spielberg"], starts=16)
+
+
+def test_the_rules_only_drive_the_cars_asked_for():
+    field = RacingEpisodes("Spielberg", 8, np.random.default_rng(2), CAR, racers=4, rivals=1)
+    field.begin()
+    assert np.allclose(field.rules.drive()[field._rivals], field.rules.drive(field._rivals), atol=0, rtol=0)
+    alone = RacingEpisodes("Spielberg", 2, np.random.default_rng(2), CAR, racers=1, rivals=0)
+    alone.begin()
+    assert alone.rules is None and alone.by_rules(alone.mine).shape == (2, 2)
+
+
+def test_the_same_starts_every_time_and_others_with_another_seed(exam):
+    first, again, other = (exam._drill([seed, 2], DRILLS["side by side"], None) for seed in (1, 1, 2))
+    assert first == again and first != other and first["starts"] == 16
+
+
+def test_where_the_drills_begin(exam):
+    field = exam._field(0, DRILLS["attack"])
+    field.begin()
+    field.road.braking = field.road.braking[:1]
+    drills._attack(field, np.array([0, 1]), np.random.default_rng(0))
+    ahead = (field.sim.s[1] - field.sim.s[0]) % field.road.length
+    assert 300 < (field.road.braking[0] - field.sim.s[0]) % field.road.length < 600
+    assert 0.3 < (ahead - field.sim.car.length) / field.sim.v[0] < 1.0 and field.sim.v[0] == field.sim.v[1]
+    pace = np.sqrt(field.rules.pace[1] / drills.TAUGHT_PACE)
+    assert 0.94 <= pace <= 0.97
+
+
+def test_a_car_that_stands_in_the_way_is_hit_by_a_driver_that_looks_nowhere(exam):
+    def straight_on(obs):       # full throttle, wheel straight
+        return np.tile([0.0, 1.0], (len(obs), 1))
+    by_rules, blind = (exam._drill([1, 5], DRILLS["stopped car"], act) for act in (None, straight_on))
+    assert blind["done"] < by_rules["done"] and blind["lost"] > by_rules["lost"]
+
+
+def test_the_table_has_every_drill_beside_the_rules():
+    found = {name: {"starts": 300, "done": 0.5, "contacts": 0.01, "lost": 0.1, "metres": 800.0} for name in DRILLS}
+    lines = drills.table(found, found).splitlines()
+    assert len(lines) == 1 + len(DRILLS) and all(" (50%)" in line for line in lines[1:])
+
+
+# ---------------------------------------------------------------- verdict
+
+
+def test_better_needs_three_runs_and_ranges_that_do_not_touch():
+    assert judge.better([3, 4, 5], [1, 2, 2.9], more=True) == 1
+    assert judge.better([3, 4, 5], [1, 2, 2.9], more=False) == -1
+    assert judge.better([3, 4, 5], [1, 2, 3.1], more=True) == 0
+    assert judge.better([3, 4], [1, 2], more=True) == 0
+
+
+def test_the_report_says_what_is_not_shown():
+    run = lambda pace: {"pace": pace, "attack: done": 0.2}
+    text = judge.report("racing", {"ppo": [run(1.1), run(1.12), run(1.11)], "fasttd3": [run(1.2), run(1.3), run(1.25)],
+                                   "flashsac": [run(1.0)], judge.RULES: [run(1.3)]})
+    assert "real pole = 1: ppo is better than fasttd3" in text and "No verdict on flashsac" in text
+    assert "attack" not in text.split("## What")[1]
+
+
+def test_the_runs_of_a_stage_are_found_by_name(tmp_path):
+    for name in ("racing_ppo", "racing_ppo_s1", "racing_ppo_s2", "racing_ppo_old", "racing_many_ppo"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "last.zip").touch()
+    (tmp_path / "racing_ppo_s3").mkdir()
+    assert [f.name for f in judge.runs_of("racing", tmp_path)["ppo"]] == ["racing_ppo", "racing_ppo_s1", "racing_ppo_s2"]
+
+
+# ---------------------------------------------------------------- processes without the learning libraries
+
+
+@pytest.mark.parametrize("upgraded", [False, True])
+@pytest.mark.parametrize("algo", ["ppo", "apprentice", "fasttd3", "flashsac", "sac", "tqc"])
+def test_a_driver_in_plain_numpy_does_the_same(algo, upgraded, tmp_path):
+    env = F1VecEnv(["Spielberg"], 4, seed=1)
+    model, obs = build(algo, env, 0, float, "cpu", upgraded=upgraded), np.random.default_rng(0).normal(0, 2, (500, env.observation_space.shape[0]))
+    with torch.no_grad():                       # not the plain start, where offsets and spreads are all 0 and 1
+        for name, value in driver_net(model).state_dict(keep_vars=True).items():
+            if value.is_floating_point():
+                value.copy_(torch.tensor(0.5) if "least" in name else value * 1.1 + (0.3 if value.numel() < 200 else 0.01) * torch.randn_like(value).clamp(-1, 1))
+    assert keep_driver(model, tmp_path / "d.npz")
+    mine, its = read_driver(tmp_path / "d.npz")(obs), model.predict(obs.astype(np.float32), deterministic=True)[0]
+    assert np.abs(mine - its).max() < 1e-4
+    assert np.abs(its).std() > 0.01
+
+
+def test_a_process_of_the_environment_loads_no_learning_library():
+    code = ("import sys, f1sim.rl.workers as w, f1sim.rl.racing, f1sim.rl.exam, f1sim.rl.drills, f1sim.rl.driver;"
+            "sys.exit(' '.join(m for m in ('torch', 'stable_baselines3', 'gymnasium') if m in sys.modules) or 0)")
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
+# ---------------------------------------------------------------- the course
+
+
+def finished(folder, *models):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "manifest.json").write_text(json.dumps({"finished": True}))
+
+
+def test_every_run_of_the_course_is_one_that_train_accepts_and_its_cars_fill_the_races(tmp_path):
+    for k, stage in enumerate(course.STAGES):
+        for algo in course.ALGOS:
+            if k:
+                finished(tmp_path / course.name_of(course.STAGES[k - 1].name, algo, 1))
+            given = train.parse(course.arguments(k, algo, 1, ["--bundle"], tmp_path))
+            cars = train._filling(train.ALGORITHMS[algo][0], given)
+            assert given.minutes == 40 and given.steady and cars % (len(given.tracks) * (RACERS - 1)) == 0
+            assert abs(cars - train.ALGORITHMS[algo][0]) < 48 and bool(given.start_from) == bool(k)
+
+
+def test_the_course_goes_on_with_what_was_cut_short_and_leaves_out_what_has_no_base(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    calls = []
+
+    def call(command, **_):
+        calls.append(command[3:5])
+        if len(calls) == 2:
+            finished(tmp_path / "runs" / "drive_ppo")
+        else:
+            (tmp_path / "runs" / "drive_ppo").mkdir(parents=True)
+            learner_file(tmp_path / "runs" / "drive_ppo", "latest").touch()
+
+    assert course.run("drive_ppo", lambda: course.arguments(0, "ppo", 0, []), call=call)
+    assert calls == [["--algo", "ppo"], ["--resume", "drive_ppo"]]
+    assert not course.run("race_fasttd3", lambda: course.arguments(1, "fasttd3", 0, []), call=call) and len(calls) == 2

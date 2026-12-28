@@ -14,7 +14,7 @@ import os
 import time
 from pathlib import Path
 
-MODELS = ("latest.zip", "best.zip", "latest_learner.pt", "best_learner.pt")
+MODELS = ("latest.zip", "best.zip", "latest_learner.pt", "best_learner.pt", "latest_driver.npz", "best_driver.npz")
 PATIENCE_S = 5.0  # Windows refuses to replace a file that the live window is reading at that moment
 
 

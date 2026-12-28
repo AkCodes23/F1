@@ -5,7 +5,8 @@ import pytest
 from f1sim.race.cockpit import BIAS_SPAN, DEPLOY, HARVEST, RACE, extra_size
 from f1sim.race.sights import sight_size
 from f1sim.rl.extras import INTERMEDIATE_MM
-from f1sim.rl.racing import RacingEpisodes, RacingVecEnv
+from f1sim.rl.racing import RacingEpisodes
+from f1sim.rl.racing_env import RacingVecEnv
 
 CAR = "f1-2025-calibrated"
 ALL = ("weather", "controls", "flags")

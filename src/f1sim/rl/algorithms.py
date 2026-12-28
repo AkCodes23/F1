@@ -15,9 +15,10 @@ SHARED = dict(buffer_size=400_000, batch_size=256, learning_starts=5_000, train_
 # SAC and TQC: a graphics card learns from 4096 samples about as fast as from 256, so more cars can keep it busy.
 ON_GPU = {**SHARED, "batch_size": 4096, "gradient_steps": 2}
 
-# cars simulated together, and whether a GPU is worth using for networks this size
-ALGORITHMS = {"ppo": (512, False), "sac": (512, True), "tqc": (512, True), "crossq": (64, False),
-              "flashsac": (1024, True), "fasttd3": (1024, True), "apprentice": (512, False)}
+# cars simulated together, and whether a GPU is worth using for networks this size. PPO learns twice as fast on one since
+# quick_ppo.py (RTX 5050 Laptop: 31,300 instead of 14,800 steps a second); CrossQ was never timed there.
+ALGORITHMS = {"ppo": (512, True), "sac": (512, True), "tqc": (512, True), "crossq": (64, False),
+              "flashsac": (1024, True), "fasttd3": (1024, True), "apprentice": (512, True)}
 
 
 # What the tuning round tries: five variants of every algorithm, so that none gets more tuning than another.
@@ -60,24 +61,25 @@ def model_class(algo: str):
 
 
 def build(algo: str, env, seed: int, decay, device: str, variant: str = "default", upgraded: bool = False,
-          steady: bool = False, gamma: float = GAMMA):
+          steady: bool = False, gamma: float = GAMMA, least_spread: float = 0.0):
     """`decay(rate)` gives the learning-rate schedule. FlashSAC and FastTD3 bring their own.
     `upgraded`: the changes of upgrades.py, the same kinds for every algorithm. `steady`: their learning rates fall as far as
-    those of the others. `gamma`: how far ahead a driver looks; at 20 steps a second 0.99 is about 5 s and 0.995 about 10 s."""
+    those of the others. `gamma`: how far ahead a driver looks; at 20 steps a second 0.99 is about 5 s and 0.995 about 10 s.
+    `least_spread`: with `upgraded`, an input counts as spread out at least this much."""
     cls, change = model_class(algo), dict(VARIANTS[algo][variant])
     if upgraded and algo == "crossq":
         raise ValueError("CrossQ was dropped before the upgrades and has none")
     if algo in ("flashsac", "fasttd3"):
         torch.manual_seed(seed)
         from .upgrades import parallel_changes
-        settings = replace(cls.defaults, **parallel_changes(algo)) if upgraded else cls.defaults
+        settings = replace(cls.defaults, **parallel_changes(algo, least_spread)) if upgraded else cls.defaults
         settings = replace(settings, cars=env.num_envs)  # the same unless --cars asks for fewer
         settings = replace(settings, gamma=gamma)
         if algo == "fasttd3" and gamma > GAMMA:   # what a driver can still win grows with how far ahead it looks; FlashSAC scales it
             settings = replace(settings, value_range=tuple((1 - GAMMA) / (1 - gamma) * v for v in settings.value_range))
         if steady:
             settings = replace(settings, final_rate_share=FINAL_RATE_SHARE)
-        if str(device).startswith("cuda"):
+        if algo == "fasttd3" and str(device).startswith("cuda"):    # 9% faster there; FlashSAC gained 2%, no more than the noise
             settings = replace(settings, half=True)
         if "batch" in change:
             change["batch"] = int(settings.batch * change["batch"])
@@ -89,8 +91,9 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
     policy = "MlpPolicy"
     if upgraded:
         from .upgrades import stable_baselines_changes
-        extra = stable_baselines_changes(algo, gamma)
-        policy, shape["features_extractor_class"] = extra.pop("policy"), extra.pop("features_extractor_class")
+        extra = stable_baselines_changes(algo, gamma, least_spread)
+        policy = extra.pop("policy")
+        shape |= {name: extra.pop(name) for name in ("features_extractor_class", "features_extractor_kwargs")}
         common |= extra
     if on_policy:
         return cls(policy, n_steps=max(ROLLOUT // env.num_envs, SHORTEST), n_epochs=8, gamma=gamma, gae_lambda=0.95, clip_range=0.2, target_kl=0.03,

@@ -42,7 +42,7 @@ class Settings:
     value_range: tuple[float, float] = (-5.0, 5.0)
     n_step: int = 1              # steps of reward in a learning target; above 1 only with --upgraded
     critic_norm: bool = False    # layer normalisation in FastTD3's critics; only with --upgraded
-    least_spread: float = 0.0    # an input counts as spread out at least this much; above 0 only with --upgraded
+    least_spread: float = 0.0    # an input counts as spread out at least this much; above 0 only with --bundle
     half: bool = False           # networks in 16-bit floats, on a graphics card
 
     def __post_init__(self):

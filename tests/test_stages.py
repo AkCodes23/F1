@@ -6,7 +6,8 @@ pytest.importorskip("stable_baselines3")
 
 from f1sim.race.sights import OTHERS
 from f1sim.rl.passing import HELD_STEPS, Passes
-from f1sim.rl.racing import RacingEpisodes, RacingVecEnv
+from f1sim.rl.racing import RacingEpisodes
+from f1sim.rl.racing_env import RacingVecEnv
 from f1sim.rl.stages import SOLO_LEFT, racing_rewards, solo_share
 from f1sim.sim.batch import observation_size
 

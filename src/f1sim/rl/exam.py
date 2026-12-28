@@ -19,6 +19,13 @@ RACE_S = 60.0
 BESIDE_M = (0.0, -1.5, 1.5, 0.75)   # laps alone, side by side: one from each of these places, as one lap may be luck
 
 
+def answers(act, fields: list[RacingEpisodes], cars: list[np.ndarray]) -> list[np.ndarray]:
+    """What `act` does with these cars of every field, all asked at once; without one, what the rules do."""
+    if act is None:
+        return [field.by_rules(some) for field, some in zip(fields, cars)]
+    return np.split(act(np.concatenate([field.observe(some) for field, some in zip(fields, cars)])), np.cumsum([len(c) for c in cars])[:-1])
+
+
 class RaceExam:
     """`measure(act)` gives what a training log keeps of one version. The simulations are built once and used again."""
 
@@ -33,7 +40,8 @@ class RaceExam:
         self._alone = [RacingEpisodes(t, len(BESIDE_M), fresh(), car, 10**9, racers=1, rivals=0, extras=extras) for t in tracks]
         self._fields = [RacingEpisodes(t, races * RACERS, fresh(), car, 10**9, extras=extras) for t in tracks]
 
-    def measure(self, act) -> dict:
+    def measure(self, act=None) -> dict:
+        """`act(observations)`; None for the rule driver."""
         return {**self.race(act), "laps": self.laps(act)}
 
     def laps(self, act) -> list[dict]:
@@ -52,7 +60,7 @@ class RaceExam:
             running = [k for k, field in enumerate(self._alone) if on[k].any() and field.sim.t[0] < TIME_LIMIT_S]
             if not running:
                 break
-            actions = act(np.concatenate([self._alone[k].observe() for k in running])).reshape(len(running), len(tries), -1)
+            actions = answers(act, [self._alone[k] for k in running], [tries] * len(running))
             for k, action in zip(running, actions):
                 field, sim = self._alone[k], self._alone[k].sim
                 out[k] |= field.step(action)[1] & on[k]
@@ -76,10 +84,9 @@ class RaceExam:
             field.forget()
             field.begin()
         mine = [f.mine for f in self._fields]
-        ends = np.cumsum([len(m) for m in mine])[:-1]
         failed = [np.zeros(len(m), dtype=bool) for m in mine]
         for _ in range(self._steps):
-            actions = np.split(act(np.concatenate([f.observe(m) for f, m in zip(self._fields, mine)])), ends)
+            actions = answers(act, self._fields, mine)
             for k, field in enumerate(self._fields):
                 terminated = field.step(actions[k])[1]
                 failed[k] |= terminated[mine[k]]
