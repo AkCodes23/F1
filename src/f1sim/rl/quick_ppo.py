@@ -22,13 +22,13 @@ class QuickPPO(PPO):
     recorded = False    # set by algorithms.py, on a graphics card
 
     def __init__(self, *args, **kwargs):
-        self._parts = None
+        self._parts, self.gradient = None, None     # the second: length of the last gradient, for health.py
         with warnings.catch_warnings():     # "primarily intended to run on the CPU": true of the original, see above
             warnings.filterwarnings("ignore", message="You are trying to run")
             super().__init__(*args, **kwargs)
 
     def _excluded_save_params(self) -> list[str]:
-        return [*super()._excluded_save_params(), "_parts"]
+        return [*super()._excluded_save_params(), "_parts", "gradient"]
 
     def set_parameters(self, *args, **kwargs) -> None:
         super().set_parameters(*args, **kwargs)
@@ -46,6 +46,7 @@ class QuickPPO(PPO):
             if on:
                 ready(self.policy.optimizer, self.device)
             self._parts = {}, on
+            self.gradient = torch.zeros((), device=self.device)
         steps, on = self._parts
         self._update_learning_rate(self.policy.optimizer)
         clip = torch.as_tensor(self.clip_range(self._current_progress_remaining), dtype=torch.float32, device=self.device)
@@ -78,7 +79,7 @@ class QuickPPO(PPO):
         return ((ratio.detach() - 1) - log_ratio.detach()).mean()
 
     def _improve(self) -> None:
-        torch.nn.utils.clip_grad_norm_(self.policy.parameters(), self.max_grad_norm)
+        self.gradient.copy_(torch.nn.utils.clip_grad_norm_(self.policy.parameters(), self.max_grad_norm))
         self.policy.optimizer.step()
 
     def _lesson(self) -> tuple[torch.Tensor, ...]:

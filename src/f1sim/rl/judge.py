@@ -2,6 +2,9 @@
 
     python -m f1sim.rl.judge racing                 every finished run runs/<stage>_<algorithm> and ..._s<seed>
     python -m f1sim.rl.judge racing --starts 600    quicker, for a first look
+    python -m f1sim.rl.judge drive --on checking    on circuits that nobody trained on: Imola, Jeddah and Lusail
+    python -m f1sim.rl.judge craft --on unseen      Silverstone and Suzuka: once, after the winner is chosen
+    python -m f1sim.rl.judge drive --latest         the last version of every run instead of its best
 
 The best version of every run takes the final exam and all drills, from starts that training never used. One run says little:
 the same algorithm with another seed has ended with 4% and with 94% of its cars off. So "better" needs SEEDS runs of each and
@@ -23,8 +26,9 @@ from .drills import Part, together
 from .driver import plain
 from .evaluate import RACE_REPORT_STARTS, REPORT_SEED
 from .workers import Workers, split
-from .store import is_finished
+from .store import is_finished, why_broken
 from .train import _pace
+from .tune import CHECKING, UNSEEN
 
 RUNS, SEEDS = Path("runs"), 3
 BY_LUCK = 0.1       # of the comparisons of two equal algorithms with SEEDS runs each end with all runs of one ahead
@@ -33,12 +37,18 @@ RULES = "rule driver"
 FIGURES = {"pace": ("pace, real pole = 1", False, "{:.3f}"), "clean": ("laps finished", True, "{:.0%}"),
            "crash_rate": ("cars off in a minute", False, "{:.1%}"), "contacts": ("contacts per car and minute", False, "{:.3f}"),
            "passes": ("passes per car and minute", True, "{:.3f}")}
+# Only told: nobody has shown that more or less of them is better.
+TOLD = {"near_misses": ("near misses per car and minute", "{:.3f}"), "steering": ("steering change per step", "{:.4f}"),
+        "wear": ("tyre wear in a minute", "{:.4f}"), "worst": ("cars off in a minute, worst circuit", "{:.1%}")}
+CIRCUITS = {"training": None, "checking": CHECKING, "unseen": UNSEEN}
 
 
 def figures(exams: list[dict], drills: list[dict], circuits: list[int]) -> dict[str, float]:
     """One number for each figure, from the parts of one driver's exam."""
     laps = [lap for part in exams for lap in part["laps"]]
     found = {name: float(np.average([part[name] for part in exams], weights=circuits)) for name in ("crash_rate", "contacts", "passes")}
+    found |= {name: float(np.average([part[name] for part in exams], weights=circuits)) for name in ("near_misses", "steering", "wear")}
+    found["worst"] = max(row["crash_rate"] for part in exams for row in part["circuits"])
     found |= {"pace": _pace(laps), "clean": float(np.mean([lap["clean_share"] for lap in laps]))}
     for drill, marks in together(drills, circuits).items():
         found |= {f"{drill}: {what}": marks[what] for what in ("done", "contacts", "lost")}
@@ -48,6 +58,8 @@ def figures(exams: list[dict], drills: list[dict], circuits: list[int]) -> dict[
 def describe(figure: str) -> tuple[str, bool, str]:
     if figure in FIGURES:
         return FIGURES[figure]
+    if figure in TOLD:
+        return TOLD[figure][0], False, TOLD[figure][1]
     drill, what = figure.split(": ")
     return {"done": (f"{drill}, done", True, "{:.0%}"), "contacts": (f"{drill}, contacts per car", False, "{:.3f}"),
             "lost": (f"{drill}, cars out", False, "{:.1%}")}[what]
@@ -96,12 +108,14 @@ def report(stage: str, marks: dict[str, list[dict]]) -> str:
     return "\n".join(text)
 
 
-def measured(stage: str, runs: dict[str, list[Path]], starts: int, processes: int) -> dict[str, list[dict]]:
+def measured(stage: str, runs: dict[str, list[Path]], starts: int, processes: int, on: str = "training",
+             which: str = "best") -> dict[str, list[dict]]:
     """Figures of every run and of the rule driver. What was measured before with as many starts is read from the run's judged.json."""
     config = json.loads((next(iter(runs.values()))[0] / "config.json").read_text())
     if not config["racing"]:
         raise SystemExit("these runs did not race; compare.py is for them")
-    tracks, parts = config["tracks"], split(config["tracks"], processes)
+    tracks = list(CIRCUITS[on] or config["tracks"])
+    parts, mark = split(tracks, processes), label(on, which)
     options = {"car": config["car"], "extras": tuple(name for name in config["extras"] if name != "past")}
     asked = {"starts": starts, "seed": REPORT_SEED, "tracks": tracks, **{k: list(v) if isinstance(v, tuple) else v for k, v in options.items()}}
     workers = Workers(Part, [(first, names, options | {"circuits": len(tracks), "seed": REPORT_SEED}, starts) for first, names in parts])
@@ -120,10 +134,15 @@ def measured(stage: str, runs: dict[str, list[Path]], starts: int, processes: in
     try:
         Path("out").mkdir(exist_ok=True)
         # The rules may have changed since the last time, so their figures are not kept.
-        (rules := Path("out") / f"judged_{stage}_rules.json").unlink(missing_ok=True)
-        return {algo: [of(f / "best.zip", f / "judged.json") for f in folders] for algo, folders in runs.items()} | {RULES: [of(None, rules)]}
+        (rules := Path("out") / f"judged_{stage}{mark}_rules.json").unlink(missing_ok=True)
+        return {algo: [of(f / f"{which}.zip", f / f"judged{mark}.json") for f in folders] for algo, folders in runs.items()} | {RULES: [of(None, rules)]}
     finally:
         workers.close()
+
+
+def label(on: str, which: str) -> str:
+    """For the names of files; empty for the best versions on the circuits of the training."""
+    return (f"_{on}" if on != "training" else "") + (f"_{which}" if which != "best" else "")
 
 
 def main(argv=None) -> None:
@@ -131,12 +150,17 @@ def main(argv=None) -> None:
     parser.add_argument("stage")
     parser.add_argument("--starts", type=int, default=RACE_REPORT_STARTS)
     parser.add_argument("--processes", type=int, default=4)
+    parser.add_argument("--on", choices=list(CIRCUITS), default="training")
+    parser.add_argument("--latest", action="store_true")
     args = parser.parse_args(argv)
     runs = runs_of(args.stage)
     if not runs:
         parser.error(f"no finished run of {args.stage}")
-    text = report(args.stage, measured(args.stage, runs, args.starts, args.processes))
-    (Path("out") / f"judged_{args.stage}.md").write_text(text + "\n", encoding="utf-8")
+    which = "latest" if args.latest else "best"
+    broken = [f"{f.name} ({why_broken(f)})" for f in sorted(RUNS.glob(f"{args.stage}_*")) if why_broken(f)]
+    text = report(args.stage, measured(args.stage, runs, args.starts, args.processes, args.on, which))
+    text += f"\n\nCircuits: {args.on}. Versions: {which}." + (f"\n\nFailed seeds: {', '.join(broken)}." if broken else "")
+    (Path("out") / f"judged_{args.stage}{label(args.on, which)}.md").write_text(text + "\n", encoding="utf-8")
     print(text)
 
 

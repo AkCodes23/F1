@@ -28,8 +28,9 @@ from .algorithms import ALGORITHMS, FINAL_RATE_SHARE, GAMMA, VARIANTS, build
 from .average import Average
 from .env import F1VecEnv
 from .evaluate import crash_rate, timed_laps
+from .health import Broken, check, health
 from .resume import keep_learner, learner_file, load_learner, read_learner
-from .store import is_finished, keep_model, write_manifest
+from .store import give_up, is_finished, keep_model, why_broken, write_manifest
 from .upgrades import LEAST_SPREAD
 
 CONTACT_SCORE = 0.1        # a contact for each car and minute is worth 10% of the lap time
@@ -112,9 +113,11 @@ class Budget:
             while self._marks_left and steps >= self._marks_left[0]:
                 self._marks_left.pop(0)
             self._evaluate(model, steps)
-        if self.on_progress and self.progress >= self._told + 0.01:
+        if self.progress >= self._told + 0.01:
             self._told = self.progress
-            self.on_progress(self.progress)
+            check(model)
+            if self.on_progress:
+                self.on_progress(self.progress)
         self._tick = time.perf_counter()
         return self.trained < self.budget
 
@@ -124,6 +127,7 @@ class Budget:
         return {"crash_rate": crash_rate(act, self.tracks, car=self.car), "laps": laps}
 
     def _evaluate(self, model, steps: int) -> None:
+        check(model)
         began = time.perf_counter()
         with self.average.driving() if self.average else nullcontext():
             row, score, new_best = self._judge(model, steps)
@@ -151,11 +155,13 @@ class Budget:
         found = self.exam.measure_file(self.folder / "latest.zip") if self.exam else self._alone(act)
         row = {"minutes": round(self.trained / 60, 2), "steps": steps,
                "updates": getattr(model, "_n_updates", None) or getattr(model, "updates", 0),
-               **found}
+               **found, "health": health(model)}
+        if hasattr(self.exam, "starts"):
+            row["starts_by_kind"] = self.exam.starts()
         score = score_of(row, self.most_contacts)
         if self.exam and score > self.best:
             again = self.exam.measure_file(self.folder / "latest.zip", AGAIN_SEED)
-            row |= {name: (row[name] + again[name]) / 2 for name in again if name != "starts"}
+            row |= {name: (row[name] + again[name]) / 2 for name in again if name not in ("starts", "circuits")}
             row["starts"] += again["starts"]
             score = score_of(row, self.most_contacts)
         with open(self.folder / "progress.jsonl", "a") as log:
@@ -286,6 +292,8 @@ def _settings(args: argparse.Namespace) -> tuple[argparse.Namespace, Path]:
         folder = Path("runs") / args.resume
         if not (folder / "config.json").exists():
             raise SystemExit(f"there is no run {folder}")
+        if reason := why_broken(folder):
+            raise SystemExit(f"{folder} stopped for good: {reason}")
         if is_finished(folder):
             raise SystemExit(f"{folder} has used up its time; build on it with --start-from {folder / 'best.zip'}")
         kept = json.loads((folder / "config.json").read_text())
@@ -359,11 +367,22 @@ def main() -> None:
         budget.on_best = env.remember
         if (folder / "best.zip").exists():
             env.remember(folder / "best.zip")
-    if hasattr(model, "explore"):
-        from .parallel import train as train_parallel
-        train_parallel(model, env, budget)
-    else:
-        model.learn(FOREVER, callback=_callbacks(budget, args.upgraded), reset_num_timesteps=False)
+    try:
+        if hasattr(model, "explore"):
+            from .parallel import train as train_parallel
+            train_parallel(model, env, budget)
+        else:
+            model.learn(FOREVER, callback=_callbacks(budget, args.upgraded), reset_num_timesteps=False)
+    except (Broken, ValueError, FloatingPointError) as problem:
+        if not isinstance(problem, Broken):      # Torch refuses to draw from a distribution of numbers that are none, before `check` sees them
+            try:
+                check(model)
+                raise problem
+            except Broken as found:
+                problem = found
+        give_up(folder, str(problem))
+        env.close()
+        raise SystemExit(f"{folder} stopped for good: {problem}")
     with budget.average.driving() if budget.average else nullcontext():
         keep_model(model, folder, "latest")
     keep_learner(model, folder, "latest", budget=budget.state())

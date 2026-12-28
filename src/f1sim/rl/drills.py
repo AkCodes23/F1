@@ -154,6 +154,7 @@ class DrillExam:
         if key not in self._made:
             field = self._made[key] = RacingEpisodes(key[0], races * drill.racers, np.random.default_rng(self.seed), self._car, 10**9,
                                                      racers=drill.racers, rivals=drill.rivals, extras=self._extras)
+            field.attacks = False
             field.road, field.slots = _Road(field), starting_grid(field.sim.tracks[0], drill.racers)
         return self._made[key]
 

@@ -10,7 +10,7 @@ from f1sim.sim.batch import cached_profile
 
 from f1sim.race.cockpit import AHEAD_M
 
-RAIN_CHANCE = 0.35                      # share of the days with a wet road
+RAIN_CHANCE = 0.05                      # share of the days with a wet road; training for rain waits
 WATER_MM, RAIN_MM_H = (0.1, 2.0), (0.0, 8.0)
 WIND, GUSTS = (0.0, 10.0), (0.0, 3.0)   # m/s
 INTERMEDIATE_MM, WET_MM = 0.08, 1.3     # water from which these tyres are fitted [E]

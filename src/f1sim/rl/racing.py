@@ -12,22 +12,29 @@ Reward: metres of progress, as in env.py, and on top of it
 - a small price for being away from the racing line with nobody near,
 - prices for running with all four tyres off the road, for contact (more for who ran into the other) and for a crash.
 How much of this counts, and how many cars drive alone at first, grows during training: stages.py.
+
+With the extra "aware" (race/awareness.py) more is as in a real race: DRS by the lines of the circuit instead of all the time,
+the long tow and the front that loses most in dirty air, a battery and brakes in any state, runs that begin as tales.py draws
+them, and prices for contact and a crash that follow what is at stake.
 """
 from __future__ import annotations
 
 import numpy as np
 
 from f1sim.car.race_car import CORRECTED
+from f1sim.race.awareness import Told
 from f1sim.race.contact import resolve_contacts
 from f1sim.race.cockpit import Cockpit, action_size, extra_size
 from f1sim.race.grid import starting_grid
+from f1sim.race.order import DetectionLines
 from f1sim.race.sections import Sections
 from f1sim.race.sights import look, sight_size
-from f1sim.race.wake import ERAS, wake_effect
+from f1sim.race.wake import ERAS, TOW, axles, wake_effect
 from f1sim.sim.dynamics import COND
 from f1sim.sim.limits import lost
 from f1sim.sim.weather import Sky
 
+from . import attacker, tales
 from .episodes import CRASH_PENALTY, EPISODE_STEPS, PROGRESS_REWARD, STALL_METRES, STALL_STEPS, STEER_CHANGE_COST
 from .extras import Days, Flags
 from .passing import Passes
@@ -71,6 +78,10 @@ BATTLE_OVERLAP_M = 6.0
 PEDAL_CHANGE_COST = 0.004
 RACE_FOCUS_FROM_GRID = 0.30
 RACE_FOCUS_NEAR_M = (8.0, 28.0)
+CHARGE, DISC_C = (0.2, 1.0), (300.0, 800.0)   # share of a full battery, and brakes, at the start of a run with "aware"
+STINT_LAPS, LAP_MPS = 20.0, 60.0    # for tyres that are worn at the start: how old they are then
+STAKE_PRICE = (0.5, 2.0)    # times the price of contact and of a crash, with nothing to lose and with a title at stake
+LEAST_DRIFT_MPS = 5.0
 
 
 class RacingEpisodes:
@@ -98,6 +109,7 @@ class RacingEpisodes:
         self._slots, self._wear = np.zeros(n_cars, dtype=np.int64), np.zeros(n_cars)
         self.hits, self.passes = np.zeros((2, n_cars), dtype=np.int64)
         self._passes = Passes(n_cars // racers, racers)
+        self.attacks = True         # whether some rivals do, with "aware"; an exam and drills have the others only
         self.solo_share, self.rewards_share = 0.0, 1.0  # see stages.py; as set here, all of it is racing
         self._from_grid, self._grid = np.zeros(n_cars // racers, dtype=np.int64) - 1, starting_grid(sim.tracks[0], GRID_FROM + racers)
         self.crashes = np.zeros(int(self._length[0] / BIN_M) + 1)
@@ -105,11 +117,25 @@ class RacingEpisodes:
         self.mine, self._rivals = np.flatnonzero(~self._by_rules), np.flatnonzero(self._by_rules)
         self._row[self._rivals] = 1  # their times are not the learner's
         self.cockpit = Cockpit(sim, extras)
+        self._begin_awareness()
         self.days = Days(self.sky, rng) if "weather" in extras else None
         self.flags = Flags(sim, self.race, rng) if "flags" in extras else None
         self.past = None    # an older version of the learner, which drives some of the rivals; see `remember`
         self._by_past = np.zeros(n_cars, dtype=bool)
         self.rules = RuleDriver(self) if rivals else None
+
+    def _begin_awareness(self) -> None:
+        self.aware, n, races = self.cockpit.awareness, self.sim.n_cars, len(self.clock)
+        self.kind, self._lasts = np.zeros(races, dtype=np.int64), np.full(races, self.episode_steps)   # of the start, tales.py
+        self._now, self._day = 0.0, -1                       # s since the start of everything; steps of this day, -1: none yet
+        if not self.aware:
+            return
+        self.aware.meet(self.race, self.present)
+        self.ended, self.lost_runs = np.zeros((2, len(tales.ALONE)), dtype=np.int64)     # runs of the learner's cars, by kind of start
+        self.memory, self._who = tales.Memory(self.aware, self.rng), np.zeros(n, dtype=np.int64)
+        self._first, self._laps_left = np.full(races, 8), np.full(races, 20.0)
+        self._lines = DetectionLines(np.tile(self.aware.detection, (n, 1)), self._length, min_laps=-1)   # the first lap of a run counts from below 0
+        self._lines.eligible = self.aware.eligible           # what the driver is shown is what counts
 
     def expert(self) -> RuleDriver:
         """The rules, also where no rival needs them."""
@@ -134,8 +160,9 @@ class RacingEpisodes:
     def spawn(self, c: int) -> None:
         sim, rng, first = self.sim, self.rng, self._from_grid[self.race[c]]
         standing = first >= 0 and not self._started[c]
+        kind = self.kind[self.race[c]]
         sim.fit(c, fuel=float(rng.uniform(*(2.0, 100.0) if self.randomise else FUEL_KG)),
-                compound=self.days.tyre(DRY) if self.days else str(rng.choice(DRY)))
+                compound=self.days.tyre(DRY) if self.days else str(rng.choice(DRY)), **self._state_of_car(c, kind))
         if standing:
             slot = first + self._slots[c]
             sim.place(c, self._grid.s[slot], self._grid.lateral[slot])
@@ -145,9 +172,15 @@ class RacingEpisodes:
             speed = sim.safe_speed(c, s) * rng.uniform(0.5, 0.9)
             if mate is not None:
                 speed = min(sim.v[mate] * rng.uniform(*JOIN_SPEED), sim.safe_speed(c, s) * 0.9)
-            sim.place(c, s, rng.uniform(-0.4 * right, 0.4 * left), speed, rng.normal(0, 0.02))
-            worn = rng.uniform(0.0, 0.95 if self.randomise else MOST_WORN)
-            sim.condition.wear_in(c, *np.clip(worn + rng.normal(0, 0.05, 2), 0.0, 1.0))
+            place = speed, rng.uniform(-0.4 * right, 0.4 * left), rng.normal(0, 0.02)
+            if kind == tales.TROUBLE:
+                speed, beside, turned = tales.out_of_shape(rng, sim.safe_speed(c, s) * 0.95, float(self._line[np.searchsorted(sim.tracks[0].s, s, side="right") - 1]))
+                place = speed, float(np.clip(beside, 1.0 - right, left - 1.0)), turned
+            sim.place(c, s, place[1], place[0], place[2])
+            worn = rng.uniform(*tales.WORN) if kind == tales.WORN_OUT else rng.uniform(0.0, 0.95 if self.randomise else MOST_WORN)
+            if self.aware:
+                self._age_tyres(c, worn)
+            sim.condition.wear_in(c, *np.clip(worn + rng.normal(0, 0.05, 2), 0.0, max(1.0, worn)))
         if self.randomise:
             self._grip_scale[c] = rng.uniform(0.90, 1.10)
             self._drag_scale[c] = rng.uniform(0.95, 1.05)
@@ -155,12 +188,57 @@ class RacingEpisodes:
         if c in self._rivals:
             self.rules.pace[c] = rng.uniform(*RIVAL_PACE)
             self._by_past[c] = self.past is not None and rng.random() < PAST_SHARE
+            if self.rules.attacker:
+                attacks = self.attacks and not self._by_past[c] and rng.random() < attacker.SHARE
+                self.rules.attacker.begin(int(np.searchsorted(self._rivals, c)), attacks)
+                if attacks:
+                    self.rules.pace[c] = rng.uniform(*attacker.PACE)
+        if self.aware:
+            self._tell(c)
         self.cockpit.usual(np.array([c]))
         self.sections.restart(c)
         self._passes.forget(np.array([c]))
         self.steps[c] = self.stalled[c] = self.last_steer[c] = self.last_pedal[c] = 0
         self._placed[c] = self._started[c] = True
         self._wear[c] = self._worn()[c]
+
+    def _state_of_car(self, c: int, kind: int) -> dict:
+        """Tyres, battery and brakes at the start of a run; without "aware" they are always warm and full."""
+        if not self.aware:
+            return {}
+        rng = self.rng
+        tyre = {tales.COLD: tales.COLD_C, tales.HOT: tales.HOT_C}.get(kind)
+        return {"tyre_temp": float(rng.uniform(*tyre)) if tyre else None, "brake_temp": float(rng.uniform(*DISC_C)),
+                "charge": float(rng.uniform(*CHARGE) * self.sim.condition.car_params[c].store_capacity)}
+
+    def _age_tyres(self, c: int, worn: float) -> None:
+        """Laps and heat that go with this wear. Call `wear_in` afterwards."""
+        state, p = self.sim.condition.state, self.sim.condition.car_params[c]
+        laps = worn * STINT_LAPS
+        state.tyre_laps[c] = round(laps)
+        state.aged_front[c] = state.aged_rear[c] = p.ageing_rate[state.compound[c]] * laps * self._length[c] / LAP_MPS
+
+    def _tell(self, c: int) -> None:
+        """What car c knows at the start of its run besides what the simulator shows it."""
+        rules = c in self._rivals and not self._by_past[c]
+        self._who[c] = tales.RULES if rules else tales.PAST if self._by_past[c] else tales.LEARNER
+        tales.draw_told(self.aware.told, c, self.rng)
+        self.aware.corners.restart(c)
+        self.memory.suppose(c, self._who[c], self.rules.pace[c] if rules else 1.0)
+        self._lines.reset(np.array([c]))
+        if self.present[c]:
+            mates = np.flatnonzero((self.race == self.race[c]) & self._placed & self.present & (np.arange(len(self.race)) != c))
+            gap = wrapped(self.sim.s[mates] - self.sim.s[c], self._length[c])
+            self.aware.eligible[c] = ((gap > 0) & (gap < DRS_S * max(self.sim.v[c], 1.0))).any()
+        else:
+            self.aware.eligible[c] = self.racers == 1 or self.rng.random() < 0.5    # alone it meets both kinds of straight
+        self._follow_race()
+
+    def _follow_race(self) -> None:
+        told, shape = self.aware.told, self.present.reshape(-1, self.racers)
+        ahead = ((self._gaps() > 0) & shape[:, None, :] & shape[:, :, None]).sum(axis=2).ravel()
+        told.position[:] = self._first[self.race] + ahead
+        told.laps_left[:] = np.maximum(self._laps_left[self.race] - self.sim.laps, 0.0)
 
     def begin(self) -> None:
         """All races start anew now."""
@@ -173,19 +251,29 @@ class RacingEpisodes:
 
     def reseed(self, rng) -> None:
         self.rng = rng
-        for part in (self.days, self.flags):
+        self.sky._rng, self.sky._gust = np.random.default_rng(int(rng.integers(2**31))), np.zeros(2)     # the same gusts too
+        for part in (self.days, self.flags, self.memory if self.aware else None):
             if part:
                 part._rng = rng
 
     def forget(self) -> None:
         """Nothing remembered of earlier laps, crashes, passes and contacts, for an exam that is always the same."""
         self.sky.resurface()
+        self.sky.grip[:], self.sky.depth[:] = 1.0, 0.0       # what the cars felt in their last step
+        self.sky.wind[:] = self.sky.headwind[:] = self.sky.crosswind[:] = 0.0
         if self.days:
             self.days.dry()
         if self.flags:
             self.flags.clear()
         self.sections.best[:] = self.sections.last[:] = np.nan
         self.sections.restart(np.arange(self.sim.n_cars))
+        self.kind[:], self._day = tales.ORDINARY, -1
+        if self.aware:
+            self.aware.told = Told(self.sim.n_cars)
+            self.aware.corners.restart(np.arange(self.sim.n_cars))
+            self.memory.seconds[:] = self.memory.top[:] = np.nan
+            self._lines.reset(np.arange(self.sim.n_cars))
+            self.aware.eligible[:] = self.racers == 1
         self.crashes[:], self.hits[:], self.passes[:], self._touching[:] = 0.0, 0, 0, False
         self.steps[:], self.stalled[:], self.last_steer[:], self.last_pedal[:], self._wear = 0, 0, 0.0, 0.0, self._worn()
 
@@ -196,9 +284,20 @@ class RacingEpisodes:
             cars = np.flatnonzero(self.race == r)
             self._from_grid[r] = self.rng.integers(GRID_FROM) if self.rng.random() < from_grid else -1
             self._slots[cars], self._started[cars] = self.rng.permutation(self.racers), False
-            self.present[cars] = not (self.solo_share and self.rng.random() < self.solo_share)
+            alone = self.solo_share and self.rng.random() < self.solo_share
+            self.present[cars] = not alone
+            if self.aware:
+                self._first[r], self._laps_left[r] = tales.draw_race(self.rng, self.racers)
+                self.kind[r] = tales.draw_kind(self.rng) if alone else tales.ORDINARY
+                self._lasts[r] = round(self.episode_steps * tales.ALONE[self.kind[r]].seconds / tales.RUN_S)
+                if self.kind[r] != tales.ORDINARY:
+                    self._from_grid[r] = -1
         self.clock[races] = 0
-        if 0 in races:
+        if self.aware and self.days:
+            if self._day_over():
+                self._day = 0
+                self.days.new(self.rng.uniform(*RUBBER), self.rng.uniform(*MARBLES))
+        elif 0 in races:
             (self.days.new if self.days else self.sky.resurface)(self.rng.uniform(*RUBBER), self.rng.uniform(*MARBLES))
 
     def _free_place(self, c: int) -> tuple[float, int | None]:
@@ -211,10 +310,15 @@ class RacingEpisodes:
             s = (self.sim.s[mate] + rng.choice([-1, 1]) * rng.uniform(*near_m)) % length
             if (np.abs(wrapped(self.sim.s[mates] - s, length)) > CLEAR_M).all():
                 return float(s), mate
-        if self.crashes.sum() >= 1.0 and rng.random() < PRACTICE:
+        kind = self.kind[self.race[c]]
+        practise = kind in (tales.PRACTICE, tales.TROUBLE) if self.aware and not self.present[c] else rng.random() < PRACTICE
+        if self.crashes.sum() >= 1.0 and practise:
             there = rng.choice(len(self.crashes), p=self.crashes / self.crashes.sum()) * BIN_M
             return float((there - rng.uniform(*PRACTICE_M)) % length), None
         return float(rng.uniform(0, length)), None
+
+    def _day_over(self) -> bool:
+        return self._day < 0 or self._day * self.sim.dt >= tales.DAY_S * self.episode_steps / EPISODE_STEPS
 
     def _worn(self) -> np.ndarray:
         state = self.sim.condition.state
@@ -236,6 +340,7 @@ class RacingEpisodes:
             self.flags.update()
         gaps = self._gaps()
         self._surround(gaps)
+        before = sim.start + sim.travelled
         gained = sim.step(actions)
         severity, ran_into = self._touch()
         touch = severity > 0
@@ -243,14 +348,17 @@ class RacingEpisodes:
         self.clock += 1
         self.stalled = np.where(gained < STALL_METRES, self.stalled + 1, 0)
         after = self._gaps()
+        if self.aware:
+            self._live(before)
         terminated = lost(sim) | (self.stalled >= STALL_STEPS) | (severity > HARD_HIT)
-        over = self.clock >= self.episode_steps
-        if self.days and over[0]:  # the weather changes for all of them, so nobody is left on the wrong tyres
+        over = self.clock >= self._lasts
+        if self.days and (self._day_over() if self.aware else over[0]):  # the weather changes for all of them, so nobody is left on the wrong tyres
             over[:] = True
         truncated = over[self.race] & ~terminated
-        reward = (PROGRESS_REWARD * gained - CRASH_PENALTY * terminated - OFF_COST * sim.off
+        price = 1.0 if not self.aware else 1 + self.rewards_share * (STAKE_PRICE[0] * (STAKE_PRICE[1] / STAKE_PRICE[0]) ** self.aware.told.stake - 1)
+        reward = (PROGRESS_REWARD * gained - price * CRASH_PENALTY * terminated - OFF_COST * sim.off
                   - STEER_CHANGE_COST * np.abs(actions[:, 0] - self.last_steer)
-                  - CONTACT_COST * touch * np.where(self._touching, STILL_TOUCHING, 1.0) * np.where(ran_into, 1.0, 1 / 3)
+                  - price * CONTACT_COST * touch * np.where(self._touching, STILL_TOUCHING, 1.0) * np.where(ran_into, 1.0, 1 / 3)
                   + self.rewards_share * (self._for_places(gaps, after) + self._for_time() - self._for_line(after) - WEAR_COST * self._more_wear()))
         if self.race_focus:
             reward = (reward - PEDAL_CHANGE_COST * np.abs(actions[:, 1] - self.last_pedal)
@@ -262,9 +370,23 @@ class RacingEpisodes:
         self.hits += touch & ~self._touching
         self._touching = touch
         self._note_crashes(terminated)
+        if self.aware:
+            kinds = self.kind[self.race[self.mine]]
+            np.add.at(self.ended, kinds, (terminated | truncated)[self.mine])
+            np.add.at(self.lost_runs, kinds, terminated[self.mine])
         self._placed[terminated | truncated | over[self.race]] = False
         self._new_race(np.flatnonzero(over))
         return reward, terminated, truncated
+
+    def _live(self, before: np.ndarray) -> None:
+        """What changes for `aware` in a step: DRS lines, corners, places and laps."""
+        sim = self.sim
+        self._now, self._day = self._now + sim.dt, self._day + 1
+        if len(self.aware.detection):
+            self._lines.update(before, sim.start + sim.travelled, np.full(sim.n_cars, self._now), sim.dt, self.race, self.present)
+        pace = np.where(self._who == tales.RULES, self.rules.pace if self.rules else 1.0, 1.0)
+        self.memory.learn(self.aware.corners.update(self._now, sim.s, sim.v), self._who, pace)
+        self._follow_race()
 
     def _more_wear(self) -> np.ndarray:
         before, self._wear = self._wear, self._worn()
@@ -282,11 +404,16 @@ class RacingEpisodes:
 
     def _surround(self, gaps: np.ndarray) -> None:
         sim = self.sim
-        drag, down = wake_effect(sim.s, sim.lateral, self.race, self.present, self._length, ERAS["2025"])
+        real = {} if not self.aware else {"drift": self.sky.crosswind / np.maximum(sim.v, LEAST_DRIFT_MPS), "tow": TOW}
+        drag, down = wake_effect(sim.s, sim.lateral, self.race, self.present, self._length, ERAS["2025"], **real)
         sim.cond[:, COND["drag"]] = drag * self._drag_scale
-        sim.cond[:, COND["lift_front"]] = sim.cond[:, COND["lift_rear"]] = down
+        sim.cond[:, COND["lift_front"]], sim.cond[:, COND["lift_rear"]] = axles(down, sim.car.aero_front) if self.aware else (down, down)
         if self.racers == 1:  # alone, as in qualifying: free to use
             sim.drs_allowed[:] = True
+            return
+        if self.aware:
+            (start, end), s, length = self.aware.zones.T, sim.s[:, None], self._length[:, None]
+            sim.drs_allowed[:] = (((s - start) % length < (end - start) % length) & self.aware.eligible).any(axis=1)
             return
         reach = DRS_S * np.maximum(sim.v, 1.0).reshape(-1, self.racers, 1)
         sim.drs_allowed[:] = ((gaps > 0) & (gaps < reach)).any(axis=2).ravel() | ~self.present
@@ -385,6 +512,15 @@ class RacingFields:
         parts = [self._step_field(k, field) for k, field in enumerate(self.fields)]
         obs, reward, done = (np.concatenate(column) for column in list(zip(*parts))[:3])
         return obs, reward.astype(np.float32), done, [info for part in parts for info in part[3]]
+
+    def starts(self) -> dict[str, dict[str, int]]:
+        """Runs that ended since the last call, and crashes among them, by kind of start; empty without "aware"."""
+        fields = [field for field in self.fields if field.aware]
+        found = {name: {"ended": int(sum(f.ended[k] for f in fields)), "lost": int(sum(f.lost_runs[k] for f in fields))}
+                 for k, name in enumerate(tales.NAMES)} if fields else {}
+        for field in fields:
+            field.ended[:] = field.lost_runs[:] = 0
+        return found
 
     def teacher(self):
         """For the Apprentice: the rules on the racing line, which also keep their distance."""

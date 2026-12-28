@@ -16,6 +16,7 @@ from .racing import RACERS, RacingEpisodes
 
 LAP_FUEL_KG, LAP_TYRE = 10.0, "medium"
 RACE_S = 60.0
+NEAR_M, FREE_S = 0.5, 2.0
 BESIDE_M = (0.0, -1.5, 1.5, 0.75)   # laps alone, side by side: one from each of these places, as one lap may be luck
 
 
@@ -24,6 +25,31 @@ def answers(act, fields: list[RacingEpisodes], cars: list[np.ndarray]) -> list[n
     if act is None:
         return [field.by_rules(some) for field, some in zip(fields, cars)]
     return np.split(act(np.concatenate([field.observe(some) for field, some in zip(fields, cars)])), np.cumsum([len(c) for c in cars])[:-1])
+
+
+class NearMisses:
+    """Cars of a field that came within NEAR_M of another body and did not touch anybody within the next FREE_S.
+
+    Bodies are taken as boxes along the road, which is right to a few cm unless a car stands across it."""
+
+    def __init__(self, field: RacingEpisodes):
+        n = field.sim.n_cars
+        self._field, self.count = field, np.zeros(n, dtype=np.int64)
+        self._left, self._hits = np.zeros(n, dtype=np.int64), field.hits.copy()
+
+    def look(self) -> None:
+        """After every step."""
+        field, sim = self._field, self._field.sim
+        shape = (-1, field.racers)
+        lateral, there = sim.lateral.reshape(shape), field.present.reshape(shape)
+        along = np.maximum(np.abs(field._gaps()) - sim.car.length, 0.0)
+        across = np.maximum(np.abs(lateral[:, None, :] - lateral[:, :, None]) - sim.car.width, 0.0)
+        pair = there[:, None, :] & there[:, :, None] & ~np.eye(field.racers, dtype=bool)
+        near = ((np.hypot(along, across) < NEAR_M) & pair).any(axis=2).ravel()
+        touched, self._hits = field.hits != self._hits, field.hits.copy()
+        self.count += self._left == 1
+        self._left = np.where(near, round(FREE_S / sim.dt), np.maximum(self._left - 1, 0))
+        self._left[touched | field._touching] = 0
 
 
 class RaceExam:
@@ -39,6 +65,8 @@ class RaceExam:
         self._steps = int(RACE_S / 0.05)
         self._alone = [RacingEpisodes(t, len(BESIDE_M), fresh(), car, 10**9, racers=1, rivals=0, extras=extras) for t in tracks]
         self._fields = [RacingEpisodes(t, races * RACERS, fresh(), car, 10**9, extras=extras) for t in tracks]
+        for field in self._fields:
+            field.attacks = False
 
     def measure(self, act=None) -> dict:
         """`act(observations)`; None for the rule driver."""
@@ -77,7 +105,8 @@ class RaceExam:
                 "distance_laps": float(driven.min()), "reference_s": reference_lap(self.tracks[k], CARS[self.car])}
 
     def race(self, act, seed: int | None = None) -> dict:
-        """Share of cars that go out within a minute, and passes and contacts for each car and minute. `seed`: for other starts."""
+        """Share of cars that go out within a minute, and passes and contacts for each car and minute. `seed`: for other starts.
+        Only told, never a mark: near misses for each car and minute, how much the wheel moves in a step, and wear in the minute."""
         seed = self.seed if seed is None else seed
         for k, field in enumerate(self._fields):
             field.reseed(np.random.default_rng([seed, self._first + k]))
@@ -85,13 +114,23 @@ class RaceExam:
             field.begin()
         mine = [f.mine for f in self._fields]
         failed = [np.zeros(len(m), dtype=bool) for m in mine]
+        close, turned = [NearMisses(field) for field in self._fields], [np.zeros(len(m)) for m in mine]
+        worn = [np.zeros(len(m)) for m in mine]
         for _ in range(self._steps):
             actions = answers(act, self._fields, mine)
             for k, field in enumerate(self._fields):
+                before, wheel = field._worn(), field.last_steer[mine[k]]
                 terminated = field.step(actions[k])[1]
+                turned[k] += np.abs(field.last_steer[mine[k]] - wheel)
+                worn[k] += np.maximum(field._worn() - before, 0.0)[mine[k]]
+                close[k].look()
                 failed[k] |= terminated[mine[k]]
                 for c in np.flatnonzero(terminated):
                     field.spawn(c)
+        each = [{"track": t, "crash_rate": float(f.mean()), "contacts": float(field.hits[m].mean())}
+                for t, f, field, m in zip(self.tracks, failed, self._fields, mine)]
+        mean = lambda parts: float(np.concatenate(parts).mean())
         per_car = lambda name: float(np.concatenate([getattr(f, name)[m] for f, m in zip(self._fields, mine)]).mean())
         return {"crash_rate": float(np.concatenate(failed).mean()), "passes": per_car("passes"), "contacts": per_car("hits"),
-                "starts": sum(map(len, mine))}
+                "near_misses": mean([c.count[m] for c, m in zip(close, mine)]), "steering": mean(turned) / self._steps,
+                "wear": mean(worn), "circuits": each, "starts": sum(map(len, mine))}

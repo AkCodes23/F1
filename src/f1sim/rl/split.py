@@ -54,9 +54,15 @@ class SplitRacingVecEnv(F1VecEnv):
     def measure_file(self, path, seed: int | None = None) -> dict:
         """What RaceExam.measure finds for a saved model, with the circuits side by side. `seed`: only the races, from other starts."""
         parts = self._workers.ask("measure", [(plain(path), seed)] * len(self._shares))
-        found = {name: float(self._shares @ [part[name] for part in parts]) for name in parts[0] if name not in ("laps", "starts")}
+        found = {name: float(self._shares @ [part[name] for part in parts]) for name in parts[0] if name not in ("laps", "starts", "circuits")}
         found["starts"] = sum(part["starts"] for part in parts)
+        found["circuits"] = [row for part in parts for row in part["circuits"]]
         return found if seed is not None else {**found, "laps": [lap for part in parts for lap in part["laps"]]}
+
+    def starts(self) -> dict[str, dict[str, int]]:
+        """How many runs of each kind of start (tales.py) have ended since the last call, and how many of them in a crash."""
+        parts = self._workers.ask("starts")
+        return {name: {what: sum(part[name][what] for part in parts) for what in ("ended", "lost")} for name in parts[0]}
 
     def close(self) -> None:
         self._workers.close()

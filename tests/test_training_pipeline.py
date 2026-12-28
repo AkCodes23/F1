@@ -3,6 +3,7 @@ import copy
 import json
 import subprocess
 import sys
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -12,12 +13,13 @@ pytest.importorskip("stable_baselines3")
 import torch
 from stable_baselines3 import PPO
 
-from f1sim.rl import course, drills, judge, train
+from f1sim.rl import course, drills, judge, store, train
 from f1sim.rl.algorithms import build
 from f1sim.rl.average import Average, driver_net
 from f1sim.rl.drills import DRILLS, DrillExam
 from f1sim.rl.driver import keep_driver, read_driver
 from f1sim.rl.env import F1VecEnv
+from f1sim.rl.health import Broken, check, health
 from f1sim.rl.quick_ppo import QuickPPO
 from f1sim.rl.racing import RACERS, RacingEpisodes
 from f1sim.rl.resume import keep_learner, learner_file, load_learner, read_learner
@@ -237,7 +239,7 @@ def test_every_run_of_the_course_is_one_that_train_accepts_and_its_cars_fill_the
         for algo in course.ALGOS:
             if k:
                 finished(tmp_path / course.name_of(course.STAGES[k - 1].name, algo, 1))
-            given = train.parse(course.arguments(k, algo, 1, ["--bundle"], tmp_path))
+            given = train.parse(course.arguments(k, algo, 1, ["--gamma", "0.995"], tmp_path))
             cars = train._filling(train.ALGORITHMS[algo][0], given)
             assert given.minutes == 40 and given.steady and cars % (len(given.tracks) * (RACERS - 1)) == 0
             assert abs(cars - train.ALGORITHMS[algo][0]) < 48 and bool(given.start_from) == bool(k)
@@ -265,6 +267,57 @@ def test_the_course_does_not_start_before_the_inputs_are_final(tmp_path, monkeyp
     monkeypatch.setattr(course, "run", lambda *_: pytest.fail("a run was started"))
     with pytest.raises(SystemExit, match="not final"):
         course.main(["--algos", "ppo"])
+
+
+def test_the_trial_changes_only_how_far_ahead_a_driver_looks():
+    given = {arm: vars(train.parse(course.trial_arguments(arm, "fasttd3", 0))) for arm in course.TRIAL}
+    near, far = given.values()
+    assert {name for name in near if near[name] != far[name]} == {"name", "gamma"}
+    assert near["steady"] and near["least_spread"] == 0.1 and near["minutes"] == 15 and "aware" in near["extras"]
+
+
+def test_a_learner_that_broke_is_not_tried_again_and_two_faults_alike_stop_the_course(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(course, "READY", True)
+    calls = []
+
+    def call(command, **_):
+        calls.append(command[command.index("--name") + 1])
+        (tmp_path / "runs" / calls[-1]).mkdir(parents=True)
+        store.give_up(tmp_path / "runs" / calls[-1], "weights of the actor are not finite")
+
+    monkeypatch.setattr(course.run, "__defaults__", (course.RUNS, call))
+    with pytest.raises(SystemExit, match="2 runs ended with .weights of the actor"):
+        course.main(["--stages", "drive"])
+    assert calls == ["drive_apprentice", "drive_fasttd3"]
+
+
+@pytest.mark.parametrize("algo", ["ppo", "flashsac", "fasttd3"])
+def test_the_health_of_a_learner_is_read_without_changing_it_and_broken_weights_are_found(algo):
+    env = F1VecEnv(["Spielberg"], 8, seed=0)
+    model = build(algo, env, 0, float, "cpu", upgraded=True)
+    if algo == "ppo":
+        model.n_steps = 16
+        model.rollout_buffer = type(model.rollout_buffer)(16, env.observation_space, env.action_space, n_envs=8)
+        model.learn(128)
+    else:
+        model.settings = replace(model.settings, batch=32, buffer_steps=20, warmup_steps=4)
+        rng = np.random.default_rng(0)
+        draw = lambda *size: rng.normal(size=size).astype(np.float32)
+        for _ in range(8):
+            obs = draw(8, model.obs_size)
+            model.explore(obs)
+            model.observe(obs, np.tanh(draw(8, 2)), draw(8), draw(8, model.obs_size), np.zeros(8, "f"), np.zeros(8, "f"))
+            model.learn(0.0)
+    luck = torch.get_rng_state()
+    found = health(model)
+    assert torch.equal(luck, torch.get_rng_state()) and all(np.isfinite(v) for v in found.values()) and "value" in found
+    assert max(v for name, v in found.items() if name.startswith("gradient")) > 0
+    check(model)
+    with torch.no_grad():
+        next((model.policy if algo == "ppo" else model.critic).parameters()).view(-1)[0] = float("nan")
+    with pytest.raises(Broken):
+        check(model)
 
 
 # ---------------------------------------------------------------- recorded learning steps

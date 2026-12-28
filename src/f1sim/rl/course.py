@@ -2,33 +2,42 @@
 
     python -m f1sim.rl.course                                      everything, one run at a time
     python -m f1sim.rl.course --algos ppo --seeds 0 --stages drive   a part of it
+    python -m f1sim.rl.course --trial                              first of all: is it better to look further ahead (--gamma)?
     python -m f1sim.rl.course --list                               what is done and what is left
 
 Start it again at any time, after a crash, a restart of the computer or Ctrl+C: finished runs are left alone, and one that was
 cut short goes on from its last exam. All algorithms finish a stage before the next one begins, so stopping early still leaves a
-fair comparison. A run whose stage before is missing or failed is left out, and the others go on.
+fair comparison. A run whose stage before is missing or failed is left out, and the others go on. One whose learner broke (health.py)
+is a failed seed and is not tried again. When SAME_FAULT runs end for the same reason, everything stops: it will not be the last.
 """
 from __future__ import annotations
 
 import argparse
 import subprocess
 import sys
+from collections import Counter
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from f1sim.race.cockpit import SEEN
 
 from .resume import learner_file
-from .store import is_finished
-from .train import FINAL_MINUTES
+from .store import is_finished, why_broken
+from .train import BUNDLE_GAMMA, FINAL_MINUTES, TUNING_MINUTES
 from .tune import FINAL_EVALUATIONS, RACING_MANY_CIRCUITS
+from .upgrades import LEAST_SPREAD
 
 RUNS = Path("runs")
 ALGOS, SEEDS = ("apprentice", "fasttd3", "flashsac", "ppo"), (0, 1, 2)
 # What a driver sees and does must stay the same through all stages, so the first one has all of it already.
-SAME = ("--racing", "--upgraded", "--randomise", "--car", "f1-2025-calibrated", "--extras", *sorted(SEEN), "--tracks", *RACING_MANY_CIRCUITS)
-READY = False   # drivers do not see their tyres, brakes, dirty air or DRS yet, and with other inputs all would have to start again
+# The means of the latest versions and falling learning rates are for all of them: two algorithms fell apart late in the last round.
+SAME = ("--racing", "--upgraded", "--randomise", "--steady", "--least-spread", str(LEAST_SPREAD), "--car", "f1-2025-calibrated", "--extras", *sorted(SEEN), "--tracks", *RACING_MANY_CIRCUITS)
+READY = False   # training waits for the final car: another one would mean starting again
 TRIES = 2       # of one run, before the course goes on without it
+SAME_FAULT = 2
+TRIAL_ALGOS, TRIAL_EVALUATIONS = ("fasttd3", "flashsac"), 5
+TRIAL = {"trial_near": 0.99, "trial_far": BUNDLE_GAMMA}     # what a reward one step later counts, for each arm
 
 
 @dataclass(frozen=True)
@@ -60,9 +69,27 @@ def arguments(k: int, algo: str, seed: int, more: list[str], runs: Path = RUNS) 
     return [*given, "--start-from", str(before / "best.zip")] if is_finished(before) else None
 
 
+def trial_arguments(arm: str, algo: str, seed: int, runs: Path = RUNS) -> list[str]:
+    name = name_of(arm, algo, seed)
+    if learner_file(runs / name, "latest").exists():
+        return ["--resume", name]
+    return ["--algo", algo, "--seed", str(seed), "--name", name, "--minutes", str(TUNING_MINUTES), "--evaluations", str(TRIAL_EVALUATIONS),
+            *SAME, *STAGES[0].own, "--gamma", str(TRIAL[arm])]
+
+
+def why_ended(name: str, runs: Path = RUNS) -> str:
+    """The reason a run gave, or the last line of its log, as a crash of Python leaves it."""
+    log = Path("out") / f"{name}.log"
+    lines = [line.strip() for line in log.read_text(errors="replace").splitlines() if line.strip()] if log.exists() else []
+    return why_broken(runs / name) or (lines[-1] if lines else "no reason given")
+
+
 def run(name: str, make, runs: Path = RUNS, call=subprocess.call) -> bool:
     """Train until the run is finished, at most TRIES times. `make()` gives the arguments, anew after every try."""
     for _ in range(TRIES):
+        if reason := why_broken(runs / name):
+            print(f"{name}: failed for good, {reason}", flush=True)
+            return False
         given = make()
         if given is None:
             print(f"{name}: left out, the stage before is not finished", flush=True)
@@ -88,19 +115,34 @@ def main(argv=None) -> None:
     parser.add_argument("--stages", nargs="+", choices=known, default=known)
     parser.add_argument("--algos", nargs="+", choices=ALGOS, default=list(ALGOS))
     parser.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
-    parser.add_argument("--bundle", action="store_true", help="give it to every run, once a trial has shown that it helps (train.py)")
+    parser.add_argument("--gamma", type=float, help=f"give it to every run: {BUNDLE_GAMMA} once the trial has shown that it helps")
+    parser.add_argument("--trial", action="store_true", help=f"{', '.join(TRIAL_ALGOS)} with each gamma, {TUNING_MINUTES} minutes a run, all of seed 0 first")
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args(argv)
-    more = ["--bundle"] if args.bundle else []
-    todo = [(known.index(stage), algo, seed) for stage in known if stage in args.stages for seed in args.seeds for algo in args.algos]
-    left = [job for job in todo if not is_finished(RUNS / name_of(known[job[0]], *job[1:]))]
-    print(f"{len(todo) - len(left)} of {len(todo)} runs are finished; {len(left)} left, {len(left) * FINAL_MINUTES / 60:.0f} h of training plus the exams", flush=True)
+    more = ["--gamma", str(args.gamma)] if args.gamma else []
+    if args.trial:
+        jobs = {name_of(arm, algo, seed): partial(trial_arguments, arm, algo, seed) for seed in args.seeds for algo in TRIAL_ALGOS for arm in TRIAL}
+    else:
+        jobs = {name_of(stage, algo, seed): partial(arguments, known.index(stage), algo, seed, more)
+                for stage in known if stage in args.stages for seed in args.seeds for algo in args.algos}
+    left = {name: make for name, make in jobs.items() if not is_finished(RUNS / name)}
+    hours = len(left) * (TUNING_MINUTES if args.trial else FINAL_MINUTES) / 60
+    print(f"{len(jobs) - len(left)} of {len(jobs)} runs are finished; {len(left)} left, {hours:.0f} h of training plus the exams", flush=True)
     if args.list:
-        print("\n".join(name_of(known[k], algo, seed) for k, algo, seed in left))
+        print("\n".join(left))
         return
     if not READY:
-        raise SystemExit("the inputs of the drivers are not final, so the course does not start; see READY in course.py")
-    failed = [name for k, algo, seed in left if not run(name := name_of(known[k], algo, seed), lambda: arguments(k, algo, seed, more))]
+        raise SystemExit("the car is not final, so the course does not start; see READY in course.py")
+    failed, reasons = [], Counter()
+    for name, make in left.items():
+        if run(name, make):
+            continue
+        failed.append(name)
+        if make() is None:      # only left out, for want of the stage before
+            continue
+        reasons[reason := why_ended(name)] += 1
+        if reasons[reason] >= SAME_FAULT:
+            raise SystemExit(f"stopped: {SAME_FAULT} runs ended with \"{reason}\". Not finished: {', '.join(failed)} and what comes after them")
     if failed:
         raise SystemExit(f"not finished: {', '.join(failed)}")
 

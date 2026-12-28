@@ -1,16 +1,19 @@
 """The rules as a driver in training races: the Apprentice's teacher, and a rival for every learner.
 
 Simpler and faster than race/drivers.py: the racing line of least lap time, at a grip that worn tyres still give, and never
-into the car ahead. It does not attack or defend.
+into the car ahead. It does not attack or defend, except as a rival that attacker.py leads past others.
 """
 from __future__ import annotations
 
 import numpy as np
 
 from f1sim.race.cockpit import AHEAD_M
-from f1sim.race.paths import WET_LEVELS
+from f1sim.race.paths import WET_LEVELS, paths_for
 from f1sim.sim.expert import ExpertDriver, plan_for
+from f1sim.sim.hands import in_this_air
 from f1sim.sim.practice import World
+
+from .attacker import Attacker
 
 TAUGHT_PACE = 0.95          # share of the grip that the teacher uses
 SURE_STOP = -8.0            # m/s^2: it brakes at once when a car ahead needs more than this
@@ -59,10 +62,14 @@ class _Seats:
 class RuleDriver:
     def __init__(self, field):
         """`field`: a RacingEpisodes (racing.py)."""
-        levels = [[plan_for(field.sim.names[0], field.sim.car, grip, True, World.of(field.sim))] for grip in WET_LEVELS]
+        car, world = in_this_air(field.sim), World.of(field.sim)      # thin air presses the car down less, by 9% at Spielberg
+        levels = [[plan_for(field.sim.names[0], car, grip, True, world)] for grip in WET_LEVELS]
         self._field, self._rivals = field, getattr(field, "_rivals", np.zeros(0, dtype=np.int64))
         self._expert = _QuickExpert(field.sim, levels)
-        self._few = _QuickExpert(_Seats(field.sim, self._rivals), levels) if len(self._rivals) else None
+        attacks = getattr(field, "aware", None) is not None and field.racers > 1 and len(self._rivals)
+        paths = paths_for(field.sim.names[0], car, WET_LEVELS, True, world) if attacks else None
+        self._few = _QuickExpert(_Seats(field.sim, self._rivals), paths.plans if attacks else levels) if len(self._rivals) else None
+        self.attacker = Attacker(field, self._few, paths, self._rivals) if attacks else None
         for expert in filter(None, (self._expert, self._few)):
             expert.releases_brakes = True
         self.pace = np.full(field.sim.n_cars, TAUGHT_PACE)
@@ -86,7 +93,7 @@ class RuleDriver:
         """What the call gives for the cars that the rules really drive. The learners' cars are left out, which are most of
         the work, unless they were just shown."""
         shown, self._shown = self._shown, None
-        return self.drive(self._rivals) if shown is None else shown[self._rivals]
+        return self.drive(self._rivals) if shown is None or self.attacker and self.attacker.on.any() else shown[self._rivals]
 
     def drive(self, cars: np.ndarray | None = None) -> np.ndarray:
         """`cars`: None for all of them, or the rivals."""
@@ -96,10 +103,14 @@ class RuleDriver:
         grip = self.pace * np.minimum(np.minimum(out.grip_front, out.grip_rear), 1.0)
         if self._field.days is not None:  # water counts; a few marbles do not
             grip = grip * self._field.sky.grip_at_speed(self._field.sim, 0.0)
+        most = np.minimum(self._following(attacks := expert is self._few and self.attacker and self.attacker.on.any()), self._allowed())[cars]
         grip = grip[cars]
+        if attacks:
+            self.attacker.plan()
+            grip = grip * self.attacker.grip()
         expert.trust[:] = grip
         expert.level = np.interp(-grip * WET_LEVELS[0], -np.array(WET_LEVELS), np.arange(len(WET_LEVELS)))
-        expert.most_accel = np.minimum(self._following(), self._allowed())[cars]
+        expert.most_accel = most
         return expert.act()
 
     def _allowed(self) -> np.ndarray:
@@ -110,13 +121,21 @@ class RuleDriver:
         soon = np.sqrt((KEPT * flags.ahead)**2 + 2 * GENTLE_STOP * AHEAD_M)
         return np.maximum(1.5 * (np.minimum(KEPT * flags.limit, soon) - v), -HARDEST)
 
-    def _following(self) -> np.ndarray:
-        """m/s^2 at most behind a car in the way."""
+    def _following(self, attacks: bool = False) -> np.ndarray:
+        """m/s^2 at most behind a car in the way. `attacks`: attackers mind who is on their own path, not on the racing line."""
         field, sim = self._field, self._field.sim
         gaps, shape = field._gaps(), (-1, field.racers)
         lateral, v = sim.lateral.reshape(shape), sim.v.reshape(shape)
-        on_line = (np.abs(sim.lateral - field._line[sim.near]) < IN_WAY_M).reshape(shape)  # where this car is going
-        in_way = (gaps > 0) & field.present.reshape(shape)[:, :, None] & ((np.abs(lateral[:, None, :] - lateral[:, :, None]) < IN_WAY_M) | on_line[:, None, :])
+        on_line = (np.abs(sim.lateral - field._line[sim.near]) < IN_WAY_M).reshape(shape)[:, None, :]  # where this car is going
+        apart = IN_WAY_M
+        if attacks:
+            on, apart = np.zeros(len(sim.v), dtype=bool), np.full(len(sim.v), IN_WAY_M)
+            on[self._rivals], apart[self._rivals] = self.attacker.on, np.where(self.attacker.on, sim.car.width + 0.2, IN_WAY_M)
+            on_path = np.repeat(on_line, field.racers, axis=1)
+            races, places = np.divmod(self._rivals, field.racers)
+            on_path[races, places] = np.where(self.attacker.on[:, None], np.abs(lateral[races] - self.attacker.going_to(sim.s.reshape(shape)[races])) < sim.car.width + 0.2, on_path[races, places])
+            on_line, apart = on_path, apart.reshape(shape)[:, :, None]
+        in_way = (gaps > 0) & field.present.reshape(shape)[:, :, None] & ((np.abs(lateral[:, None, :] - lateral[:, :, None]) < apart) | on_line)
         room = gaps - sim.car.length - ROOM_M - ROOM_S * v[:, :, None]
         closing = v[:, :, None] - v[:, None, :]
         stop = np.where(closing > 0, -closing**2 / (2 * np.maximum(room, 0.5)), np.inf)

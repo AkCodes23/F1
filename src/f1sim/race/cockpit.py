@@ -3,6 +3,7 @@
   weather   water and grip of the road under the car, and the wind
   controls  two further actions: battery (harvest, race, deploy) and brake balance, changed at most once a second
   flags     the speed allowed here and a little ahead, and whether passing is forbidden
+  aware     tyres and brakes in detail, dirty air, braking points, DRS, the race, the team and the driver (awareness.py)
 
 A model trained with some of these gets the same ones in a race. Training: rl/extras.py; races: models.py.
 """
@@ -13,7 +14,9 @@ import numpy as np
 from f1sim.sim.power_unit import ERS_MODES, PowerUnit
 from f1sim.sim.weather import Sky
 
-SEEN = {"weather": 4, "controls": 2, "flags": 3}   # numbers that each one adds, in this order
+from .awareness import SIZE, Awareness
+
+SEEN = {"weather": 4, "controls": 2, "flags": 3, "aware": SIZE}   # numbers that each one adds, in this order
 AHEAD_M = 150.0             # how far before a slow zone it is announced
 WATER_MM, WIND_MPS, SPEED_MPS = 3.0, 10.0, 25.0    # what counts as 1
 HOLD_S = 1.0                # a switch stays where it is for this long [E]
@@ -43,6 +46,7 @@ class Cockpit:
         self._sky, self._unit = find(Sky), find(PowerUnit)
         if "weather" in extras and self._sky is None or "controls" in extras and self._unit is None:
             raise ValueError("weather needs a Sky and controls need a PowerUnit in the simulation")
+        self.awareness = Awareness(sim) if "aware" in self.extras else None
         self._usual = sim.car.brake_front
         self._next = np.zeros(sim.n_cars)
         self._clock = 0.0
@@ -59,6 +63,8 @@ class Cockpit:
         if "flags" in self.extras:
             v = self._sim.v
             columns += [(limit - v) / SPEED_MPS, (limit_ahead - v) / SPEED_MPS, no_passing * 1.0]
+        if self.awareness:
+            columns.append(self.awareness.look())
         return np.clip(np.column_stack(columns), -5, 5).astype(np.float32) if columns else np.zeros((self._sim.n_cars, 0), np.float32)
 
     def switch(self, actions: np.ndarray, cars: np.ndarray) -> None:

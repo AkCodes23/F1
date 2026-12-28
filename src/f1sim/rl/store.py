@@ -4,6 +4,7 @@
     best.zip        the best version so far, replaced when a better one comes
     progress.jsonl  every evaluation, so that the history survives without a copy of every version
     config.json     the settings it was started with
+    broken.json     why it stopped for good before its time was used up, if it did
     manifest.json   where it stands now: steps, minutes, lap times, finished or not
     *_learner.pt    what learning goes on from, for each of the two models: resume.py
 """
@@ -51,6 +52,16 @@ def read_progress(run: Path) -> list[dict]:
 def is_finished(folder: Path) -> bool:
     """Used up its time. Runs from before manifests existed left a last.zip at the end."""
     return read_manifest(folder).get("finished", False) or (Path(folder) / "last.zip").exists()
+
+
+def give_up(folder: Path, reason: str) -> None:
+    (Path(folder) / "broken.json").write_text(json.dumps({"reason": reason}))
+
+
+def why_broken(folder: Path) -> str | None:
+    """The reason if this run stopped for good. It counts as a failed seed and is never tried again by itself."""
+    path = Path(folder) / "broken.json"
+    return json.loads(path.read_text())["reason"] if path.exists() else None
 
 
 def newest_model(folder: Path) -> Path | None:

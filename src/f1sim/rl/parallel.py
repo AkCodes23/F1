@@ -186,6 +186,14 @@ class ParallelAgent:
     def _track_statistics(self, obs, reward, done) -> None:
         pass
 
+    def expected(self, obs: Tensor, action: Tensor) -> Tensor:
+        """What the lower of the two critics expects, for health.py."""
+        raise NotImplementedError
+
+    def spread(self, obs: Tensor) -> float:
+        """Mean spread of the actions while exploring."""
+        raise NotImplementedError
+
 
 # ---------------------------------------------------------------- FlashSAC
 
@@ -310,6 +318,12 @@ class FlashSAC(ParallelAgent):
     def _mean_action(self, obs: Tensor) -> Tensor:
         return torch.tanh(self._policy(obs, False)[0])
 
+    def expected(self, obs: Tensor, action: Tensor) -> Tensor:
+        return (self.critic(torch.cat([obs, action], -1)[None], False).float().softmax(-1) @ self.support).amin(0)
+
+    def spread(self, obs: Tensor) -> float:
+        return float(self._policy(obs, False)[1].mean())
+
     @torch.no_grad()
     def explore(self, obs) -> np.ndarray:
         mean, std = self._policy(torch.as_tensor(obs, dtype=torch.float32, device=self.device), False)
@@ -427,6 +441,12 @@ class FastTD3(ParallelAgent):
         with self._halved():
             raw = self.actor.net(self.actor.scaled(obs))
         return torch.tanh(raw.float())
+
+    def expected(self, obs: Tensor, action: Tensor) -> Tensor:
+        return (self._values(self.critic, obs, action).exp() @ self.support).amin(0)
+
+    def spread(self, obs: Tensor) -> float:
+        return float("nan") if self._std is None else float(self._std.mean())
 
     @torch.no_grad()
     def explore(self, obs) -> np.ndarray:

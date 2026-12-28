@@ -125,6 +125,9 @@ class Part:
 
         self._env.remember(read_driver(Path(path)))
 
+    def starts(self) -> dict[str, dict[str, int]]:
+        return self._env.starts()
+
     def measure(self, path: str | None, seed: int | None) -> dict:
         """`path`: None for the rule driver."""
         from .driver import read_driver

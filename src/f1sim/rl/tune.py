@@ -34,6 +34,7 @@ RACING_CIRCUITS = ("Spielberg", "Monza", "Sakhir", "Budapest")
 RACING_MANY_CIRCUITS = ("Spielberg", "Monza", "Sakhir", "Budapest", "Spa", "Montreal", "Austin", "Melbourne",
                         "Catalunya", "YasMarina", "Monaco", "Singapore")
 UNSEEN = ("Silverstone", "Suzuka")  # never trained on, so they can test what a driver learned in general
+CHECKING = ("Imola", "Jeddah", "Lusail")    # not trained on in races either: for the marks of a stage, so that UNSEEN stays unseen to the end
 EXPERIMENTS: dict[str, list[str]] = {
     "one_circuit": ["--tracks", "Spielberg"],
     "many_circuits": ["--tracks", *(name for name in circuits(CARS["f1"]) if name not in UNSEEN)],
