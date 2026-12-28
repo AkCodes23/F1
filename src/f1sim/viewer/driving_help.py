@@ -22,14 +22,16 @@ SAYS = {STANDARD: "Driving help: standard, within the grip of the tyres", EXPERT
 FADE_S, BRAKES_FADE_S = 0.5, 0.15    # in which a car goes over from its driver to the person, and its brakes, which cannot wait
 
 PRESS_PER_S, RELEASE_PER_S = 8.0, 14.0     # how fast a key moves a pedal
-TAP_PER_S, HOLD_PER_S = 4.0, 4.0           # how fast a key winds the wheel on from the middle, and how much faster at full input: a tap stays small
-CENTRE_PER_S, SWAP_PER_S = 5.0, 20.0       # how fast it comes back when let go, and when the other key is pressed
+WINDS_PER_S = 7.0            # how fast the wheel follows the keys, as a heavy wheel on a spring: it starts slowly, winds on and arrives softly,
+                             # so a tap stays small and a held key bends the way of the car bit by bit
 SLIP_ROOM = 0.03             # rad of lock beyond what steady cornering at the limit needs; dynamics.py allows STEER_BEYOND_GRIP
 SURE = 0.92                  # share of the judged grip that is used
 SLIDES_FROM, CATCHES = 0.05, 1.2           # rad between where the car points and goes, and rad of lock against each rad beyond
 SPINS_FROM, SLOWS_TURN = 1.05, 0.25        # turning faster than so many times the tightest bend; lock per rad/s beyond
 THROTTLE_LEFT, BRAKES_LEFT = 0.04, 0.12    # least that is left of a pedal in a bend
-TURN_BRAKING = 0.8           # share of the tightest bend that is left while braking in full, so that the brakes keep two thirds of the grip
+TURN_BRAKING = 1.05          # share of the tightest bend that the wheel asks for under full brakes: braked front tyres turn the car less
+BEND_LEAVES = 0.5            # share of what the tyres can brake that a bend leaves at least
+TURN_FIRST = 0.8             # share of the grip that a steering key at full takes from the pedals
 
 
 def after(level: str) -> str:
@@ -42,6 +44,7 @@ class Hands(KeyboardControl):
     def __init__(self, steer: float = 0.0, pedal: float = 0.0):
         super().__init__(steer)
         self.pedal = float(pedal)
+        self._winding = 0.0               # per s, how fast the wheel turns by the keys
 
     def drive(self, keys, axes, sim, c: int, felt: float, level: str) -> tuple[float, float]:
         """(steering, + to the left; pedal, + throttle) for car `c`. `felt`: share of the usual grip that its driver counts on."""
@@ -49,7 +52,7 @@ class Hands(KeyboardControl):
             raise ValueError(f"no driving help {level!r}; there are {', '.join(LEVELS)}")
         if axes is not None:
             steer, pedal = (float(a) for a in np.clip(axes, -1, 1))
-            self.steer = steer            # the keys go on from here
+            self.steer, self._winding = steer, 0.0      # the keys go on from here
         else:
             steer, pedal = self._keys(keys, sim.dt, level)
         self.pedal = pedal
@@ -59,15 +62,10 @@ class Hands(KeyboardControl):
         if level == RAW:
             return self.update(keys, dt)
         want, wanted = asked_by(keys)
-        if want == 0:
-            self.steer -= float(np.clip(self.steer, -CENTRE_PER_S * dt, CENTRE_PER_S * dt))
-        else:
-            left = dt
-            if want * self.steer < 0:      # through the middle first, and only then on to the other side
-                back = min(abs(self.steer) / SWAP_PER_S, dt)
-                self.steer += want * back * SWAP_PER_S
-                left -= back
-            self.steer = float(np.clip(self.steer + want * left * (TAP_PER_S + HOLD_PER_S * abs(self.steer)), -1, 1))
+        behind, fades = self.steer - want, np.exp(-WINDS_PER_S * dt)       # a critically damped spring, solved for one step
+        push = self._winding + WINDS_PER_S * behind
+        self.steer = float(np.clip(want + (behind + push * dt) * fades, -1, 1))
+        self._winding = float((self._winding - WINDS_PER_S * push * dt) * fades)
         from_zero = self.pedal if self.pedal * wanted > 0 else 0.0     # the foot changes pedals at once
         rate = (PRESS_PER_S if abs(wanted) > abs(from_zero) else RELEASE_PER_S) * dt
         return self.steer, from_zero + float(np.clip(wanted - from_zero, -rate, rate))
@@ -87,11 +85,13 @@ class Hands(KeyboardControl):
         turning = float(sim.yaw_rate[c])
         against -= SLOWS_TURN * np.sign(turning) * max(abs(turning) - SPINS_FROM * grip / v, 0.0)
         asked = min(abs(angle) / max(bend * turning_share, 1e-6), 1.0)
-        used = min(max(abs(float(sim.force[c, FORCE["ay"]])) / grip, 0.9 * asked * turning_share), 1.0)
-        left = np.sqrt(1 - used**2) * max(1 - 6 * max(abs(slide) - SLIDES_FROM, 0.0), 0.0)
+        used = min(max(abs(float(sim.force[c, FORCE["ay"]])) / grip, TURN_FIRST * asked * turning_share), 1.0)
+        steady = max(1 - 6 * max(abs(slide) - SLIDES_FROM, 0.0), 0.0)       # nothing for the pedals in a slide
+        left = np.sqrt(1 - used**2) * steady
         if pedal > 0:
             pedal = min(pedal, max(float(car.traction_pedal(v, SURE * min(felt, 1.0))) * left, THROTTLE_LEFT))
         elif pedal < 0:
+            left = max(left, BEND_LEAVES * steady)
             full = car.mass * float(car.slowing_down(v, SURE * min(felt, 1.0))) / car.brake_force   # that uses the tyres up
             pedal = max(pedal, -min(max(full * left, BRAKES_LEFT), 1.0))
         return float(np.clip((angle + against) / lock, -1, 1)), float(pedal)

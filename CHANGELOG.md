@@ -5,7 +5,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 | Line | About | State |
 | --- | --- | --- |
 | [0.3.x](#03x-reinforcement-learning-planned) | Reinforcement learning: how the drivers learn | Planned, nothing done yet |
-| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.14` |
+| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.15` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every version from `0.2.0` on is a [published release](https://github.com/AkCodes23/F1/releases).
@@ -29,6 +29,18 @@ Still to come in this line:
 
 - More car engineering: aerodynamics, brakes and power unit.
 - The opt-in car physics of `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
+
+### [0.2.15] - 2026-12-28: steering that builds up, and a car that turns under braking
+
+#### Changed
+- A steering key winds the wheel on bit by bit: it starts gently, builds up while you hold the key and comes back the same way. A change of direction at speed takes about 0.5 s. In 0.2.14 it took 0.25 to 0.30 s and felt like a jerk.
+
+#### Fixed
+- The car hardly turned with the brakes down: only about half of its cornering grip was left. Now it is about 70%, and more on warm tyres.
+
+#### Known limits
+- Turning costs braking. With a steering key held all the way, the stop from 310 to 100 km/h takes about 150 m instead of 126 m. In a straight line nothing changed.
+- The test driver with keys only finished 11 of 14 laps, 12 before. It still fails both at Suzuka.
 
 ### [0.2.14] - 2026-12-28: a car that answers the keyboard, and a clearer race screen
 

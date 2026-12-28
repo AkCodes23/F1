@@ -53,7 +53,7 @@ def wide(alone):
 
 
 @pytest.mark.parametrize("kmh", [150, 200, 250, 300])
-def test_the_other_steering_key_turns_the_car_the_other_way_at_once(wide, kmh):
+def test_the_other_steering_key_turns_the_car_the_other_way_soon(wide, kmh):
     sim, straight = wide
     sim.carry(0, *sim.tracks[0].pose_at(straight, 0.0), kmh / 3.6)
     hands, grip, waited, slide = Hands(), float(sim.car.grip(kmh / 3.6)), 0.0, 0.0
@@ -63,7 +63,7 @@ def test_the_other_steering_key_turns_the_car_the_other_way_at_once(wide, kmh):
         sim.step(np.array([hands.drive({"right"}, None, sim, 0, 1.0, STANDARD)]))
         waited += sim.dt
         slide = max(slide, abs(float(np.arctan2(sim.vy[0], sim.v[0]))))
-    assert waited < 0.4 and slide < SPIN     # it took 0.55 s while the steering went back as slowly as it is wound on
+    assert 0.35 < waited <= 0.55 and slide < SPIN     # 0.25 s felt like a jerk to the person who drove it
 
 
 def stopping(wide, keys):
@@ -79,7 +79,28 @@ def stopping(wide, keys):
 
 def test_the_brakes_stay_strong_while_the_car_is_steered(wide):
     alone_, steered = stopping(wide, {"brake"}), stopping(wide, {"brake", "left"})
-    assert alone_ < 115 and steered < 1.35 * alone_      # with a steering key down it was 1.67 times
+    assert alone_ < 115 and steered < 1.6 * alone_
+
+
+@pytest.mark.parametrize("kmh", [130, 200, 300])
+def test_the_car_turns_while_it_brakes(wide, kmh):
+    """With the brakes down first and then a steering key, most of the grip goes into the bend."""
+    sim, straight = deepcopy(wide)
+    sim.carry(0, *sim.tracks[0].pose_at(straight, 0.0), kmh / 3.6)
+    hands, bent = Hands(), []
+    for step in range(26):
+        sim.step(np.array([hands.drive({"brake"} if step < 8 else {"brake", "left"}, None, sim, 0, 1.0, STANDARD)]))
+        bent.append(sim.force[0, FORCE["ay"]] / float(sim.car.grip(sim.v[0])))
+    assert np.mean(bent[-10:]) > 0.65     # 0.5 was too little to get round a corner
+
+
+@pytest.mark.parametrize("before, keys", [(set(), {"left"}), ({"right"}, {"left"}), ({"left"}, set())])
+def test_a_held_key_turns_the_wheel_bit_by_bit(alone, before, keys):
+    hands = Hands()
+    turn = lambda held, steps: [hands.drive(held, None, alone[0], 0, 1.0, EXPERT)[0] for _ in range(steps)]
+    way = np.diff([turn(before, 40)[-1], *turn(keys, 40)])
+    assert abs(way[0]) < 0.6 * np.abs(way).max()                    # it starts gently
+    assert np.abs(way).max() < 0.3 and (np.abs(way[-10:]) < 0.01).all()     # never jumps, and arrives softly
 
 
 @pytest.mark.parametrize("level", LEVELS)
@@ -90,9 +111,9 @@ def test_a_finger_left_on_the_throttle_does_not_take_the_brakes_away(alone, leve
 def test_a_tap_steers_less_than_a_held_key(alone):
     tap, hold = Hands(), Hands()
     first = tap.drive({"left"}, None, alone[0], 0, 1.0, EXPERT)[0]
-    for _ in range(4):
+    for _ in range(20):
         held_ = hold.drive({"left"}, None, alone[0], 0, 1.0, EXPERT)[0]
-    assert 0 < first <= 0.2 and held_ == 1.0
+    assert 0 < first <= 0.2 and held_ > 0.98
 
 
 def test_without_help_they_do(alone):
