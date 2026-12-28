@@ -65,7 +65,8 @@ class SplitRacingVecEnv(F1VecEnv):
     def starts(self) -> dict[str, dict[str, int]]:
         """How many runs of each kind of start (tales.py) have ended since the last call, and how many of them in a crash."""
         parts = self._workers.ask("starts")
-        return {name: {what: sum(part[name][what] for part in parts) for what in ("ended", "lost")} for name in parts[0]}
+        names = max(parts, key=len)              # a part without full grids knows fewer kinds
+        return {name: {what: sum(part[name][what] for part in parts if name in part) for what in ("ended", "lost")} for name in names}
 
     def close(self) -> None:
         self._workers.close()

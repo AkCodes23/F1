@@ -242,8 +242,9 @@ def test_every_run_of_the_course_is_one_that_train_accepts_and_its_cars_fill_the
                 finished(tmp_path / course.name_of(course.STAGES[k - 1].name, algo, 1))
             given = train.parse(course.arguments(k, algo, 1, ["--gamma", "0.995"], tmp_path))
             cars = train._filling(train.ALGORITHMS[algo][0], given)
-            assert given.minutes == 40 and given.steady and cars % (len(given.tracks) * (RACERS - 1)) == 0
-            assert abs(cars - train.ALGORITHMS[algo][0]) < 48 and bool(given.start_from) == bool(k)
+            one_race_each = len(given.tracks) * (16 if given.full_grids else RACERS - 1)
+            assert given.minutes == 40 and given.steady and cars % one_race_each == 0 and bool(given.full_grids) == bool(k)
+            assert abs(cars - train.ALGORITHMS[algo][0]) <= one_race_each / 2 and bool(given.start_from) == bool(k)
 
 
 def test_the_course_goes_on_with_what_was_cut_short_and_leaves_out_what_has_no_base(tmp_path, monkeypatch):

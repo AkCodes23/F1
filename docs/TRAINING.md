@@ -40,7 +40,7 @@ Some things are too rare to learn from ordinary races. With a mix, part of the d
 | `day` | leaving the pits, a stopped car, a restart, being lapped, a slow zone, coming back onto the road |
 | `craft` | when to push and when to save, a flying lap, when to fight and when to let a quicker car go |
 
-Each start is built so that a crash is never already certain: a car that has to brake has the room for it. Drivers pay for holding up a leader under blue flags, and wear costs more or less with the order from the pit wall. These prices are estimates. Races in training have five cars; only the grid start of the drills has 16. Traffic that steps aside when lapped and a restart without DRS are not built.
+Each start is built so that a crash is never already certain: a car that has to brake has the room for it. Drivers pay for holding up a leader under blue flags, and wear costs more or less with the order from the pit wall. These prices are estimates. Races in training have five cars, except on the circuits given with `--full-grids`: there every race is a start with all 16 cars, and a learner drives each of them. The course does this on Monza and Budapest from its second stage on. Traffic that steps aside when lapped and a restart without DRS are not built.
 
 ## Algorithms
 
@@ -130,6 +130,7 @@ uv run f1sim-evaluate runs/racing_many_ppo/best.zip --drills
 | `--bundle` | The three above in one. Their effect on driving has not been tested yet, so try it against a run without. |
 | `--keep-lessons 1` | Apprentice only: what the rule driver taught goes on counting, less and less until half of the time. Not tested yet. |
 | `--extras weather flags` | Adds weather variation and race-control flag responses inside `Cockpit`. |
+| `--full-grids Monza Budapest` | All 16 cars start every race on these circuits. |
 | `--mix race` | Planned situations, see above. |
 | `--extras aware` | 64 more inputs and the kinds of start described above. |
 

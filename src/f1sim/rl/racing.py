@@ -90,15 +90,16 @@ class RacingEpisodes:
 
     def __init__(self, track: str, n_cars: int, rng, car: str = CORRECTED, episode_steps: int = EPISODE_STEPS,
                  racers: int = RACERS, rivals: int = 1, extras: tuple[str, ...] = (), randomise: bool = False,
-                 race_focus: bool = False, mix: str | None = None):
-        """`mix`: which situations the races begin with (moments.py); it needs "aware", "flags" and races of RACERS cars."""
+                 race_focus: bool = False, mix: str | None = None, full_grid: bool = False):
+        """`mix`: which situations the races begin with (moments.py); it needs "aware", "flags" and races of RACERS cars.
+        `full_grid`: every race begins with all its cars on the grid."""
         if mix and (racers != RACERS or rivals != 1 or not {"aware", "flags"} <= set(extras)):
             raise ValueError(f"a mix of situations needs races of {RACERS} with one rival, and the extras aware and flags")
         if n_cars % racers:
             raise ValueError(f"{n_cars} cars cannot be split into races of {racers}")
         self.sim = sim = race_sim(track, n_cars, car, int(rng.integers(2**31)))
         self.rng, self.episode_steps, self.racers = rng, episode_steps, racers
-        self.randomise, self.race_focus = randomise, race_focus
+        self.randomise, self.race_focus, self.full_grid = randomise, race_focus, full_grid
         self._grip_scale, self._drag_scale = np.ones(n_cars), np.ones(n_cars)
         self.sky = next(e for e in sim.effects if isinstance(e, Sky))
         self.race, self.present = np.arange(n_cars) // racers, np.ones(n_cars, dtype=bool)
@@ -125,7 +126,7 @@ class RacingEpisodes:
         self.flags = Flags(sim, self.race, rng) if "flags" in extras else None
         self.past = None    # an older version of the learner, which drives some of the rivals; see `remember`
         self._by_past = np.zeros(n_cars, dtype=bool)
-        self.rules = RuleDriver(self) if rivals else None
+        self.rules = RuleDriver(self) if rivals or full_grid else None
         self.mix, self._planned = moments.Mix(mix, self) if mix else None, {}
         self._lapped_by, self._blue_for, self._wear_price = np.full(n_cars, -1), np.zeros(n_cars), np.ones(n_cars)
 
@@ -328,7 +329,7 @@ class RacingEpisodes:
             cars = np.flatnonzero(self.race == r)
             self._from_grid[r] = self.rng.integers(GRID_FROM) if self.rng.random() < from_grid else -1
             self._slots[cars], self._started[cars] = self.rng.permutation(self.racers), False
-            alone = self.solo_share and self.rng.random() < self.solo_share
+            alone = not self.full_grid and self.solo_share and self.rng.random() < self.solo_share
             self.present[cars] = not alone
             if self.mix:
                 self._first[r], self._laps_left[r] = tales.draw_race(self.rng, self.racers)
@@ -339,6 +340,8 @@ class RacingEpisodes:
                 self._lasts[r] = round(self.episode_steps * tales.ALONE[self.kind[r]].seconds / tales.RUN_S)
                 if self.kind[r] != tales.ORDINARY:
                     self._from_grid[r] = -1
+                if self.full_grid:
+                    self.kind[r], self._from_grid[r] = moments.GRID, 0
         self.clock[races] = 0
         if self.aware and self.days:
             if self._day_over():
@@ -390,7 +393,7 @@ class RacingEpisodes:
         the next step."""
         sim, given = self.sim, np.clip(actions, -1, 1)
         actions = np.zeros((sim.n_cars, action_size(self.cockpit.extras)))
-        if self.rules:
+        if len(self._rivals):
             actions[self._rivals, :2] = self.rules.for_rivals()
         if (old := np.flatnonzero(self._by_past)).size:
             actions[old] = np.clip(self.past(self.observe(old)), -1, 1)
@@ -569,14 +572,18 @@ class RacingFields:
 
     def __init__(self, tracks, n_envs: int, car: str = CORRECTED, seed=0, episode_steps: int = EPISODE_STEPS,
                  racers: int = RACERS, extras: tuple[str, ...] = (), randomise: bool = False,
-                 race_focus: bool = False, mix: str | None = None):
-        """`seed`: a number, or a list with the seed of each circuit."""
+                 race_focus: bool = False, mix: str | None = None, full_grids: tuple[str, ...] = ()):
+        """`seed`: a number, or a list with the seed of each circuit. `full_grids`: circuits on which every race is a start with
+        all FIELD cars, each of them a learner."""
         learners = racers - 1
+        if full_grids and ("aware" not in extras or n_envs // len(tracks) % tales.FIELD):
+            raise ValueError(f"full grids need the extra aware and a multiple of {tales.FIELD} cars on each circuit")
         if n_envs % (len(tracks) * learners):
             raise ValueError(f"{n_envs} cars do not fill races with {learners} learners on {len(tracks)} circuits")
         each, seeds = n_envs // len(tracks), seed if isinstance(seed, list) else np.random.SeedSequence(seed).spawn(len(tracks))
-        self.fields = [RacingEpisodes(track, each // learners * racers, np.random.default_rng(s), car, episode_steps, racers,
-                                      extras=extras, randomise=randomise, race_focus=race_focus, mix=mix)
+        full, usual = dict(racers=tales.FIELD, rivals=0, full_grid=True), dict(racers=racers, mix=mix)
+        self.fields = [RacingEpisodes(track, each if track in full_grids else each // learners * racers, np.random.default_rng(s), car, episode_steps,
+                                      extras=extras, randomise=randomise, race_focus=race_focus, **(full if track in full_grids else usual))
                        for track, s in zip(tracks, seeds)]
         self._each, self._returns, self.num_envs = each, np.zeros(n_envs), n_envs
         self._actions_each = action_size(extras)
@@ -619,7 +626,7 @@ class RacingFields:
         """Runs that ended since the last call, and crashes among them, by kind of start; empty without "aware"."""
         fields = [field for field in self.fields if field.aware]
         found = {name: {"ended": int(sum(f.ended[k] for f in fields)), "lost": int(sum(f.lost_runs[k] for f in fields))}
-                 for k, name in enumerate(tales.NAMES + moments.NAMES) if k < moments.FIRST or fields[0].mix} if fields else {}
+                 for k, name in enumerate(tales.NAMES + moments.NAMES) if k < moments.FIRST or any(f.mix or f.full_grid for f in fields)} if fields else {}
         for field in fields:
             field.ended[:] = field.lost_runs[:] = 0
         return found

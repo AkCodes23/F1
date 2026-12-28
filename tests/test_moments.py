@@ -7,9 +7,9 @@ import pytest
 pytest.importorskip("stable_baselines3")
 
 from f1sim.car.race_car import CORRECTED
-from f1sim.rl import moments, tales
+from f1sim.rl import course, moments, tales, train
 from f1sim.rl.drills import DrillExam
-from f1sim.rl.racing import RACERS, RacingEpisodes, wrapped
+from f1sim.rl.racing import RACERS, RacingEpisodes, RacingFields, wrapped
 from f1sim.rl.racing_env import RacingVecEnv
 
 ALL = ("weather", "controls", "flags", "aware")
@@ -168,3 +168,29 @@ def test_the_rule_driver_keeps_to_a_slow_zone():
     """It teaches the others, and it used to run up to a third above a limit that fell quickly."""
     found = DrillExam(["Monza"], extras=ALL, starts=40, drills=("slow zone",)).measure()["slow zone"]
     assert found["done"] > 0.7
+
+
+def test_on_some_circuits_all_sixteen_cars_start_a_race():
+    fields = RacingFields(["Spielberg", "Monza"], 64, seed=0, extras=ALL, mix="race", full_grids=("Monza",))
+    fields.grow(0.0)
+    fields.reset()
+    few, full = fields.fields
+    assert (few.racers, few.sim.n_cars, full.racers, full.sim.n_cars) == (5, 40, 16, 32)
+    assert len(full.mine) == 32 and full.present.all() and (full.sim.v == 0).all()
+    assert sorted(full._slots[:16]) == list(range(16)) and len(np.unique(full.sim.s[:16])) == 16
+    drive = fields.teacher()
+    for _ in range(200):
+        obs, reward, _, _ = fields.step(drive())
+    assert np.isfinite(obs).all() and np.isfinite(reward).all() and np.median(full.sim.v) > 20
+    assert "cold grid" in fields.starts()
+
+
+def test_full_grids_need_a_number_of_cars_that_fills_them():
+    with pytest.raises(ValueError, match="multiple of 16"):
+        RacingFields(["Monza"], 40, extras=ALL, full_grids=("Monza",))
+
+
+def test_the_course_has_cars_for_full_grids():
+    for algo in course.ALGOS:
+        args = train.parse(["--algo", algo, "--name", "x", *course.SAME, *course.STAGES[1].own])
+        assert train._filling(train.ALGORITHMS[algo][0], args) % (16 * 12) == 0

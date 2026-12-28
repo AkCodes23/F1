@@ -252,6 +252,7 @@ def parse(arguments=None) -> argparse.Namespace:
                         "best (drills.py) among those with fewer contacts for each car and minute")
     parser.add_argument("--grow", type=float, nargs=2, default=[0.0, 1.0], metavar=("FROM", "TO"),
                         help="with --racing: the part of the way from driving alone to racing that this run covers")
+    parser.add_argument("--full-grids", nargs="+", default=[], metavar="TRACK", help="with --racing: circuits on which all 16 cars start a race (racing.py)")
     parser.add_argument("--mix", choices=list(MIXES), help="with --racing: the situations that races begin with (moments.py)")
     parser.add_argument("--start-from", type=Path, metavar="MODEL", help="best.zip or latest.zip of a run whose learner goes on in this one")
     parser.add_argument("--resume", metavar="NAME", help="go on with a run that was cut short; it keeps its own settings")
@@ -272,6 +273,8 @@ def parse(arguments=None) -> argparse.Namespace:
         parser.error("--extras belong to --racing")
     if args.race_focus and not args.racing:
         parser.error("--race-focus belongs to --racing")
+    if set(args.full_grids) - set(args.tracks) or args.full_grids and not (args.racing and "aware" in args.extras):
+        parser.error("--full-grids needs --racing, --extras aware and circuits of --tracks")
     if args.mix and not (args.racing and {"aware", "flags"} <= set(args.extras)):
         parser.error("--mix needs --racing and --extras aware flags")
     if not 0 <= args.grow[0] <= args.grow[1] <= 1:
@@ -319,7 +322,8 @@ def _filling(cars: int, args: argparse.Namespace) -> int:
     if not args.racing:
         return cars
     from .racing import RACERS
-    one_race_each = len(args.tracks) * (RACERS - 1)
+    from .tales import FIELD
+    one_race_each = len(args.tracks) * (FIELD if args.full_grids else RACERS - 1)
     return max(round(cars / one_race_each), 1) * one_race_each
 
 
@@ -350,7 +354,8 @@ def main() -> None:
         extras = known(set(args.extras) - {"past"})
         env = exam = SplitRacingVecEnv(args.tracks, args.cars, args.car, seed, args.processes, args.most_contacts is not None, extras=extras,
                                        randomise=args.randomise, **({"race_focus": True} if args.race_focus else {}),
-                                       **({"mix": args.mix} if args.mix else {}))
+                                       **({"mix": args.mix} if args.mix else {}),
+                                       **({"full_grids": tuple(args.full_grids)} if args.full_grids else {}))
     else:
         env, exam = F1VecEnv(args.tracks, args.cars, args.car, seed, randomise=args.randomise), None
     budget = Budget(folder, args.tracks, args.car, args.minutes, args.evaluations, exam, most_contacts=args.most_contacts)
