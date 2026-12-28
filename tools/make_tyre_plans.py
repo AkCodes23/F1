@@ -1,11 +1,12 @@
 """What the pit wall should expect of the 2025 tyres: writes src/f1sim/race/tyre_plans.py from the simulated ones.
 
-    .venv/Scripts/python.exe tools/make_tyre_plans.py          some minutes; run it again after car/compounds.py or the car changed
+    .venv/Scripts/python.exe tools/make_tyre_plans.py [--circuit Miami ...]          some minutes for all; run it again after car/compounds.py or the car changed
 
 In the usual weather of the circuit's race. Per circuit and tyre: pace against the medium, s lost per lap of age, and the lap from which it falls off faster than that.
 """
 from __future__ import annotations
 
+import argparse
 from dataclasses import replace
 from pathlib import Path
 
@@ -66,10 +67,13 @@ def plan(circuit: str) -> tuple:
 def main() -> None:
     from f1sim.track.road import circuits
 
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--circuit", nargs="+", choices=list(CIRCUITS), default=list(CIRCUITS), help="the rows to work out again; the others stay")
+    wanted = parser.parse_args().circuit
     rows = []
     known = circuits(race_car(CORRECTED, "Spielberg"))
     for circuit in CIRCUITS:
-        found = plan(circuit) if circuit in known else PLANS[circuit]  # Las Vegas has no road now: its row stays as it was
+        found = plan(circuit) if circuit in known and circuit in wanted else PLANS[circuit]  # Las Vegas has no road now: its row stays as it was
         rows.append(f'    "{circuit}": {found},\n')
         print(rows[-1], end="", flush=True)
     TARGET.write_text(HEAD + "".join(rows) + TAIL, encoding="utf-8", newline="\n")

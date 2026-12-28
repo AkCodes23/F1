@@ -50,6 +50,7 @@ SURE_BRAKES = 0.6          # share of full braking a driver counts on behind ano
 WET_JUDGED_AT = 60.0       # m/s: the speed for which a driver judges a wet road
 TRUST_PER_S = 0.02         # grip a driver dares to add each second as the road improves
 EDGE_SEEN_S, EDGE_LOOKS = 1.5, 10   # s ahead that a driver beside his path looks at the edge, and in how many places [E]
+SWEPT_LOOK_M, RETURNS = 80.0, 0.11      # m of the road ahead, and m that `f1-2025` comes nearer to its line per m (Miami) [M]
 JOINING_CARE, JOINED_M = 0.80, 1.0      # share of the grip used until this near the line: from the pits a bend is tighter [E]
 PIT_BRAKING = 15.0         # m/s^2: brake for the pit lane when this much is needed
 STOP_SHORT_M = 14.0        # room to steer round a stranded car when stopping behind it
@@ -183,12 +184,25 @@ class RaceDrivers(PathChoice):
 
     def _rejoining(self) -> np.ndarray:
         """Cars that have just left the pit lane, beside their path: they move over to it as to a new one."""
-        if self.race.pits is None or not self.expert.releases_brakes:
+        if self.race.pits is None:
             return np.zeros(self.race.sim.n_cars, dtype=bool)
         left = self._in_lane & ~self.race.pits.inside
+        if not self.expert.releases_brakes and left.any():  # those drivers stay as they were, but where that would lead off the road
+            left = left & self._swept_out()
         self._in_lane = self.race.pits.inside.copy()
         self._joining = (self._joining | left) & ~self._in_lane
         return left
+
+    def _swept_out(self) -> np.ndarray:
+        """Cars whose path leads away to an edge faster than they come back to it, so that they would cross the edge."""
+        sim, path, beside = self.race.sim, self.expert.path, self.expert.beside_path()[0]
+        track, out = sim.tracks[0], np.zeros(sim.n_cars, dtype=bool)
+        for ahead in np.arange(10.0, SWEPT_LOOK_M, 10.0):
+            s = (sim.s + ahead) % self.paths.length
+            right, left = (np.interp(s, track.s, w, period=track.length) for w in (track.w_right, track.w_left))
+            place = self.paths.lateral(path, s) + np.sign(beside) * np.maximum(np.abs(beside) - RETURNS * ahead, 0.0)
+            out |= (place > left) | (place < -right)
+        return out
 
     def _keep_on_road(self, v: np.ndarray) -> None:
         """Moves the cars away from edges where a wheel would leave the road: the racing line runs along them, with or

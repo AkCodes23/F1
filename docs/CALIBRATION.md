@@ -590,7 +590,7 @@ the values of round 2 on both circuits, not wings per circuit.
 
 ## Next steps
 
-1. Slow corners, 9% too fast on average with a wide scatter: measured road edges at Baku, Melbourne and Miami come before any other change to the car. Sakhir's road was checked and is not the cause.
+1. Slow corners, 9% too fast on average with a wide scatter: measured road edges at Baku and Melbourne come before any other change to the car (Miami has them now, and its lap got no better, see "Measured edges"). Sakhir's road was checked and is not the cause.
 2. A friction law for loads above 6000 N, so that more downforce still helps at 300 km/h.
 3. Find how close a real driver comes to the ideal lap from something better than simulated drivers on one circuit.
 4. Judge pace on a circuit whose shape fits the real lap better than Spielberg's.
@@ -679,3 +679,19 @@ Compared with the same driver's laps with more than 5 s of free road in the same
   anything. Gains above 1 s behind may include battery that the attacker saved. For the 2026 car it is an estimate: it has not been measured.
 - **Dirty air:** cars that follow are slower through slow points too (2 km/h at 1 s, 1 at 2.5 s), but a car stuck behind a slower one looks the
   same, so this was not used. The published losses at 10 m and 20 m stay; further back the loss equals that of the drag [P].
+
+## Measured edges of Miami and Zandvoort (2026-12-28)
+
+The painted lines on aerial photos replace one mapped width all round (`data/tracks_v2/SOURCE.md`). Both roads are wider than was assumed.
+
+| Circuit | Ideal lap before | Now |
+|---|---|---|
+| Miami | -2.3% | **-3.6%** |
+| Zandvoort | +0.9% | **-1.6%** |
+
+- **The car is judged worse, and that is the honest result.** Of 52 figures of the realism report at the two circuits 9 got better and 34 worse. A
+  road that was too narrow had hidden part of the car's speed. Miami now misses the goal of 3%.
+- So the width of the road does not explain why slow corners are too fast: with the right width the error grows. The cause has to be sought in the car
+  or in the path it takes.
+- Asphalt factors of tyre wear and pit plans were fitted again: Zandvoort 0.74 (0.86 before), Miami 1.19 (1.17). The loss per lap of age stays in the
+  measured range for all five tyres. At Zandvoort the medium is 0.46 s faster than the hard at age 3, real races 0.19 (-0.05 to 0.35).

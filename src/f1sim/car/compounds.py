@@ -116,12 +116,12 @@ CIRCUITS = MappingProxyType({
     # Pirelli allowed no set more than 25 laps here in 2025 [R, formula1.com]: the race of 57 laps needed two stops. Not simulated
     "Lusail": Circuit((C3, C2, C1), NORMAL, (29.0, 24.5), (30.0, 25.5), 0.184),
     # Pressures [E] of Jeddah, the same three tyres on a smooth, fast road. "Very smooth"
-    "Miami": Circuit((C5, C4, C3), SMOOTH, (25.5, 21.5), (28.0, 24.0), 1.976),
+    "Miami": Circuit((C5, C4, C3), SMOOTH, (25.5, 21.5), (28.0, 24.0), 2.018),
     # Start from a forum post that read Pirelli's graphic, not checked against it; running [E]: little rise in the cold.
     # "Quite smooth" (Pirelli before the race of 2023)
     "LasVegas": Circuit((C5, C4, C3), SMOOTH, (28.0, 26.0), (29.5, 27.5)),
     # Pressures [E] of Suzuka, as much downforce and load. Roughness "average"
-    "Zandvoort": Circuit((C4, C3, C2), NORMAL, (24.5, 23.5), (26.5, 25.5), 0.863),
+    "Zandvoort": Circuit((C4, C3, C2), NORMAL, (24.5, 23.5), (26.5, 25.5), 0.743),
 })
 
 

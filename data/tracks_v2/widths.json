@@ -979,14 +979,14 @@
  },
  "Miami": {
   "share": {
-   "measured": 0.0,
-   "derived": 0.13,
-   "estimated": 0.87
+   "measured": 0.76,
+   "derived": 0.09,
+   "estimated": 0.15
   },
   "stretches": [
    {
     "from_m": 0,
-    "to_m": 482,
+    "to_m": 262,
     "centre": "osm",
     "width": "FIA Appendix O 7.3: at least 15 m from the grid to the exit of the first corner of a new circuit",
     "mark": "derived",
@@ -996,7 +996,62 @@
     ]
    },
    {
-    "from_m": 482,
+    "from_m": 262,
+    "to_m": 1140,
+    "centre": "aerial photo of 2023-01-11, USGS, The National Map: Orthoimagery, public domain",
+    "width": "aerial photo of 2023-01-11, USGS, The National Map: Orthoimagery, public domain",
+    "mark": "measured",
+    "width_m": [
+     11.3,
+     17.3
+    ]
+   },
+   {
+    "from_m": 1140,
+    "to_m": 1216,
+    "centre": "osm",
+    "width": "one FIA figure",
+    "mark": "estimated",
+    "width_m": [
+     12.0,
+     13.4
+    ]
+   },
+   {
+    "from_m": 1216,
+    "to_m": 2294,
+    "centre": "aerial photo of 2023-01-11, USGS, The National Map: Orthoimagery, public domain",
+    "width": "aerial photo of 2023-01-11, USGS, The National Map: Orthoimagery, public domain",
+    "mark": "measured",
+    "width_m": [
+     10.7,
+     14.9
+    ]
+   },
+   {
+    "from_m": 2294,
+    "to_m": 2406,
+    "centre": "osm",
+    "width": "one FIA figure",
+    "mark": "estimated",
+    "width_m": [
+     12.0,
+     13.4
+    ]
+   },
+   {
+    "from_m": 2406,
+    "to_m": 3510,
+    "centre": "aerial photo of 2023-01-11, USGS, The National Map: Orthoimagery, public domain",
+    "width": "aerial photo of 2023-01-11, USGS, The National Map: Orthoimagery, public domain",
+    "mark": "measured",
+    "width_m": [
+     10.7,
+     18.2
+    ]
+   },
+   {
+    "from_m": 3510,
     "to_m": 3525,
     "centre": "osm",
     "width": "one FIA figure",
@@ -1019,7 +1074,7 @@
    },
    {
     "from_m": 3527,
-    "to_m": 5179,
+    "to_m": 4068,
     "centre": "osm",
     "width": "one FIA figure",
     "mark": "estimated",
@@ -1029,7 +1084,40 @@
     ]
    },
    {
-    "from_m": 5179,
+    "from_m": 4068,
+    "to_m": 5051,
+    "centre": "aerial photo of 2023-01-11, USGS, The National Map: Orthoimagery, public domain",
+    "width": "aerial photo of 2023-01-11, USGS, The National Map: Orthoimagery, public domain",
+    "mark": "measured",
+    "width_m": [
+     10.2,
+     15.9
+    ]
+   },
+   {
+    "from_m": 5051,
+    "to_m": 5130,
+    "centre": "osm",
+    "width": "one FIA figure",
+    "mark": "estimated",
+    "width_m": [
+     12.0,
+     13.4
+    ]
+   },
+   {
+    "from_m": 5130,
+    "to_m": 5198,
+    "centre": "aerial photo of 2023-01-11, USGS, The National Map: Orthoimagery, public domain",
+    "width": "aerial photo of 2023-01-11, USGS, The National Map: Orthoimagery, public domain",
+    "mark": "measured",
+    "width_m": [
+     15.5,
+     16.2
+    ]
+   },
+   {
+    "from_m": 5198,
     "to_m": 5429,
     "centre": "osm",
     "width": "FIA Appendix O 7.3: at least 15 m from the grid to the exit of the first corner of a new circuit",
@@ -2051,20 +2139,42 @@
  },
  "Zandvoort": {
   "share": {
-   "measured": 0.0,
-   "derived": 1.0,
+   "measured": 0.98,
+   "derived": 0.02,
    "estimated": 0.0
   },
   "stretches": [
    {
     "from_m": 0,
-    "to_m": 4272,
+    "to_m": 1166,
+    "centre": "aerial photo 2025, Beeldmateriaal Nederland / PDOK, CC BY 4.0",
+    "width": "aerial photo 2025, Beeldmateriaal Nederland / PDOK, CC BY 4.0",
+    "mark": "measured",
+    "width_m": [
+     8.8,
+     15.9
+    ]
+   },
+   {
+    "from_m": 1166,
+    "to_m": 1248,
     "centre": "osm",
     "width": "osm width",
     "mark": "derived",
     "width_m": [
      10.0,
      10.0
+    ]
+   },
+   {
+    "from_m": 1248,
+    "to_m": 4272,
+    "centre": "aerial photo 2025, Beeldmateriaal Nederland / PDOK, CC BY 4.0",
+    "width": "aerial photo 2025, Beeldmateriaal Nederland / PDOK, CC BY 4.0",
+    "mark": "measured",
+    "width_m": [
+     8.8,
+     15.7
     ]
    }
   ]

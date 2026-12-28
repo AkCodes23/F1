@@ -32,6 +32,7 @@ class Circuit:
 
 # Stretch by stretch in data/tracks_v2/widths.json
 OLDER = "edges measured on the older layout where the road is the same"
+PHOTO = "edges measured on an aerial photo"
 MAPPED = "edges from map and lanes, otherwise widths estimated from one FIA figure"
 LINE_15 = "; start line good to about 15 m"
 START_LINE = "widths estimated from one FIA figure" + LINE_15
@@ -80,9 +81,9 @@ CIRCUITS: dict[str, Circuit] = {
     "Lusail": Circuit("Lusail, Qatar", 5419, 79.387, 2025,
         ((5389, 620),), START_LINE),
     "Miami": Circuit("Miami, USA", 5412, 86.204, 2025,
-        ((2313, 3049), (4190, 4805), (5349, 306)), START_LINE),
+        ((2313, 3049), (4190, 4805), (5349, 306)), PHOTO + " but for the pit straight and under the motorway" + LINE_15),
     "Zandvoort": Circuit("Zandvoort, Netherlands", 4259, 68.662, 2025,
-        ((2641, 3022), (3637, 234)), "turns 3 and 14 banked; " + START_LINE),
+        ((2641, 3022), (3637, 234)), "turns 3 and 14 banked; " + PHOTO + LINE_15),
 }
 
 WAITING: dict[str, Circuit] = {

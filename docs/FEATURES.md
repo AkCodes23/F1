@@ -400,8 +400,9 @@ published; limit lines and boxes there are estimates [E], 40 and 56 m off in the
 
 - **Edges that vary along the lap (`tools/build_widths.py`).** Ten circuits had one width all round. Catalunya, Yas Marina and Melbourne now have
   the edges measured on their older layout where the road is the same [M]; Baku and Singapore follow the mapped centre and its lanes [P];
-  Jeddah, Miami, Imola, Lusail and Zandvoort the mapped centre with the published figure [R]/[E]. x, y and all stations
+  Jeddah, Imola and Lusail the mapped centre with the published figure [R]/[E]. x, y and all stations
   are unchanged. `data/tracks_v2/widths.json` marks every stretch as measured, derived or estimated.
+- **Edges from aerial photos (`tools/measure_edges.py`, 2026-12-28).** Zandvoort (98% of the lap) and Miami (76%) follow the painted lines [M].
 - **Height from the air (`tools/build_heights.py`, `tools/raster.py`).** Austin and Miami, public 1 m lidar [M]. Their banking is measured too but
   not in the files, see `data/tracks_v2/SOURCE.md`.
 - **The whole car stays inside the walls (`track/road.py`, `least_margin`).** The ideal lap of Monaco, Singapore, Jeddah, Baku and Las Vegas keeps the

@@ -21,7 +21,7 @@ from scipy.spatial import cKDTree
 OUT = DATA / "tracks_v2"
 MEASURED_BEFORE = ("Catalunya", "YasMarina", "Melbourne")   # older layout measured by TUMFTM, most of the lap unchanged
 STREETS = ("Baku", "Singapore")                             # run on public roads: their centre and lanes count too
-CIRCUITS = (*MEASURED_BEFORE, *STREETS, "Imola", "Jeddah", "Lusail", "Miami", "Zandvoort")  # not Monaco, Las Vegas: see SOURCE.md
+CIRCUITS = (*MEASURED_BEFORE, *STREETS, "Imola", "Jeddah", "Lusail")  # not Monaco, Las Vegas: see SOURCE.md; Miami, Zandvoort: tools/measure_edges.py
 LANE_M = 3.25             # m, a lane of a city road is 3.0 to 3.5 [R]
 WALLS_TAKE_M = 1.0        # m, race walls and their feet stand on the road, both sides together [E]
 MOST_M = 15.0             # m, no wider than this from lanes alone: more lanes are partly fenced off [E]

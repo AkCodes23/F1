@@ -2,7 +2,7 @@
 
 By [AkCodes23](https://github.com/AkCodes23). Copyright © 2026 AkCodes23. No commercial use without permission ([licence](#licences-and-notices)).
 
-> **Version 0.2.10 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism, cloud RL training and the public API are still changing. Expect breaking changes before 1.0. The 0.2.x versions improve the simulator and the car; [version 0.3 will be work on the RL side](#versions-and-roadmap).
+> **Version 0.2.11 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism, cloud RL training and the public API are still changing. Expect breaking changes before 1.0. The 0.2.x versions improve the simulator and the car; [version 0.3 will be work on the RL side](#versions-and-roadmap).
 
 ![An Aston Martin on the kerb and an Alpine beside it at Spielberg in low evening sun, a full grandstand and mountains behind](docs/images/hero-banner.jpg)
 
@@ -164,7 +164,7 @@ Press `Tab` to switch cars, `T` to toggle telemetry, `P` (or `1` to `0`) to flip
 | Line | About | State |
 | --- | --- | --- |
 | 0.3.x | Reinforcement learning: all six algorithms trained again on today's car, across 12 circuits, with better observations and rewards | Planned, nothing done yet |
-| 0.2.x | Simulator and car: physics, race drivers, race window | Current, `0.2.10` |
+| 0.2.x | Simulator and car: physics, race drivers, race window | Current, `0.2.11` |
 | 0.1.x | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every upgrade has its own number in the [changelog](CHANGELOG.md).
@@ -173,7 +173,7 @@ Every upgrade has its own number in the [changelog](CHANGELOG.md).
 
 - Current racing checkpoints on disk trained on 4 circuits (`Spielberg`, `Monza`, `Sakhir`, `Budapest`). On any other circuit, `grand_prix.py` falls back to rule-based driving and appends `(rules)` to model names because unseen-track crash rates remain between 62% and 70%.
 - Pit lanes follow OpenStreetMap on 22 circuits ([data/pit_lanes_osm/SOURCE.md](data/pit_lanes_osm/SOURCE.md)); their speed-limit lines and boxes are estimates, 40 to 60 m off in the median. Melbourne and Monaco have an approximate lane.
-- Road widths of Monaco, and corner widths of Jeddah, Miami, Imola, Lusail and Zandvoort, are single published or mapped figures, not measurements along the lap ([data/tracks_v2/SOURCE.md](data/tracks_v2/SOURCE.md)).
+- Road widths of Monaco, and corner widths of Jeddah, Imola and Lusail, are single published or mapped figures, not measurements along the lap ([data/tracks_v2/SOURCE.md](data/tracks_v2/SOURCE.md)).
 - Real F1 steering angles are not published, so steering is checked indirectly through path and corner speed.
 - On `f1-2025-calibrated`, ideal laps are 1.3% faster than real qualifying laps on average (1.6% slower at Spielberg to 4.5% faster at Melbourne), and slow corners are 6% too fast. `python -m f1sim.realism` shows every error. Parts of it need data that is not in this repository, and say so.
 

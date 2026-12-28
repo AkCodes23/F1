@@ -6,7 +6,7 @@ on 2026-12-20 and have their own section below. The sections before it describe 
 
 Columns: x_m, y_m, w_tr_right_m, w_tr_left_m, z_m, banking_deg.
 The widths are measured from the drawn line x, y, which is only an axis: where one side is wider, the road lies further to that side.
-Built in this order: `tools/build_tracks.py`, `tools/build_widths.py`, `tools/build_heights.py NAME --write` (Austin, Miami). `widths.json` says for every
+Built in this order: `tools/build_tracks.py`, `tools/build_widths.py`, `tools/measure_edges.py NAME --photo FILE --write` (Miami, Zandvoort), `tools/build_heights.py NAME --write` (Austin, Miami). `widths.json` says for every
 stretch where its centre and width come from and whether they are measured, derived or estimated.
 Driving direction, first row at the start line. z is the height above the start line.
 Banking is positive where the left edge is higher, so a banked left-hand bend is negative.
@@ -19,14 +19,16 @@ Banking is positive where the left edge is higher, so a banked left-hand bend is
 | Road of Yas Marina, Melbourne, Catalunya, Monaco, Singapore, Jeddah, Baku | github.com/bacinger/f1-circuits, commit fda4a2f74728fa033c81ba8d3b628966a4a095d2, corrected as described below | MIT, notice below |
 | Start line of Yas Marina, Melbourne, Catalunya | transferred from the older TUMFTM layout | LGPL-3.0 |
 | Height, DRS zones, corrections of road and widths, start line of the four new circuits | fastest qualifying lap of 2023-2025, OpenF1 (openf1.org), `tools/fetch_real_laps.py` | Derived values only, credited to OpenF1. The raw laps are not in this repository. |
-| Edges of ten circuits (2026-12-22, see "Widths and edges") | OpenStreetMap, (c) OpenStreetMap contributors, `tools/build_widths.py` | ODbL 1.0: the width columns of these files are a derived database under it |
+| Edges of Zandvoort (2026-12-28) | Aerial photo of 2025, 8 cm, Beeldmateriaal Nederland through PDOK, `tools/measure_edges.py` | CC BY 4.0. The photo is not in this repository. |
+| Edges of Miami (2026-12-28) | Aerial photo of 11 January 2023, 0.3 m, U.S. Geological Survey, The National Map, `tools/measure_edges.py` | public domain |
+| Edges of eight circuits, and of Miami and Zandvoort where the photo hides them (2026-12-22, see "Widths and edges") | OpenStreetMap, (c) OpenStreetMap contributors, `tools/build_widths.py` | ODbL 1.0: the width columns of these files are a derived database under it |
 | Edges of Yas Marina, Melbourne, Catalunya where the road did not change | older TUMFTM layouts in `data/tracks` | LGPL-3.0 |
 | Height of Austin and Miami | U.S. Geological Survey, 3D Elevation Program, 1 m lidar, `tools/build_heights.py` | public domain |
 | Widths of the seven rebuilt circuits | "Reference width" in the FIA list of licensed circuits, 2025-10-02 (fia.com/sites/default/files/circuits_fia20251002.pdf) | single facts |
 
 The f1-circuits author names a Google My Maps drawing as the initial source. The MIT licence is the author's own statement.
 OpenStreetMap was used only to check: the f1-circuits lines of Jeddah and Yas Marina lie within a median of 1.0 m and
-0.9 m of it (95 %: 2.5 m and 1.8 m). Since 2026-12-22 the edges of ten circuits rest on it, the lines x, y still do not.
+0.9 m of it (95 %: 2.5 m and 1.8 m). Since 2026-12-22 the edges of ten circuits rested on it (eight since 2026-12-28), the lines x, y still do not.
 
 ## Widths and edges (2026-12-22)
 
@@ -39,8 +41,9 @@ No lap time and no driven line was used. Share of the lap by mark:
 | Melbourne | 84 % | 7 % | 8 % | TUMFTM's older layout, widened to the right at turns 1, 3, 6, 11 and 13 by 2.5, 4, 7.5, 3 and 3.5 m [3] |
 | Baku | | 35 % | 65 % | map centre; lanes x 3.25 m - 1 m for walls [E], at most 15 m; turns 8 and 9 7.6 m [4]; otherwise 9 m [1] |
 | Singapore | | 42 % | 58 % | the same, otherwise 9 m [1] |
-| Zandvoort | | 100 % | | map centre and its width tag, 10 m |
-| Jeddah, Miami | | 12, 13 % | 88, 87 % | map centre, 12 m [1]; 15 m from the grid to the exit of turn 1, the least the rules allow [5] |
+| Zandvoort | 98 % | 2 % | | aerial photo, see below; under a bridge the map centre and its width tag, 10 m |
+| Miami | 76 % | 1 % | 23 % | aerial photo, see below; where it hides the road, as Jeddah |
+| Jeddah | | 12 % | 88 % | map centre, 12 m [1]; 15 m from the grid to the exit of turn 1, the least the rules allow [5] |
 | Imola, Lusail | | | 100 % | map centre, 10 and 12 m [1] |
 
 - Width changes are smoothed over 10 m (one standard deviation), the axis stays at least 3 m inside the road.
@@ -51,10 +54,24 @@ No lap time and no driven line was used. Share of the lap by mark:
 - Monaco is unchanged: the map gives a centre but no more than two lanes for the width, and that centre is no better known than the drawn
   one (up to 2 m apart). Tried, it changed the ideal lap by 0.1 s and sent the rule-based driver off at the pool on cold tyres.
 - Las Vegas still waits: the two carriageways of Sands Avenue lie 13 m apart and the map does not say which part of them is raced on.
-- Not found: corner widths of Monaco, Jeddah, Miami, Imola and Lusail.
+- Not found: corner widths of Monaco, Jeddah, Imola and Lusail.
 
 [1] FIA list of licensed circuits. [2] speedcafe.com/yas-marina-shows-off-circuit-modifications. [3] grandprix.com.au, facts about the
 circuit changes. [4] formula1.com circuit guide to Baku. [5] FIA International Sporting Code, Appendix O 2025, article 7.3.
+
+## Edges from aerial photos (2026-12-28)
+
+`tools/measure_edges.py` lays the photo out straight along the lap and follows the painted line on either side. The line x, y is unchanged. Where
+the photo hides the road (a flyover and shade at Miami, bridges at both) or no line is clear for more than 60 m, the older edges stay.
+
+| Circuit | Measured | Road width, 5 / 50 / 95 % of the lap | Before |
+|---|---|---|---|
+| Zandvoort | 98 % | 9.0 / 12.2 / 15.0 m | 10 m all round |
+| Miami | 76 % | 11.8 / 12.7 / 16.3 m | 12 m, 15 m at the start |
+
+- Both were followed by eye on the straightened photos too. A line is about 0.15 m wide, a point of the Miami photo 0.3 m.
+- The photo of Miami was taken in January 2023, between its first and second race. Anything changed at the edges since then is not in it.
+- Baku, Singapore, Jeddah and Lusail: no free photo that is sharp enough was found. The open photos of Melbourne are older than its layout.
 
 ## Height and crossfall from the air (2026-12-22)
 

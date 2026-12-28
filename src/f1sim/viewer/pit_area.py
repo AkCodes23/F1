@@ -26,6 +26,7 @@ from .terrain import EDGE_DROP_M, Terrain, drawn_height
 TAPER_M = 30.0                # the asphalt widens over this length before the entry, and narrows after the exit [E]
 SHOULDER_M = 3.0              # from the middle of the lane to the edge of the asphalt on the entry and exit roads [E]
 STATION_M = 1.0
+CAR_ROOM_M = 1.6              # half a car, and some room for its turning [E]
 FILL_M = 16.0                 # a gap to the road up to this wide is paved, as it mostly is beside a pit wall [E]
 FOLDS, BEND_SMOOTH = 0.95, 2  # asphalt on the inside of a bend ends before this share of its radius; stations of smoothing
 MERGE_M = 4.0                 # nearer to the road than this the lane passes over to the road's own height
@@ -107,6 +108,7 @@ class PitArea:
         first, last = self.garages
         row = ease(first - TAPER_M, first) * (1 - ease(last, last + TAPER_M))
         wide = SHOULDER_M + (LANE_TO_BOX_M + BOX_TO_GARAGE_M - SHOULDER_M) * row
+        wide = np.maximum(wide, self._drifting_in())
         filled = lambda gap: np.where(gap < FILL_M, gap, np.maximum(SHOULDER_M, FILL_M - 2 * (gap - FILL_M)))
         on_road = near < 0
         self.joined = (on_road & (far > near)) | (~on_road & (near < FILL_M))
@@ -120,6 +122,15 @@ class PitArea:
         high = np.where(far_side, np.maximum(wide, -far), np.where(near_side, near, high))
         self.edge = np.where(near_side, high + (low - high) * begun, low)
         self.outer = np.where(near_side, high, low + (high - low) * begun)
+
+    def _drifting_in(self) -> np.ndarray:
+        """m from the middle of the lane to the outer side of a car that began at the edge of the road and moves over (PitStops._pose)."""
+        track, lane = self.track, self.lane
+        right, left = track.widths_at(lane.entry_s)
+        beside = lane.side * track.project(*(float(v) for v in lane.pose_at(0.0)[:2]), hint_s=lane.entry_s).lateral
+        begins = max((left if lane.side > 0 else right) - CAR_ROOM_M - beside, 0.0)
+        way = self.along - TAPER_M
+        return np.where(way < lane.fade, begins * _smooth(np.clip(1 - way / lane.fade, 0, 1)) + CAR_ROOM_M, 0.0)
 
     def _place_garages(self) -> None:
         """`garage` (T, 2): middle of each garage's front; `bay`: its width, so that neighbours touch in a bend."""

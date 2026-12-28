@@ -5,7 +5,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 | Line | About | State |
 | --- | --- | --- |
 | [0.3.x](#03x-reinforcement-learning-planned) | Reinforcement learning: how the drivers learn | Planned, nothing done yet |
-| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.10` |
+| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.11` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every version from `0.2.0` on is a [published release](https://github.com/AkCodes23/F1/releases).
@@ -29,6 +29,21 @@ Still to come in this line:
 
 - More car engineering: aerodynamics, brakes and power unit.
 - The opt-in car physics of `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
+
+### [0.2.11] - 2026-12-28: road edges of Miami and Zandvoort measured from the air
+
+#### Changed
+- The road edges of Zandvoort (98% of the lap) and Miami (76%) follow the painted lines on aerial photos. Both had one width from a map almost all round. Zandvoort is 9 to 15 m wide (was 10), Miami 12 to 16 m (was 12, 15 at the start). Run-off areas, tyre wear and pit plans of both were made again.
+
+#### Added
+- `tools/measure_edges.py` finds the edges on a photo, `tools/make_tyre_plans.py --circuit` makes the pit plans of single circuits.
+
+#### Fixed
+- A car without the corrected effects (`f1-2025`) ran up to 1.5 m off the road after the pit exit of Miami. Where its racing line leads towards an edge it now moves over gently, as the calibrated car does everywhere.
+- The drawn asphalt after a pit entry reaches as far as a car that comes in from the edge of the road.
+
+#### Known limits
+- The wider roads show that the car is too fast there: the ideal lap of Miami is 3.6% faster than the real one (2.3% before) and that of Zandvoort 1.6% (0.9% slower before). The narrow roads had hidden this. The cause is the car's speed in slow corners, which is still open ([docs/CALIBRATION.md](docs/CALIBRATION.md)).
 
 ### [0.2.10] - 2026-12-23: a slipstream that reaches as far as in real races
 
