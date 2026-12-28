@@ -27,6 +27,10 @@ class WetCar(DynamicCar):
         return value if name == "drag" else value * self.dry_grip[self.tread] * wet_grip(self.depth, v, self.tread)
 
 
+# TREADED_GRIP was fitted to the mean of these (docs/CALIBRATION.md); single circuits lie up to 3% of a lap apart
+FITTED_ON = ("Spielberg", "Silverstone", "Melbourne", "Spa", "Monza", "SaoPaulo", "Montreal", "Suzuka")
+
+
 def crossing(slower_later, faster_later):
     """Lap time, % of the dry one, where the second tyre starts to win."""
     k = int(np.flatnonzero(slower_later > faster_later)[0])
@@ -63,7 +67,7 @@ def test_the_corrected_car_changes_tyres_there_too():
         return 100 * float(np.interp(0, lead[k - 1:k + 1], slower_later[k - 1:k + 1]))
 
     found = []
-    for circuit in ("Spielberg", "Monza", "Silverstone"):
+    for circuit in FITTED_ON:
         car = race_car(CORRECTED, circuit)
         same = {f.name: getattr(car, f.name) for f in fields(DynamicCar) if f.init}
         road = load_road(circuit, car)

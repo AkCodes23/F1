@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from .asphalt import GRIP, on_asphalt
 from .dynamic import AIR_DENSITY, DynamicCar
 from .params import CARS, CarParams
 from .setup import tuned
@@ -24,4 +25,5 @@ def race_car(name: str, circuit: str, density: float = AIR_DENSITY) -> CarParams
         return tuned(replace(CARS[name], gear_m_per_rev=MEASURED_GEARS), circuit_setup(old, circuit, density))
     if name != CORRECTED:
         return CARS[name]
-    return at_circuit(replace(CARS[name], gear_m_per_rev=MEASURED_GEARS), circuit, density)
+    winged = at_circuit(replace(CARS[name], gear_m_per_rev=MEASURED_GEARS), circuit, density)
+    return on_asphalt(winged, GRIP.get(circuit, 1.0))

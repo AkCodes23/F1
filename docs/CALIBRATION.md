@@ -675,6 +675,39 @@ changes came late. Ideal laps on eight circuits (Spielberg, Silverstone, Melbour
 - **Not changed:** how much grip a depth of water takes (`sim/weather.py`), which real data here cannot give, and what the pit wall believes
   (`race/strategy.py`). Its table agrees within 0.5% for treaded tyres up to 1 mm and is up to 3% too kind to slicks on a wet road.
 
+## Asphalt grip of each circuit (2026-12-28)
+
+**Finding.** The errors of the slowest speeds are not spread evenly: a circuit whose slow corners are too fast has medium and fast ones that are too
+fast too. Over 189 corners on 23 circuits the circuit explains more than chance (F = 1.9, p = 0.01; for the time through corners 2.2). The split halves of a
+circuit's corners agree with r = 0.4. Between circuits that is 3.4% of speed, or about 6% of grip; between corners of one circuit 10% of speed remain.
+
+**So each circuit gets one grip** (`car/asphalt.py`, `tools/fit_asphalt.py`), fitted to the slowest speeds, shrunk by those two spreads. The mean error of the
+car stays, because it belongs to the car. Lap times were not used:
+
+| Ideal laps, 23 circuits | One grip | Own grip |
+|---|---|---|
+| Mean error of the lap | -1.5% | -1.5% |
+| Spread between circuits | 1.7% | 0.8% |
+| Circuits beyond 3% | 6 | 1 (Zandvoort, -3.4%) |
+| Figures of the realism report within their limit | 276 (before 0.2.11) | 290 |
+
+**Driven laps**, one car alone on new tyres (`tools/measure_driver.py`), against the best real lap: mean -0.1%, mean size 0.8%, 22 of 23 circuits within 2%.
+Monaco is 2.7% too fast. The car stays on the road and does not spin on any circuit.
+
+**Tyres on it:** the wear factors were fitted again: 35 of 42 losses in the measured range (36 before), 16 of 22 gaps between compounds as before. With one pit loss for all
+(21.5 s) the best plan has as many stops as most cars made in 12 of 19 dry races, 9 before.
+
+**What this is not.**
+
+- Not an explanation of single corners: hidden from the fit, a corner is met only 1% better (10.7 to 10.5%).
+- Not proof that it is all asphalt. A number for a whole circuit also takes in rubber, the temperature of that day and a road that is drawn too wide.
+  What is known fits in part: Shanghai's new surface comes out high, Mexico City and Miami low.
+- **The 2026 car does not have it.** Its pole laps on seven circuits [R] are a test that no fit has seen. The error at Melbourne shrinks (-6.0 to -4.2%), but
+  Spielberg (+0.1 to -3.3%) and Spa (-0.7 to -2.8%) get worse; without Melbourne the spread stays the same (0.9%). So the values hold for the 2025 car.
+
+**Melbourne's turn 13** is drawn too gently: the road was moved by up to 13 m after OpenF1's snapped line. With the corner of the older, surveyed layout the
+slowest speed falls from 157 to 144 km/h (120 without the published widening; real 124), and the lap time does not move. The present corner stays until a photo shows it.
+
 ## Slipstream (2026-12-23)
 
 No public figure says how much drag a modern car saves behind another, so `race/wake.py` had estimates that ended at 150 m. Speeds at the timing
@@ -701,6 +734,17 @@ Compared with the same driver's laps with more than 5 s of free road in the same
   anything. Gains above 1 s behind may include battery that the attacker saved. For the 2026 car it is an estimate: it has not been measured.
 - **Dirty air:** cars that follow are slower through slow points too (2 km/h at 1 s, 1 at 2.5 s), but a car stuck behind a slower one looks the
   same, so this was not used. The published losses at 10 m and 20 m stay; further back the loss equals that of the drag [P].
+
+## How closely cars follow: not the air (2026-12-28)
+
+Laps 3 to 14 without safety car, share of the gaps at the line that are below 1 s [M, OpenF1]: 45% in 61 dry races of 2023 to 2025 (13% spread between
+races). Twelve simulated races of 16 cars over the full distance, one seed each: 30%, against 43% in the real races of the same circuits (difference 13 +- 7 points).
+The simulated cars queue 1 to 2 s apart, above all in Budapest, Singapore and Zandvoort (0 to 7%).
+
+- **Dirty air does not cause it.** With no loss of downforce behind other cars at all, the gaps in Budapest and Zandvoort stay the same: below 1 s 4 and 13 of 90 with it, 2 and 9
+  without. So the published losses stay, and the car is not changed.
+- What remains is the driver: how close it dares to follow and how its pace differs from that of the car ahead. That belongs to 0.3.x.
+- A short race is no test: 15 laps force a pit stop that spreads the field.
 
 ## Measured edges of Miami and Zandvoort (2026-12-28)
 

@@ -35,7 +35,7 @@ def test_any_car_can_be_taken_over_while_it_drives_and_then_obeys_the_keys():
 
 
 def test_its_driver_keeps_the_car_until_the_first_key_and_then_lets_go_step_by_step():
-    session, other = started(), started()
+    session, other = started(3.5), started(3.5)  # still on the throttle 3 s later
     session.take_over(1)
     assert session.waits_for_player
     for _ in range(60):

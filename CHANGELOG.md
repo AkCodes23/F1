@@ -5,7 +5,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 | Line | About | State |
 | --- | --- | --- |
 | [0.3.x](#03x-reinforcement-learning-planned) | Reinforcement learning: how the drivers learn | Planned, nothing done yet |
-| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.16` |
+| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.17` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every version from `0.2.0` on is a [published release](https://github.com/AkCodes23/F1/releases).
@@ -29,6 +29,26 @@ Still to come in this line:
 
 - More car engineering: aerodynamics, brakes and power unit.
 - The opt-in car physics of `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
+
+### [0.2.17] - 2026-12-28: every circuit has its own asphalt grip
+
+#### Changed
+- `f1-2025-calibrated` has a little more or less grip on each circuit (0.93 in Miami to 1.09 at Spielberg), fitted to the slowest speeds of real corners. Lap times were not used, and they now agree better: the errors of the 23 circuits spread by 0.8% instead of 1.7%, and one circuit instead of six misses the goal of 3%.
+- Racing lines, tyre wear and pit plans were worked out again for the new grip. The best plan now has as many stops as most real cars made in 12 of 19 dry races, 9 before.
+- Driven alone on new tyres, the car laps within 2% of the best real lap on 22 of 23 circuits.
+- The pit wall no longer expects a softer tyre to last longer than a harder one.
+
+#### Added
+- `tools/fit_asphalt.py` fits the grip again after a change to the car or to a road.
+
+#### Known limits
+- Zandvoort's ideal lap stays 3.4% too fast, though its edges, height and banking are all measured. The cause is in the car or its line, not in the road.
+- With this grip two cars that reach Monza's first chicane side by side touch at its apex more often (7 of 32 trials with two cars, 2 before). A rule for more room there was tried and taken out again, because full races showed no benefit that stands out from their scatter. It belongs to the work on the drivers (0.3.x).
+- In Miami a car that leaves the pits does not see one that comes across the road from the far side. Nearly every full race there has such a contact, in earlier versions too, and it can cost both cars the race. This also belongs to 0.3.x.
+- Monaco's driven lap is 2.7% too fast.
+- The test driver with keys only finishes 34 of 36 laps on six circuits. It loses the car once at Monza and once in Budapest.
+- Single corners are hardly met better. The number stands for all that a circuit has in common, not only for its asphalt.
+- `f1-2026` does not use it: the pole laps of 2026 do not support it ([docs/CALIBRATION.md](docs/CALIBRATION.md)).
 
 ### [0.2.16] - 2026-12-28: a finer drawing of the car damage
 

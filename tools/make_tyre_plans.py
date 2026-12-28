@@ -61,7 +61,9 @@ def plan(circuit: str) -> tuple:
         off = np.flatnonzero(seconds[:, tyre] - (new + wear * ages) > FALLEN_OFF)
         off = off[off > w]
         found.append((round(float(new - lines[1][1]), 2) + 0.0, round(max(float(wear), 0.0), 3), int(off[0]) if len(off) else LAPS))
-    return tuple(found)
+    # A softer tyre loses more per lap from the start and may so never fall off its own line by that much: it does not last longer for it.
+    lives = np.minimum.accumulate([life for *_, life in found][::-1])[::-1]
+    return tuple((new, wear, int(life)) for (new, wear, _), life in zip(found, lives))
 
 
 def main() -> None:
