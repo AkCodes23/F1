@@ -33,7 +33,7 @@ ALGOS, SEEDS = ("apprentice", "fasttd3", "flashsac", "ppo"), (0, 1, 2)
 # What a driver sees and does must stay the same through all stages, so the first one has all of it already.
 # The means of the latest versions and falling learning rates are for all of them: two algorithms fell apart late in the last round.
 SAME = ("--racing", "--upgraded", "--randomise", "--steady", "--least-spread", str(LEAST_SPREAD), "--car", "f1-2025-calibrated", "--extras", *sorted(SEEN), "--tracks", *RACING_MANY_CIRCUITS)
-READY = False   # training waits for the final car: another one would mean starting again
+READY = True    # the car is frozen since 0.2.22; False stops the course, as another car would mean starting again
 TRIES = 2       # of one run, before the course goes on without it
 SAME_FAULT = 2
 TRIAL_ALGOS, TRIAL_EVALUATIONS = ("fasttd3", "flashsac"), 5

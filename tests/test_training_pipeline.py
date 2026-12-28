@@ -264,6 +264,7 @@ def test_the_course_goes_on_with_what_was_cut_short_and_leaves_out_what_has_no_b
 
 
 def test_the_course_does_not_start_before_the_inputs_are_final(tmp_path, monkeypatch):
+    monkeypatch.setattr(course, "READY", False)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(course, "run", lambda *_: pytest.fail("a run was started"))
     with pytest.raises(SystemExit, match="not final"):
