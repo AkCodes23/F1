@@ -13,10 +13,12 @@ tyres stuck in traffic gain nothing. Behind a safety car the seconds come back i
 """
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 
 from .stint_search import MAX_SET_LAPS, SLICKS, SLOW_WEAR, form_of, legal
-from .strategy import PLACE_WORTH
+from .strategy import PLACE_WORTH, decide
 
 OVERTAKES = {              # [R] a race
     "LasVegas": 84.2, "Catalunya": 65.5, "Sakhir": 62.3, "YasMarina": 61.2, "Monza": 58.8, "Budapest": 54.0, "Spielberg": 52.8,
@@ -29,6 +31,7 @@ PASS_AT_ONE_S = 0.11       # [R]
 LAPS_TO_THEIR_STOP = 5     # a car that has yet to stop is in the way for this long [E]
 LOOK_LAPS = 10             # the gaps of today are carried this far ahead [E]
 SLOW_LAPS = 4              # that a safety car is out for in all, as far as the pit wall can know [E]
+WAIT_LAPS = 5              # that traffic may put off a stop which would be the fastest on a free road [E]
 QUEUE_S = 1.0              # between cars at a restart [E]
 
 
@@ -73,6 +76,7 @@ class PitWall:
         self.period, self._slow_since = 0, None         # which slow-down this is, and the race distance at which it began
         self._stopped_in = np.full(n, -1)
         self._fitted = np.zeros(n)
+        self._waited, self._free = np.zeros(n, dtype=int), np.full((n, 2), np.nan)    # laps; s of a stop now and later without traffic
 
     @property
     def slow(self) -> bool:
@@ -91,6 +95,17 @@ class PitWall:
 
     def noted(self, c: int, call) -> None:
         self.due[c] = getattr(call, "to_come", 0) > 0       # a strategist of one's own need not say
+
+    def patience(self, c: int, now, call, model):
+        """`call`, or a stop all the same for a car that has waited WAIT_LAPS for a gap. The forecast has the cars behind go by within a few
+        laps; when they cannot, the gap stays a few laps away and the car never came in (Sao Paulo, 60 laps on one set [M])."""
+        if self.slow or call.pit or now.laps_left == 0 or np.isnan(self._free[c]).any():
+            self._waited[c] = 0
+            return call
+        due, later = self._free[c]
+        free = decide(replace(now, pit_loss=float(due), pit_loss_later=float(later)), model)
+        self._waited[c] = self._waited[c] + 1 if free.pit else 0
+        return free if self._waited[c] > WAIT_LAPS else call
 
     def served(self, c: int) -> None:
         self._stopped_in[c] = self.period if self.slow else -1
@@ -122,6 +137,7 @@ class PitWall:
             passed = np.count_nonzero((gap[0] > 0) & (gap[0] < now))
             now = min(now, QUEUE_S * passed)
         later = usual + added[1:]
+        self._free[c] = now, usual
         return now + float(added[0]), tuple(later.tolist()) or (usual,)
 
     def _others(self, c: int, moments: np.ndarray, share: float):
