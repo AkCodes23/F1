@@ -2,7 +2,7 @@
 
     .venv/Scripts/python.exe tools/build_heights.py Austin [--raster FILE] [--write [--banking]]
 
---raster: a 1 m terrain model as GeoTIFF or .asc, in UTM metres. Austin and Miami need
+--raster: a 1 m terrain model as GeoTIFF or .asc, in UTM metres (Zandvoort: in those of the Dutch grid, as AHN comes). Austin and Miami need
 none: of the USGS tile only the part round the circuit is read over the network, about 20 MB, and kept in data/local/heights.
 Prints how the survey compares with the heights we have. With --write the height goes into
 data/tracks_v2/<circuit>.csv, with --banking also the banking beyond the usual fall of a road (`beyond_usual`); the rest stays.
@@ -52,6 +52,22 @@ def utm(lon_lat: np.ndarray, lon0: float | None = None) -> np.ndarray:
     north = m + n * np.tan(lat) * (a**2 / 2 + (5 - t + 9 * c + 4 * c**2) * a**4 / 24
                                    + (61 - 58 * t + t**2 + 600 * c - 330 * second) * a**6 / 720)
     return np.column_stack([0.9996 * east + 5e5, 0.9996 * north + (1e7 if lat.mean() < 0 else 0.0)])
+
+
+# Terms of the Dutch grid: power of the latitude, power of the longitude, metres
+RD_EAST = ((0, 1, 190094.945), (1, 1, -11832.228), (2, 1, -114.221), (0, 3, -32.391), (1, 0, -0.705), (3, 1, -2.340), (1, 3, -0.608))
+RD_NORTH = ((1, 0, 309056.544), (0, 2, 3638.893), (2, 0, 73.077), (1, 2, -157.984), (3, 0, 59.788), (0, 1, 0.433), (2, 2, -6.439))
+
+
+def dutch(lon_lat: np.ndarray) -> np.ndarray:
+    """East and north in the Dutch grid (RD New, EPSG:28992), good to 0.3 m (Schreutelkamp and Strang van Hees 2001)."""
+    lon, lat = np.asarray(lon_lat, dtype=float).T
+    x, y = 0.36 * (lat - 52.1551744), 0.36 * (lon - 5.38720621)
+    east, north = (sum(k * x**p * y**q for p, q, k in terms) for terms in (RD_EAST, RD_NORTH))
+    return np.column_stack([155000.0 + east, 463000.0 + north])
+
+
+GRIDS = {"Zandvoort": dutch}  # every other circuit: utm
 
 
 class OnMap:
@@ -160,9 +176,9 @@ def main() -> None:
     path = DATA / "tracks_v2" / f"{args.circuit}.csv"
     table = np.loadtxt(path, delimiter=",", comments="#")
     track = Track.from_centreline(args.circuit, table[:, :2], table[:, 2], table[:, 3])
-    loop, roads = map_of(args.circuit)
+    (loop, roads), metres = map_of(args.circuit), GRIDS.get(args.circuit, utm)
     survey = open_raster(args.raster) if args.raster else Kept(args.circuit, SURVEYS[args.circuit])
-    height, bank, good = cleaned(track, *surveyed(track, survey, OnMap(track, utm(loop), [utm(r) for r in roads])))
+    height, bank, good = cleaned(track, *surveyed(track, survey, OnMap(track, metres(loop), [metres(r) for r in roads])))
     step = np.hypot(*(np.roll(table[:, :2], -1, axis=0) - table[:, :2]).T)
     at = np.concatenate([[0.0], np.cumsum(step)[:-1]]) * track.length / step.sum()
     z, tilt = (np.interp(at, track.s, x, period=track.length) for x in (height, bank))
@@ -178,6 +194,7 @@ def main() -> None:
         table[:, 4] = z
         if args.banking:
             table[:, 5] = beyond_usual(tilt)
+        table[:, 4:] += 0.0  # no minus zero in the file
         with open(path, "w", newline="") as file:
             file.write("# x_m,y_m,w_tr_right_m,w_tr_left_m,z_m,banking_deg\n")
             file.writelines(",".join(f"{v:.6f}" for v in row) + "\n" for row in table)

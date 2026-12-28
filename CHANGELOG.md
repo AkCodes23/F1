@@ -5,7 +5,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 | Line | About | State |
 | --- | --- | --- |
 | [0.3.x](#03x-reinforcement-learning-planned) | Reinforcement learning: how the drivers learn | Planned, nothing done yet |
-| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.11` |
+| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.12` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every version from `0.2.0` on is a [published release](https://github.com/AkCodes23/F1/releases).
@@ -29,6 +29,19 @@ Still to come in this line:
 
 - More car engineering: aerodynamics, brakes and power unit.
 - The opt-in car physics of `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
+
+### [0.2.12] - 2026-12-28: Zandvoort banked as it was surveyed
+
+#### Changed
+- Height and banking of Zandvoort come from a laser survey of 0.5 m. The last bend has 17 degrees and turn 3 about 10 on average. A third of the lap is banked by more than an ordinary road; before, only those two bends were.
+
+#### Fixed
+- Tyre wear and pit plans took no account of banking: the tyres were charged with force that the road carries. Zandvoort, Yas Marina and Jeddah were fitted again. At Zandvoort the wear of all three tyres and both pace gaps between them now lie in the range measured in the real race.
+- The drawn pit lane lies in the plane of a banked road, where the cars are. At the pit exit of Zandvoort it lay up to 1.24 m too high; the survey puts the real one within 0.2 m of the new height over most of its length.
+
+#### Known limits
+- With the measured road the car's ideal lap of Zandvoort is 3.4% faster than the real one, so it misses the goal of 3%. The car is too fast in corners, as at Miami ([docs/CALIBRATION.md](docs/CALIBRATION.md)).
+- Austin's surveyed banking (up to 3 degrees) is not used: the older car `f1-2025` spins with it. Silverstone's survey could not be downloaded.
 
 ### [0.2.11] - 2026-12-28: road edges of Miami and Zandvoort measured from the air
 

@@ -181,3 +181,9 @@ def test_other_files_are_refused(tmp_path):
     (tmp_path / "a.tif").write_bytes(b"not a picture at all")
     with pytest.raises(ValueError, match="not a classic TIFF"):
         raster.open_raster(tmp_path / "a.tif")
+
+
+def test_the_dutch_grid_puts_known_points_where_they_belong():
+    """The tower of Amersfoort is the origin; Westertoren, Amsterdam: 120,700.7 and 487,525.5 m (Schreutelkamp and Strang van Hees)."""
+    found = heights.dutch(np.array([[5.38720621, 52.15517440], [4.88352559, 52.37453253]]))
+    assert found == pytest.approx(np.array([[155000.0, 463000.0], [120700.723, 487525.501]]), abs=0.6)

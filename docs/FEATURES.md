@@ -403,7 +403,7 @@ published; limit lines and boxes there are estimates [E], 40 and 56 m off in the
   Jeddah, Imola and Lusail the mapped centre with the published figure [R]/[E]. x, y and all stations
   are unchanged. `data/tracks_v2/widths.json` marks every stretch as measured, derived or estimated.
 - **Edges from aerial photos (`tools/measure_edges.py`, 2026-12-28).** Zandvoort (98% of the lap) and Miami (76%) follow the painted lines [M].
-- **Height from the air (`tools/build_heights.py`, `tools/raster.py`).** Austin and Miami, public 1 m lidar [M]. Their banking is measured too but
+- **Height from the air (`tools/build_heights.py`, `tools/raster.py`).** Zandvoort: height and banking from a 0.5 m survey [M]. Austin and Miami, public 1 m lidar [M]. The banking of these two is measured too but
   not in the files, see `data/tracks_v2/SOURCE.md`.
 - **The whole car stays inside the walls (`track/road.py`, `least_margin`).** The ideal lap of Monaco, Singapore, Jeddah, Baku and Las Vegas keeps the
   car's centre at least 1.0 m (half a car [R]) from the white line. Elsewhere the centre may still run on the line.

@@ -6,7 +6,7 @@ on 2026-12-20 and have their own section below. The sections before it describe 
 
 Columns: x_m, y_m, w_tr_right_m, w_tr_left_m, z_m, banking_deg.
 The widths are measured from the drawn line x, y, which is only an axis: where one side is wider, the road lies further to that side.
-Built in this order: `tools/build_tracks.py`, `tools/build_widths.py`, `tools/measure_edges.py NAME --photo FILE --write` (Miami, Zandvoort), `tools/build_heights.py NAME --write` (Austin, Miami). `widths.json` says for every
+Built in this order: `tools/build_tracks.py`, `tools/build_widths.py`, `tools/measure_edges.py NAME --photo FILE --write` (Miami, Zandvoort), `tools/build_heights.py NAME --write` (Austin, Miami; Zandvoort with `--banking`). `widths.json` says for every
 stretch where its centre and width come from and whether they are measured, derived or estimated.
 Driving direction, first row at the start line. z is the height above the start line.
 Banking is positive where the left edge is higher, so a banked left-hand bend is negative.
@@ -23,6 +23,7 @@ Banking is positive where the left edge is higher, so a banked left-hand bend is
 | Edges of Miami (2026-12-28) | Aerial photo of 11 January 2023, 0.3 m, U.S. Geological Survey, The National Map, `tools/measure_edges.py` | public domain |
 | Edges of eight circuits, and of Miami and Zandvoort where the photo hides them (2026-12-22, see "Widths and edges") | OpenStreetMap, (c) OpenStreetMap contributors, `tools/build_widths.py` | ODbL 1.0: the width columns of these files are a derived database under it |
 | Edges of Yas Marina, Melbourne, Catalunya where the road did not change | older TUMFTM layouts in `data/tracks` | LGPL-3.0 |
+| Height and banking of Zandvoort (2026-12-28) | AHN, ground model of 0.5 m, flown 2020 to 2022, Rijkswaterstaat through PDOK, `tools/build_heights.py` | CC0. The survey is not in this repository. |
 | Height of Austin and Miami | U.S. Geological Survey, 3D Elevation Program, 1 m lidar, `tools/build_heights.py` | public domain |
 | Widths of the seven rebuilt circuits | "Reference width" in the FIA list of licensed circuits, 2025-10-02 (fia.com/sites/default/files/circuits_fia20251002.pdf) | single facts |
 
@@ -82,6 +83,10 @@ Austin (flown January to March 2017) and Miami (December 2023 to May 2024), 1 m 
 | Austin | 30.0 m | 30.8 m | 30.9 m | 0.16 m rms | 1.4 degrees, at most 4.3 |
 | Miami | 3.3 m | 3.5 m | none | 0.07 m rms | about 1 degree |
 
+**Zandvoort (2026-12-28)** has both from the survey: found on 98 % of the lap, range 8.7 m (8.9 published), 0.28 m rms from the car's log. The last
+bend is 17 degrees (18 published), turn 3 10 on the average of its width (4.5 to 19 published), and 32 % of the lap has over 2.3, nearly all of it
+bends that fall inwards. The file holds what is beyond the 1.3 of any road, so at most 15.7. Before, only those two bends were banked.
+
 Appendix O 7.5 asks for 1.5 to 3 %, 2.25 % is 1.3 degrees. Every road falls like that, the other files have 0 for it, and the tyre grip was
 fitted on them: with the whole fall Austin came out 1.2 % quicker by counting it twice. Beyond 1.3 degrees Austin has up to 3.1, in turn 1
 about 2 to 3 from 600 to 710 m, and Miami up to 0.9. **The files hold the surveyed heights but not this banking** (`--banking` writes
@@ -126,6 +131,7 @@ circuit, so it can show a wrong shape, but the widenings have no measurement beh
 - Jeddah turn 13: 12 degrees (formula1.com, "The Saudi Arabian Grand Prix by numbers"). A sponsored motorsport.com article says
   "up to 12 percent", which would be 7 degrees. The degrees figure is used.
 - Yas Marina turn 9: 5 degrees (the-race.com, quoting a driver). One search summary said nine; no page was found for it.
+- Zandvoort: surveyed, see "Height and crossfall from the air".
 - Everywhere else 0 because no figure was found, not because the road is known to be flat.
 
 ## Known weak points
@@ -160,7 +166,7 @@ those of the table above.
 - DRS zones open within 50 m of the activation points on the FIA circuit maps [6].
 - Shanghai: the real line leaves the road by up to 4.4 m (1.7 % of the samples by more than 2 m); the centreline's tightest
   radius is 5.6 m. Road left as it is.
-- Banking of Zandvoort: turn 14 is a right-hander, 18 degrees [7]. Turn 3 is a left-hander that gets steeper towards the
+- (Until 2026-12-28, replaced by the survey above.) Banking of Zandvoort: turn 14 is a right-hander, 18 degrees [7]. Turn 3 is a left-hander that gets steeper towards the
   outside, 4.5 to 19 degrees [8]; one angle per station cannot show that, so the file has 12, about the mean [E].
   motorsport.com (article 6659050) gives 15 to 18 for the last corner. Wikipedia gives 18 degrees for "turns 13 and 14" [5]; turn 13 was left flat because the other source names only the last one.
   [7] and [8] were seen as search summaries only. No angle was found for the other seven circuits, so they have 0.

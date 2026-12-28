@@ -82,7 +82,9 @@ def race_lap(circuit: str, car: DynamicCar, effort: float = EFFORT, fuel: float 
     shut = np.zeros(len(line.station_s), dtype=bool)  # the flap, for most of a race
     v, accel, _ = speed_profile(line, scaled_grip(loaded, effort), shut, hills)
     along = (accel + GRAVITY * np.sin(hills.slope)) * loaded.mass + loaded.drag_force(v)
-    front, rear, used = _friction(loaded, v, np.abs(line.curvature) * v**2, along)
+    lean = np.sin(hills.bank)  # a banked road carries part of the car round the bend, and presses it down [P]
+    side, pressed = np.abs(line.curvature * v**2 + GRAVITY * lean), GRAVITY * (np.cos(hills.bank) - 1) - line.curvature * v**2 * lean
+    front, rear, used = _friction(loaded, v, side, along, pressed)
     step = np.full(len(v), line.length / len(v))
     at = np.concatenate([[0.0], np.cumsum(step / v)[:-1]])
     grid = np.arange(0.0, at[-1] + step[-1] / v[-1], DT)
@@ -90,9 +92,11 @@ def race_lap(circuit: str, car: DynamicCar, effort: float = EFFORT, fuel: float 
     return RaceLap(*(np.interp(grid, at, x) for x in (v, front, rear, used)), np.array(times))
 
 
-def _friction(car: DynamicCar, v, lateral, along):
-    """Watts lost in each axle's contact patches, and how hard the corner is taken."""
-    loads, shares = car.axle_loads(v, along / car.mass), (1 - car.cg_to_front / car.wheelbase, car.cg_to_front / car.wheelbase)
+def _friction(car: DynamicCar, v, lateral, along, pressed=0.0):
+    """Watts lost in each axle's contact patches, and how hard the corner is taken. `lateral`: m/s^2 that the tyres give,
+    `pressed`: m/s^2 that the shape of the road adds to gravity."""
+    shares = 1 - car.cg_to_front / car.wheelbase, car.cg_to_front / car.wheelbase
+    loads = [load + car.mass * pressed * share for load, share in zip(car.axle_loads(v, along / car.mass), shares)]
     braking, driving = np.maximum(-along, 0.0), np.maximum(along, 0.0)
     lost = []
     for mu, load, share, brakes, drives in zip((car.mu_front, car.mu_rear), loads, shares,
@@ -103,7 +107,7 @@ def _friction(car: DynamicCar, v, lateral, along):
         side = car.mass * lateral * share
         slip = slip_at(car, np.minimum(side / (grip * free), 1.0))
         lost.append((side * np.sin(slip) + ROLLING_SLIP * push) * v)
-    return *lost, np.minimum(lateral / car.grip(v), 1.0)
+    return *lost, np.minimum(lateral / (car.grip(v) * sum(loads) / sum(car.axle_loads(v))), 1.0)
 
 
 def stint(lap: RaceLap, params: ConditionParams, laps: int, tyre_temp: float | None = None) -> Stint:

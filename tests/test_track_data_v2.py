@@ -120,20 +120,22 @@ def test_gradient_is_physical_and_continuous_over_the_line(loaded):
     assert np.abs(np.diff(np.append(gradient, gradient[0]))).max() < 0.02
 
 
-def test_banking_only_where_published_and_outside_edge_is_higher(loaded):
+def test_banking_only_where_published_or_surveyed_and_outside_edge_is_higher(loaded):
     track, _, banking = loaded
-    peak = {"Jeddah": 12.0, "YasMarina": 5.0, "Zandvoort": 18.0}.get(track.name, 0.0)
+    peak = {"Jeddah": 12.0, "YasMarina": 5.0, "Zandvoort": 15.7}.get(track.name, 0.0)
     assert np.abs(banking).max() == pytest.approx(peak, abs=0.1)
     banked = np.abs(banking) > 0.5 * peak if peak else np.zeros(len(banking), bool)
     assert (np.sign(banking[banked]) == -np.sign(track.curvature[banked])).mean() > 0.9 if peak else True
 
 
-def test_zandvoort_is_banked_to_both_sides():
+def test_zandvoort_is_banked_as_the_survey_says():
+    """AHN, 0.5 m: the last bend 17 degrees and turn 3 on average 10, both less the 1.3 of any road."""
     track, _, banking = load_track_v2("Zandvoort")
     hugenholtz, last = (track.s > 780) & (track.s < 930), (track.s > 3640) & (track.s < 3870)
-    assert banking[hugenholtz].min() == pytest.approx(-12, abs=0.1) and track.curvature[hugenholtz].mean() > 0
-    assert banking[last].max() == pytest.approx(18, abs=0.1) and track.curvature[last].mean() < 0
-    assert not banking[(track.s > 1000) & (track.s < 3600)].any()
+    assert -10 < banking[hugenholtz].min() < -7 and track.curvature[hugenholtz].mean() > 0
+    assert 14 < banking[last].max() < 17 and track.curvature[last].mean() < 0
+    bends = (np.abs(track.curvature) > 1 / 300) & (np.abs(banking) > 1)
+    assert bends.mean() > 0.2 and (np.sign(banking[bends]) == -np.sign(track.curvature[bends])).mean() > 0.95
 
 
 # Where the FIA circuit maps of 2025 let drivers open DRS: metres after a bend, turned into distance on our road

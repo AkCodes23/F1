@@ -10,7 +10,7 @@ The simulator's own code, documentation and pictures are Copyright (c) 2026 AkCo
 | `data/tracks_v2/` (unchanged road centrelines and widths) | LGPL-3.0 | TUMFTM `racetrack-database`. See [data/tracks_v2/SOURCE.md](data/tracks_v2/SOURCE.md). |
 | `data/tracks_v2/` (seven rebuilt circuits and five added circuits) | MIT | `github.com/bacinger/f1-circuits`, Copyright (c) 2019-2025 Tomislav Bacinger. Full MIT text in [data/tracks_v2/SOURCE.md](data/tracks_v2/SOURCE.md). |
 | `data/tracks_v2/` (width columns of eight circuits, and parts of Miami and Zandvoort) | ODbL 1.0 | Map data (c) OpenStreetMap contributors, Open Database License 1.0. See [data/tracks_v2/SOURCE.md](data/tracks_v2/SOURCE.md). |
-| `data/tracks_v2/Zandvoort.csv` (width columns) | CC BY 4.0 | Measured on an aerial photo of 2025 by Beeldmateriaal Nederland, provided by PDOK (`pdok.nl`). The photo is not included. |
+| `data/tracks_v2/Zandvoort.csv` (width columns) | CC BY 4.0 | Measured on an aerial photo of 2025 by Beeldmateriaal Nederland, provided by PDOK (`pdok.nl`). The photo is not included. Its height and banking columns come from AHN (Rijkswaterstaat, through PDOK), CC0. |
 | `data/pit_lanes_osm/` | ODbL 1.0 | Map data (c) OpenStreetMap contributors, Open Database License 1.0. See [data/pit_lanes_osm/SOURCE.md](data/pit_lanes_osm/SOURCE.md). |
 | `data/runoff/` | ODbL 1.0 | Map data (c) OpenStreetMap contributors, Open Database License 1.0 (`openstreetmap.org/copyright`). See [data/runoff/SOURCE.md](data/runoff/SOURCE.md). |
 | Team names and emblems (`TEAMS`, `data/local/logos/`) | Trademarks of their owners | Not licensed by this project. See [Trademarks and team assets](#trademarks-and-team-assets). |

@@ -7,7 +7,8 @@ import pytest
 from f1sim.car.compounds import for_circuit
 from f1sim.car.condition import HARD, MEDIUM, SOFT, ConditionParams
 from f1sim.car.params import CARS
-from f1sim.sim.tyre_laps import GRIPS, RaceLap, peak_slip, race_lap, scaled_grip, slip_at, stint
+from f1sim.car.dynamic import GRAVITY
+from f1sim.sim.tyre_laps import GRIPS, RaceLap, _friction, peak_slip, race_lap, scaled_grip, slip_at, stint
 
 CAR = CARS["f1-2025"]
 
@@ -63,6 +64,14 @@ def test_new_losses_are_off_without_the_2025_tyres():
 def test_impossible_effort_is_refused(effort):
     with pytest.raises(ValueError, match="effort"):
         race_lap("Monza", CAR, effort)
+
+
+def test_a_banked_road_carries_part_of_the_car():
+    """At one speed the tyres have less to do in a bend that is banked inwards and more in one that falls outwards."""
+    v, along = np.full(3, 60.0), np.zeros(3)
+    lean, curvature = np.sin(np.radians([0.0, -15.0, 5.0])), 1 / 150  # a left-hand bend: - is banked inwards
+    front, rear, used = _friction(CAR, v, np.abs(curvature * v**2 + GRAVITY * lean), along, -curvature * v**2 * lean)
+    assert front[1] < front[0] < front[2] and rear[1] < rear[0] < rear[2] and used[1] < used[0] < used[2]
 
 
 def lost(lap, params, laps=25):

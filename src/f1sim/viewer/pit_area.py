@@ -67,6 +67,7 @@ class PitArea:
 
     `along`: metres after the first station, which lies TAPER_M before the lane. Offsets count from the middle of the
     lane towards the garages. `edge` and `outer`: the two edges of the asphalt; `joined`: it meets the road at `edge`.
+    `beside`: metres from the middle of the road to the middle of the lane, + = left.
     """
 
     def __init__(self, track: Track, lane: PitLane):
@@ -94,6 +95,7 @@ class PitArea:
         self.along = TAPER_M + np.concatenate([before, way, lane.length + after])
         self.road_s = np.concatenate([lane.entry_s + before, lane.track_s_at(way), lane.exit_s + after]) % track.length
         self._centre = poses[:, :2]
+        self.beside = np.array([track.project(px, py, hint_s=s).lateral for (px, py), s in zip(self._centre, self.road_s)])
         self._ahead = np.column_stack([np.cos(poses[:, 2]), np.sin(poses[:, 2])])
         self._out = lane.garage_side * np.column_stack([-self._ahead[:, 1], self._ahead[:, 0]])
         self._tree = cKDTree(self._centre)
@@ -169,13 +171,14 @@ class PitArea:
         return beside & (outer - edge > 0.05) & (offset > low) & (offset < outer + self.depth * behind + margin)
 
     def level(self, road, points) -> np.ndarray:
-        """Height of the area. The lane and the boxes have the height of the road at that stage, which is where cars are
-        drawn. From there it passes over to the edge of the road beside it, and near the road it is the road's own."""
+        """Height of the area. The lane and the boxes lie in the plane of the road at that stage, banking included, which is
+        where cars are drawn. From there it passes over to the edge of the road beside it, and near the road it is the road's own."""
         along, offset, _ = self.place(points)
         s, lateral, beyond = self._road.place(points)
         height, tilt = drawn_height(road)[0], np.tan(road.bank)
         of_road, across = (np.interp(s, self.track.s, a, period=self.track.length) for a in (height, tilt))
-        of_lane = np.interp(along, self.along, np.interp(self.road_s, self.track.s, height, period=self.track.length))
+        stage, tilted = (np.interp(self.road_s, self.track.s, a, period=self.track.length) for a in (height, tilt))
+        of_lane = np.interp(along, self.along, stage + self.beside * tilted)
         boxes = (along > self.garages[0]) & (along < self.garages[1])
         aside = np.maximum(np.maximum(-offset - SHOULDER_M, offset - np.where(boxes, LANE_TO_BOX_M + BOX_TO_GARAGE_M, SHOULDER_M)), 0)
         beyond = np.maximum(beyond, 0)

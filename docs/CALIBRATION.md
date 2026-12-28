@@ -695,3 +695,24 @@ The painted lines on aerial photos replace one mapped width all round (`data/tra
   or in the path it takes.
 - Asphalt factors of tyre wear and pit plans were fitted again: Zandvoort 0.74 (0.86 before), Miami 1.19 (1.17). The loss per lap of age stays in the
   measured range for all five tyres. At Zandvoort the medium is 0.46 s faster than the hard at age 3, real races 0.19 (-0.05 to 0.35).
+
+## Banking of Zandvoort, and what it does to tyres (2026-12-28)
+
+The survey (`data/tracks_v2/SOURCE.md`) finds banking of 3 to 7 degrees in bends that had none. The ideal lap gets 1.3 s quicker: 66.3 s, **-3.4%**
+(-1.6% before). The report calls that worse. It is the same finding as with the road edges: on a road whose edges, height and banking are all
+measured, the car is too fast. The slowest speed is 12% too high in slow corners and 6% in fast ones.
+
+**A fault that this showed.** The stint model behind tyre wear and pit plans (`sim/tyre_laps.py`) charged the tyres with the whole cornering force,
+also where the road carries part of it. In a bend of 15 degrees that is about 2.5 m/s^2 too much, and the front tyres of Zandvoort came out at 138 C. Now the road's
+share is taken off and its push added to the load. Flat circuits are unchanged. Asphalt factors, fitted again: Zandvoort 0.74, Yas Marina 1.41 (1.30), Jeddah 1.32 (1.22).
+
+| Zandvoort 2025, s per lap of age | Real (95% range) | Now |
+|---|---|---|
+| C4 | 0.063 (0.050 to 0.078) | 0.063 |
+| C3 | 0.059 (0.047 to 0.070) | 0.062 |
+| C2 | 0.039 (0.033 to 0.052) | 0.036 |
+
+Both pace gaps between its tyres are in the measured range now (one of two before).
+
+**Austin and Miami stay without banking.** Miami has at most 0.9 degrees beyond that of any road. In Austin (up to 3.1) the calibrated car copes: driven lap
+92.0 s, real 92.3. But the driver of `f1-2025` spins in turn 1, and results with that car have to stay as they are.
