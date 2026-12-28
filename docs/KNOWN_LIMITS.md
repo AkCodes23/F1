@@ -38,5 +38,13 @@ These are faults of the driving, not of the car. They belong to 0.3.x.
 - **Monza, first chicane.** Two cars that arrive side by side touch at its apex more often than before the grip numbers.
 - **Zandvoort, first lap.** Cars spin near 2,200 m.
 - **Monaco, after a touch.** Two cars that touch can hold up the cars behind until they stand, which brings out a safety car.
+- **Lapped cars.** A leader loses 0.35 to 0.65 s for each car it laps (three races) [M].
+- **Spins alone.** Rarer than before, not gone. A car that changes its path as a bend begins can run wide and spin, and a puncture at speed ended in a spin in 25 of 88 tries on four circuits. Two corrections were tried and left out: they helped a car on its own, but in full races more cars went out with them, not fewer.
+- **Yas Marina, first lap.** A car can run into the one ahead while braking for the corner near 2,650 m.
+- **Tyre stops put off.** In one of 98 races a car waited for a gap in traffic until its tyres were worn out and never stopped. The next version corrects this.
 
-RACES_HERE
+## Full races
+
+69 races, 23 circuits with seeds 1 to 3: 1,048 of 1,104 cars finished, 94.9% [M]. By seed 93.2%, 91.8% and 99.7%; the aim was 92% with each, so the second missed it by one car.
+44 of the 56 cars that went out broke down. The other 12 spun, had a puncture or were hit: 9 of them with seed 2.
+
