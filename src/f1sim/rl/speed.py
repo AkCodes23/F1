@@ -2,6 +2,7 @@
 
     python -m f1sim.rl.speed                                            the four algorithms of the plan, as they would train
     python -m f1sim.rl.speed --algos ppo --device cpu cuda --processes 4 6
+    python -m f1sim.rl.speed --course                                   as the course trains: its circuits and all that a driver is told
     python -m f1sim.rl.speed --algos fasttd3 --plain                    without the quicker arithmetic of the graphics card
 
 "simulate" is the time the learner waits for the circuits, which drive by themselves while FastTD3 and FlashSAC learn.
@@ -18,9 +19,12 @@ from dataclasses import replace
 import torch
 from stable_baselines3.common.callbacks import BaseCallback
 
+from f1sim.race.cockpit import SEEN
+
 from .algorithms import ALGORITHMS, build
+from .racing import RACERS
 from .split import SplitRacingVecEnv
-from .tune import RACING_CIRCUITS
+from .tune import RACING_CIRCUITS, RACING_MANY_CIRCUITS
 
 WARM_STEPS = 40     # of every car, before the clock starts
 
@@ -72,11 +76,15 @@ class _Ask(BaseCallback):
 
 
 def measure(algo: str, tracks: list[str], car: str, device: str, processes: int, cars: int | None = None, seconds: float = 15.0,
-            plain: bool = False, half: bool | None = None, upgraded: bool = True, recorded: bool = True) -> dict:
-    """Milliseconds for each simulation step, by what they went to, and steps of cars a second."""
+            plain: bool = False, half: bool | None = None, upgraded: bool = True, recorded: bool = True, extras: tuple[str, ...] = ()) -> dict:
+    """Gigabytes of the graphics card that it took (`gb`), milliseconds for each simulation step, by what they went to, and steps of cars a second."""
     torch.set_float32_matmul_precision("highest" if plain else "high")
-    cars = cars or ALGORITHMS[algo][0]
-    env = SplitRacingVecEnv(tracks, cars, car, 0, processes)
+    each_race = len(tracks) * (RACERS - 1)
+    cars = (cars or ALGORITHMS[algo][0]) // each_race * each_race
+    if device == "cuda":
+        torch.cuda.empty_cache()
+        torch.cuda.reset_peak_memory_stats()
+    env = SplitRacingVecEnv(tracks, cars, car, 0, processes, extras=extras)
     try:
         model = build(algo, env, 0, float, device, upgraded=upgraded)
         clock = _Clock(seconds, device == "cuda")
@@ -101,7 +109,7 @@ def measure(algo: str, tracks: list[str], car: str, device: str, processes: int,
     finally:
         env.close()
     each = 1e3 * cars / clock.steps
-    return {"steps_per_s": clock.steps / clock.elapsed, "ms_per_step": clock.elapsed * each,
+    return {"steps_per_s": clock.steps / clock.elapsed, "gb": torch.cuda.max_memory_reserved() / 1e9 if device == "cuda" else 0.0, "cars": cars, "ms_per_step": clock.elapsed * each,
             **{name: spent * each for name, spent in clock.spent.items()}}
 
 
@@ -177,6 +185,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--algos", nargs="+", default=["ppo", "apprentice", "fasttd3", "flashsac"], choices=list(ALGORITHMS))
     parser.add_argument("--tracks", nargs="+", default=list(RACING_CIRCUITS))
+    parser.add_argument("--course", action="store_true", help="the circuits and extras of course.py")
     parser.add_argument("--car", default="f1-2025-calibrated")
     parser.add_argument("--device", nargs="+", choices=["cpu", "cuda"], help="default: what a training would use")
     parser.add_argument("--processes", nargs="+", type=int, default=[4])
@@ -189,6 +198,8 @@ def main() -> None:
     parser.add_argument("--check", action="store_true", help="whether recorded learning steps end with the weights of plain ones")
     parser.add_argument("--exams", action="store_true", help="time the exams instead, with the attack drill in those during training")
     args = parser.parse_args()
+    if args.course:
+        args.tracks = list(RACING_MANY_CIRCUITS)
     torch.set_num_threads(args.threads)
     gpu = torch.cuda.get_device_name() if torch.cuda.is_available() else "no graphics card"
     print(f"{os.cpu_count()} processors, {gpu}, torch {torch.__version__}, {len(args.tracks)} circuits", flush=True)
@@ -206,10 +217,11 @@ def main() -> None:
         usual = "cuda" if ALGORITHMS[algo][1] and torch.cuda.is_available() else "cpu"
         for device in args.device or [usual]:
             found = measure(algo, args.tracks, args.car, device, processes, cars, args.seconds, args.plain,
-                            None if args.half is None else args.half == "on", recorded=args.recorded == "on")
-            parts = "  ".join(f"{name} {value:.1f}" for name, value in found.items() if not name.endswith("per_s") and name != "ms_per_step")
-            print(f"{algo:11}{device:5} {processes} processes {cars or ALGORITHMS[algo][0]:>5} cars{found['steps_per_s']:>10,.0f} steps/s "
-                  f"{found['ms_per_step']:7.1f} ms a step: {parts}", flush=True)
+                            None if args.half is None else args.half == "on", recorded=args.recorded == "on",
+                            extras=tuple(sorted(SEEN)) if args.course else ())
+            parts = "  ".join(f"{name} {value:.1f}" for name, value in found.items() if name not in ("steps_per_s", "ms_per_step", "gb", "cars"))
+            print(f"{algo:11}{device:5} {processes} processes {found['cars']:>5} cars{found['steps_per_s']:>10,.0f} steps/s "
+                  f"{found['ms_per_step']:7.1f} ms a step, {found['gb']:.1f} GB of the graphics card: {parts}", flush=True)
 
 
 if __name__ == "__main__":

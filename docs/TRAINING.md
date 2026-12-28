@@ -89,6 +89,7 @@ uv run python -m f1sim.rl.course --stages drive      # only the first stage
 
 # How fast is this computer? No training
 uv run python -m f1sim.rl.speed --algos ppo fasttd3 --device cpu cuda
+uv run python -m f1sim.rl.speed --course      # as the course trains; also says how much of the graphics card it takes
 
 # Evaluate any checkpoint on trained and held-out circuits
 uv run f1sim-evaluate runs/racing_fasttd3/best.zip --tracks Spielberg Monza Silverstone Suzuka
