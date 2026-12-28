@@ -109,3 +109,20 @@ def test_a_rule_driven_field_stays_on_the_road_in_the_rain(monkeypatch):
         env.step_async(teacher())
         ended += env.step_wait()[2].sum()
     assert ended <= 4
+
+
+def test_lessons_are_given_on_dry_days_only(monkeypatch):
+    monkeypatch.setattr("f1sim.rl.extras.RAIN_CHANCE", 1.0)
+    env = RacingVecEnv(["Spielberg"], 16, CAR, seed=2, episode_steps=10, extras=(*ALL, "aware"))
+    env.reset()
+    sky = env.fields[0].sky
+    assert sky.weather.rain > 0
+    env.lessons(True)
+    env.reset()
+    for _ in range(60):
+        env.step(np.zeros((16, 4), np.float32))
+        assert sky.weather.rain == 0 and sky.water.max() == 0
+    env.lessons(False)
+    for _ in range(60):
+        env.step(np.zeros((16, 4), np.float32))
+    assert sky.weather.rain > 0

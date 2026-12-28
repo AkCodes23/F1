@@ -495,6 +495,12 @@ class RacingFields:
         for field in self.fields:
             field.solo_share, field.rewards_share = solo_share(progress), racing_rewards(progress)
 
+    def lessons(self, on: bool) -> None:
+        """While they are on, every new day is dry. Call `reset` after they begin."""
+        for field in self.fields:
+            if field.days:
+                field.days.always_dry, field._day = on, -1 if on else field._day
+
     def reset(self):
         for field in self.fields:
             clock = field.clock.copy()

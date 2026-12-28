@@ -61,6 +61,9 @@ class F1VecEnv(VecEnv):
         self._returns[:] = 0
         return self.sim.observe()
 
+    def lessons(self, on: bool) -> None:
+        """A teacher is about to drive, or has finished. Nothing to do here: there is no weather."""
+
     def teacher(self):
         """What the Apprentice learns from: a function that gives the expert's action for every car."""
         return ExpertDriver(self.sim).act

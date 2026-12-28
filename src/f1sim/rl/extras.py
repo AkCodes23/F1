@@ -28,12 +28,13 @@ class Days:
 
     def __init__(self, sky, rng):
         self._sky, self._rng, self._usual = sky, rng, sky.weather
+        self.always_dry = False      # while the rule driver teaches: on a wet road it goes off itself
 
     def dry(self) -> None:
         self._sky.change(rain=0.0, wind=self._usual.wind, gusts=self._usual.gusts)
 
     def new(self, rubber: float, marbles: float) -> None:
-        rng, wet = self._rng, self._rng.random() < RAIN_CHANCE
+        rng, wet = self._rng, self._rng.random() < RAIN_CHANCE and not self.always_dry
         self._sky.change(rain=float(rng.uniform(*RAIN_MM_H)) if wet else 0.0, wind=float(rng.uniform(*WIND)),
                          gusts=float(rng.uniform(*GUSTS)), wind_towards=float(rng.uniform(0, 2 * np.pi)))
         self._sky.resurface(rubber, 0.0 if wet else marbles, float(rng.uniform(*WATER_MM)) if wet else 0.0)

@@ -42,6 +42,7 @@ class Apprentice(QuickPPO):
         """Lessons, for `lesson_share` of the budget. False if that used it up."""
         env, teacher = self.env, self.env.unwrapped.teacher()
         rng, optimiser = np.random.default_rng(self.seed), torch.optim.Adam(self.policy.parameters(), lr=STUDY_RATE)
+        env.unwrapped.lessons(True)
         obs, blocks = env.reset(), []
         on = self.recorded and self.device.type == "cuda"
         if on:
@@ -64,6 +65,7 @@ class Apprentice(QuickPPO):
         with torch.no_grad():
             self.policy.log_std.fill_(self.log_std)  # explore close to what it was taught
         self.taught = True
+        env.unwrapped.lessons(False)
         self._blocks = blocks[-KEPT_BLOCKS:] if self.keep_lessons else []
         return True
 

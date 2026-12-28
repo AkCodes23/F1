@@ -117,6 +117,9 @@ class Part:
         self._teacher = self._teacher or self._env.teacher()
         return self._teacher()
 
+    def lessons(self, on: bool) -> None:
+        self._env.lessons(on)
+
     def grow(self, progress: float) -> None:
         self._env.grow(progress)
 

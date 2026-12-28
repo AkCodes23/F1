@@ -44,6 +44,9 @@ class SplitRacingVecEnv(F1VecEnv):
     def teacher(self):
         return lambda: np.concatenate(self._workers.ask("teach"))
 
+    def lessons(self, on: bool) -> None:
+        self._workers.ask("lessons", [(on,)] * len(self._workers.made))
+
     def grow(self, progress: float) -> None:
         self._workers.ask("grow", [(progress,)] * len(self._workers.made))
 

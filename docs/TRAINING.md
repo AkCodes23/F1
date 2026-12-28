@@ -26,7 +26,7 @@ Additional racing mechanics:
 
 With `aware`, a driver is told 64 more numbers (`src/f1sim/race/awareness.py`): temperature, wear and age of its tyres, brake temperature, downforce lost in dirty air, the next braking point, position and laps left, DRS, the cars around it, kerbs, orders from the pit wall, blue flags, and how it compares with its rivals in the coming corners. For a car alone the numbers about rivals are 0. In a real race `src/f1sim/race/briefing.py` fills them from the race itself.
 
-Runs alone then begin in different ways (`src/f1sim/rl/tales.py`): ordinary runs, cold, overheated or worn tyres (150 s, because a tyre needs about that long to change), a practice lap, and starts in trouble, sideways or half off the road. One day in twenty is wet.
+Runs alone then begin in different ways (`src/f1sim/rl/tales.py`): ordinary runs, cold, overheated or worn tyres (150 s, because a tyre needs about that long to change), a practice lap, and starts in trouble, sideways or half off the road. One day in twenty is wet, but none while the rule driver teaches the Apprentice, because it goes off on some wet days itself.
 
 In races, half of the rule-driven rivals attack (`src/f1sim/rl/attacker.py`): they leave the racing line to pass. The exams have none, so that marks stay comparable.
 
