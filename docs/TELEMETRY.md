@@ -24,7 +24,7 @@ Pages hide themselves automatically when the active car model lacks their trigge
 | --- | --- | --- | --- | --- |
 | `Overview` | Overview | `gear` | Speed, throttle and brake, steering, long and lat G | Gear, RPM, power, downforce, axle grip used, slip, body slip, tyres, fuel, battery |
 | `Tyres` | Tyres | `compound` | Front and rear surface temp, core temp, wear, grip used | Compound, laps and km on set, graining, sliding heat, axle load and slip |
-| `Wheels` | Wheels | `tyre_load_fl` | Left and right front/rear surface temp and load | Four-corner temp, wear, psi, load, kerb strike, roll split, flat spots, shake, locked wheels |
+| `Wheels` | Wheels | `tyre_load_fl` | Left and right front/rear surface temp and load | Four-corner surface and inside temp, wear, psi, load, kerb strike, roll split, flat spots, shake, locked wheels |
 | `Damage` | Damage | `damage_nose` | Nose and floor damage, front and rear suspension | Broken shares, last failure type, broken-down flag, four-corner suspension |
 | `Brakes` | Brakes | `axle_brake_temp_front` | Disc temp, brake power, pedal, front disc share | Disc temps per axle and per wheel, cooling ducts, bite left, bias set, current front share, ERS harvest, braking G |
 | `Engine` | Engine and battery | `ers_charge` | Battery %, MGU-K kW, wheel power kW, RPM | Engine and ERS modes, MJ used and recovered, turbine and MGU-H direct kW, fuel, fuel flow and its limit, power at this rpm, radiator openings, coolant, turbo |
@@ -301,6 +301,10 @@ Recorded on `f1-2025-calibrated` in a full race with all default effects active.
 | `tyre_temp_fr` | C | Surface temperature, front right. |
 | `tyre_temp_rl` | C | Surface temperature, rear left. |
 | `tyre_temp_rr` | C | Surface temperature, rear right. |
+| `tyre_core_fl` | C | Temperature inside the tyre, front left. |
+| `tyre_core_fr` | C | Temperature inside the tyre, front right. |
+| `tyre_core_rl` | C | Temperature inside the tyre, rear left. |
+| `tyre_core_rr` | C | Temperature inside the tyre, rear right. |
 | `tyre_wear_fl` | % | Tread used, front left. |
 | `tyre_wear_fr` | % | Tread used, front right. |
 | `tyre_wear_rl` | % | Tread used, rear left. |

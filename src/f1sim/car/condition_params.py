@@ -52,12 +52,17 @@ class ConditionParams:
     tyre_still_cooling: Axles = (10.0, 13.0)             # W/K at zero speed, estimate
     tyre_air_cooling: Axles = (3.7, 9.9)                 # W/K per (m/s)^0.8, tuned; flat plate gives 13, 17
     tyre_road_conductance: Axles = (60.0, 80.0)          # W/K, estimate
+    # Heat that a rolling tyre makes inside itself by flexing, W = flex_still * v + flex_air * v^3: a share of load times speed,
+    # with the load as weight plus downforce. Off while 0; car/compounds.py has numbers for the 2025 tyres.
+    flex_still: Axles = (0.0, 0.0)                       # W per m/s
+    flex_air: Axles = (0.0, 0.0)                         # W per (m/s)^3
     blanket_temp: float = 70.0                           # C [6]
     intermediate_blanket_temp: float = 60.0              # C [10]; wets get no blanket and start at air temperature
 
     # Grip against temperature: floor + (1 - floor) / (1 + sharpness * error^2)
     surface_weight: float = 0.5                          # surface share of the grip temperature, estimate
     ideal_temp: PerCompound = (96.0, 100.0, 104.0, 65.0, 55.0)  # C, estimate; a dry road overheats the treaded two
+    ideal_shift: Axles = (0.0, 0.0)                      # C that each axle's best grip lies above that temperature
     temp_grip_floor: float = 0.6                         # estimate
     temp_sharpness: float = 3.6e-4                       # 1/K^2, gives 3% loss at 15 C from ideal [5]
     compound_grip: PerCompound = (1.015, 1.0, 0.985, 0.95, 0.90)  # about 0.5 s a lap per slick step, estimate
@@ -146,7 +151,7 @@ class ConditionParams:
         shape = SHAPES.get(f.type, (1,))
         if values.shape != shape or not np.all(np.isfinite(values)):
             raise ValueError(f"{f.name} needs {shape[0]} finite number(s)")
-        if f.name not in ("air_temp", "road_temp", "fresh_grip") and np.any(values < 0):
+        if f.name not in ("air_temp", "road_temp", "fresh_grip", "ideal_shift") and np.any(values < 0):
             raise ValueError(f"{f.name} must not be negative")
         if f.name == "fresh_grip" and np.any(values <= -1):
             raise ValueError("fresh_grip must leave some grip: above -1")

@@ -74,7 +74,7 @@ class RaceControl:
         self.messages: list[tuple[float, str]] = []
         self._per_car(n)
         self._sc_d, self._sc_v, self._in_at, self._green_at = np.nan, 0.0, np.inf, np.inf
-        self._caught, self._waits, self._let_past, self.vsc_over, self._clear_for = False, False, False, False, 0.0
+        self._caught, self._waits_for_leader, self._let_past, self.vsc_over, self._clear_for = False, False, False, False, 0.0
         self._led_from = 0.0      # where the leader was when it caught the safety car
         self._before = race.distance.copy()
         self._look()
@@ -192,7 +192,7 @@ class RaceControl:
             return
         leader = now[self.race.running].max(initial=0.0) + SC_AHEAD_M
         self._sc_d = leader + (self._out_s - leader) % self._lap
-        self._sc_v, self._waits = 0.0, True
+        self._sc_v, self._waits_for_leader = 0.0, True
         self._in_at, self._caught, self._let_past, self.state = np.inf, False, False, SAFETY_CAR
         self._joined[:] = self.exempt[:] = False
         self._line1[:] = 0
@@ -208,8 +208,8 @@ class RaceControl:
             return self._bring_in()
         self._to_sc = (self._sc_d - race.sim.s) % self._lap
         first = int(np.where(race.running, now, -np.inf).argmax())
-        self._waits &= bool(self._to_sc[first] > PICK_UP_M)
-        share = 0.0 if self._waits else p.sc_share if self._caught else p.sc_wait_share
+        self._waits_for_leader &= bool(self._to_sc[first] > PICK_UP_M)
+        share = 0.0 if self._waits_for_leader else p.sc_share if self._caught else p.sc_wait_share
         wanted = share * self._ideal_at(self._sc_d)
         self._sc_v += np.clip(wanted - self._sc_v, -SC_ACCEL * dt, SC_ACCEL * dt)
         self._sc_d += self._sc_v * dt

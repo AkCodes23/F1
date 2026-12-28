@@ -24,7 +24,7 @@ from typing import NamedTuple
 import numpy as np
 from numba import njit, prange
 
-from f1sim.car.condition_kernel import tyre_grip
+from f1sim.car.condition_kernel import flexing, tyre_grip
 from f1sim.car.dynamic import LOAD_REFERENCE, MIN_AXLE_LOAD
 from f1sim.track.road import GRASS_GRIP, KERB_GRIP, KERB_WIDTH_M
 
@@ -167,9 +167,9 @@ def tyre_ratio(out, share_left, d_surface, d_core, d_wear, wear_then, driven, su
                 out[c, i] = 1.0
                 continue
             warm, inner, worn, torn = surface[i][c], core[i][c], wear[i][c], grain[i][c]
-            mean = tyre_grip(warm, inner, worn, torn, kind[c], p)
-            left = tyre_grip(warm + d_surface[c, i], inner + d_core[c, i], worn + d_wear[c, i], torn, kind[c], p)
-            right = tyre_grip(warm - d_surface[c, i], inner - d_core[c, i], worn - d_wear[c, i], torn, kind[c], p)
+            mean = tyre_grip(warm, inner, worn, torn, kind[c], i, p)
+            left = tyre_grip(warm + d_surface[c, i], inner + d_core[c, i], worn + d_wear[c, i], torn, kind[c], i, p)
+            right = tyre_grip(warm - d_surface[c, i], inner - d_core[c, i], worn - d_wear[c, i], torn, kind[c], i, p)
             out[c, i] = (share_left[c, i] * left + (1 - share_left[c, i]) * right) / mean
 
 
@@ -225,7 +225,8 @@ def use_tyres(d_surface, d_core, d_wear, wear_then, driven, share_left, wear, di
                 out = (p.tyre_still_cooling[i] + airflow * p.tyre_air_cooling[i]
                        + p.tyre_road_conductance[i] * (1 + p.water_cooling * wetness[c]))
                 a, b = p.surface_heat_capacity[i] / dt, p.core_heat_capacity[i] / dt
-                surface_in, core_in = a * d_surface[c, i] + p.tyre_heat_share * extra, b * d_core[c, i]
+                surface_in = a * d_surface[c, i] + p.tyre_heat_share * extra
+                core_in = b * d_core[c, i] + uneven * flexing(abs(v[c]), i, p)
                 det = (a + link + out) * (b + link) - link**2
                 d_surface[c, i] = (surface_in * (b + link) + link * core_in) / det
                 d_core[c, i] = (core_in * (a + link + out) + link * surface_in) / det
@@ -314,6 +315,11 @@ class Wheels(Effect):
         return self._per_wheel("surface", self._d_surface)
 
     @property
+    def core(self) -> np.ndarray:
+        """C, inside of each tyre."""
+        return self._per_wheel("core", self._d_core)
+
+    @property
     def wear(self) -> np.ndarray:
         """0 new, 1 worn out."""
         return self._per_wheel("wear", self._d_wear)
@@ -324,6 +330,7 @@ class Wheels(Effect):
                 ("kerb_strike", "kN", "load a kerb adds", lambda: 1e-3 * self.strike)]
         if self._sim.condition is not None:
             read += [("tyre_temp", "C", "surface temperature", lambda: self.surface),
+                     ("tyre_core", "C", "temperature inside", lambda: self.core),
                      ("tyre_wear", "%", "tread used", lambda: 100 * np.maximum(self.wear, 0.0))]
         return (*(Channel(f"{kind}_{c}", "tyres", unit, f"{about}, {where}", lambda p, get=get, i=i: get()[:, i])
                   for kind, unit, about, get in read for i, (c, where) in enumerate(CORNERS.items())),

@@ -5,7 +5,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 | Line | About | State |
 | --- | --- | --- |
 | [0.3.x](#03x-reinforcement-learning-planned) | Reinforcement learning: how the drivers learn | Planned, nothing done yet |
-| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.18` |
+| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.19` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every version from `0.2.0` on is a [published release](https://github.com/AkCodes23/F1/releases).
@@ -29,6 +29,28 @@ Still to come in this line:
 
 - More car engineering: aerodynamics, brakes and power unit.
 - The opt-in car physics of `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
+
+### [0.2.19] - 2026-12-28: tyre temperatures as on a real car
+
+#### Changed
+- The race screen shows the temperature inside each tyre, which moves by a few degrees a lap. Before, it showed the tread, which jumps by tens of degrees in every corner. The tread is still on the telemetry pages.
+- The tyres of `f1-2025-calibrated` also heat up from inside by flexing. Until now all heat came through the tread, so the inside was always colder than the average tread; in real tyres it is warmer. Heat capacities are published ones, and heat flows are fitted to the tread temperatures measured on a real car over a lap of Catalunya. The typical error there fell from 35, 23, 23 and 13 C to 18, 9, 13 and 15 C (front left, front right, rear left, rear right).
+- Front and rear tyres each have their own best temperature, 87 and 101 C. In the measured car the front treads run about 20 C colder than the rear ones.
+- A slide heats the tread, and it cools again within seconds: after two seconds of sliding at Catalunya grip is back after about two more. Before, 5% of it was still missing five seconds later.
+- Tyre wear and pit plans were fitted again to 20 real races. The error of the loss per lap fell from 0.019 to 0.017 s; 39 of 42 tyres are in the range over all ways to measure it (36 before), 31 in the narrower 95% range (35 before). The best plan has as many stops as most real cars made in 11 of 19 dry races (12 before).
+- Practice gaps between compounds are judged on warm new tyres, as after a slow lap out of the pits.
+
+#### Fixed
+- Qualifying and sprint weekends stopped with an error since 0.2.18.
+- At the start, a driver on cold tyres who asked for a little less throttle counted as lifting for the car ahead and launched too gently.
+
+#### Added
+- Telemetry: temperature inside each of the four tyres (`tyre_core_fl` and so on), also on the Wheels page.
+
+#### Known limits
+- In races, a C4 is still too little faster than a C3: 0.01 to 0.08 s where 0.3 to 0.7 were measured in Jeddah, Monza, Singapore and Yas Marina.
+- Tyres warm up more slowly at Zandvoort and Baku than on real cars: the second lap costs a car alone 1.8 and 1.2 s, real fields 0.4 to 1.0 s.
+- Slow corners: real cars turn about 15 m before their slowest place and drive out almost straight, our ideal line turns evenly around it, so it is 4 to 7% too fast at the slowest place and 1 to 3% too slow after it. Less traction while turning did not cure it ([docs/CALIBRATION.md](docs/CALIBRATION.md)).
 
 ### [0.2.18] - 2026-12-28: a crane for cars that are out, a shorter safety car, pit stops with a clock
 

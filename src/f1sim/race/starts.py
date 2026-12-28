@@ -105,5 +105,6 @@ class Starts:
         most = np.where(slow & (since >= 0), sim.car.traction_pedal(sim.v, share), 1.0)
         pedal = np.where(stands, -1.0, np.minimum(actions[:, 1], most))
         if is_sharp(sim.car):   # he presses a little less than he may; with a free road the clutch decides, not he
-            pedal = np.where(slow & ~stands & (since >= 0) & (actions[:, 1] > ALL_HE_DARES * most), most, pedal)
+            grip = sim.condition.outputs.grip_rear if sim.wearing else 1.0   # he asks for less on cold tyres, and that is no lifting
+            pedal = np.where(slow & ~stands & (since >= 0) & (actions[:, 1] > ALL_HE_DARES * grip * most), most, pedal)
         return np.column_stack([np.where(stands, 0.0, actions[:, 0]), pedal])

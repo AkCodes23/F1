@@ -227,7 +227,7 @@ class Cockpit(Panel):
         self.balance.set(f"{balance:.1f}" if math.isfinite(balance) else "-")
 
     def _show_tyres(self, row: Row, now: dict) -> None:
-        heat = [_wheel_value(now, "tyre_temp", corner) for corner, _, _ in WHEELS]
+        heat = [_wheel_value(now, "tyre_core", corner) for corner, _, _ in WHEELS]
         wear = [_wheel_value(now, "tyre_wear", corner) for corner, _, _ in WHEELS]
         look = (*(None if value is None else round(value / 5) for value in heat), row.flat)
         if look != self._look:

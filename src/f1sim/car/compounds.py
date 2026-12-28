@@ -57,8 +57,20 @@ SLICKS = (  # between compounds wear and ageing follow one fitted law: the first
     Slick(1.029, 1.09, 1.3, 3.09e-4),
     Slick(1.034, 1.38, 1.5, 4.23e-4),
 )
-IDEAL_TEMP = 101.0                     # C, dry tyres [E]; with the cooling of ConditionParams the 16 circuits average this
+IDEAL_TEMP = 94.0                      # C, dry tyres [E]; with the cooling of ConditionParams the 16 circuits average this
+IDEAL_SHIFT = (-7.0, 7.0)               # C, front and rear [E]: their averages over the circuits are 87 and 100, in real treads 21 C apart; teams set up each axle for its own
 WEAR_ENERGY = (90.0e6, 180.0e6)        # J, the unit of Slick.wear
+
+# Heat of these tyres, both of an axle together. The thin tread that a camera sees swings by 60 to 90 C within a lap, the inside by a few.
+# Capacities [R]: 0.5 kg of tread at 2.4 kJ/kgK, 9.5 and 11.5 kg of carcass at 1.6, the model of an F1 tyre in W. J. West, "Optimal tyre management
+# for a Formula One car" (University of Pretoria), table B.1. Link and cooling [F] to the tread temperatures measured on a real car over a lap of Catalunya, figure 3.11
+# there; the cooling came out like that of a flat plate (13 and 17). Flexing: 1.2% of load times speed [E]; without it the inside is
+# never warmer than the average tread, and in real tyres it is (docs/CALIBRATION.md, "Heat of the tyres").
+TREAD_HEAT = dict(
+    surface_heat_capacity=(2400.0, 2400.0), core_heat_capacity=(30400.0, 36800.0),
+    surface_core_conductance=(660.0, 770.0), tyre_air_cooling=(12.6, 18.0),
+    flex_still=(45.0, 55.0), flex_air=(0.025, 0.032),
+)
 
 # Intermediate and wet, share of the medium's on a dry road [F]: on this car intermediates then take over from slicks at 111% of the dry lap time
 # and wets from them at 118%, mean of eight circuits; Pirelli says 110 to 112 and 118 (sim/weather.py). ConditionParams was fitted on "f1-2025"
@@ -73,7 +85,7 @@ AGEING_DOUBLING = 23.4                 # C hotter for twice the ageing [F]; 10 C
 SMOOTH, NORMAL, ROUGH = 0.59, 1.0, 1.69  # loss on that asphalt: classes [E], step [F]
 # The 2025 tyres were made to grain less, and Baku, Monza and Suzuka saw almost none: a third of GRAIN_GROWTH, and only
 # with a core this many C below the ideal temperature [E]
-GRAIN_GROWTH_2025, GRAIN_START_2025 = 8.0, 40.0
+GRAIN_GROWTH_2025, GRAIN_START_2025 = 8.0, 25.0
 
 
 @dataclass(frozen=True)
@@ -92,40 +104,40 @@ class Circuit:
 
 CIRCUITS = MappingProxyType({
     "Melbourne": Circuit((C5, C4, C3), NORMAL, (25.5, 22.0), (28.0, 24.5)),
-    "Suzuka": Circuit((C3, C2, C1), NORMAL, (24.5, 23.5), (26.5, 25.5), 0.852),
-    "Sakhir": Circuit((C3, C2, C1), ROUGH, (23.0, 21.0), (24.5, 22.5), 1.396),
-    "Jeddah": Circuit((C5, C4, C3), SMOOTH, (25.5, 21.5), (28.0, 24.0), 1.303),
-    "Monaco": Circuit((C6, C5, C4), SMOOTH, (20.0, 19.0), (21.5, 20.5), 0.856),
-    "Catalunya": Circuit((C3, C2, C1), ROUGH, (26.0, 22.0), (28.0, 24.0), 0.884),
-    "Montreal": Circuit((C6, C5, C4), SMOOTH, (23.5, 20.5), (25.0, 22.0), 1.039),
-    "Spielberg": Circuit((C5, C4, C3), ROUGH, (22.5, 20.0), (25.0, 22.5), 1.403),
+    "Suzuka": Circuit((C3, C2, C1), NORMAL, (24.5, 23.5), (26.5, 25.5), 0.908),
+    "Sakhir": Circuit((C3, C2, C1), ROUGH, (23.0, 21.0), (24.5, 22.5), 1.601),
+    "Jeddah": Circuit((C5, C4, C3), SMOOTH, (25.5, 21.5), (28.0, 24.0), 1.285),
+    "Monaco": Circuit((C6, C5, C4), SMOOTH, (20.0, 19.0), (21.5, 20.5), 0.889),
+    "Catalunya": Circuit((C3, C2, C1), ROUGH, (26.0, 22.0), (28.0, 24.0), 1.038),
+    "Montreal": Circuit((C6, C5, C4), SMOOTH, (23.5, 20.5), (25.0, 22.0), 1.082),
+    "Spielberg": Circuit((C5, C4, C3), ROUGH, (22.5, 20.0), (25.0, 22.5), 1.344),
     "Silverstone": Circuit((C4, C3, C2), NORMAL, (26.5, 23.5), (28.5, 25.5)),
     "Spa": Circuit((C4, C3, C1), NORMAL, (26.5, 24.5), (28.5, 26.5)),
-    "Budapest": Circuit((C5, C4, C3), NORMAL, (22.0, 20.0), (24.0, 22.0), 0.669),
-    "Monza": Circuit((C5, C4, C3), SMOOTH, (25.5, 23.5), (27.5, 25.5), 1.195),
-    "Baku": Circuit((C6, C5, C4), SMOOTH, (27.0, 26.0), (28.5, 27.5), 0.938),
-    "Singapore": Circuit((C5, C4, C3), NORMAL, (22.0, 20.0), (23.5, 21.5), 0.564),
-    "Austin": Circuit((C4, C3, C1), NORMAL, (24.0, 22.0), (26.5, 24.5), 0.522),
-    "YasMarina": Circuit((C5, C4, C3), NORMAL, (23.5, 21.5), (26.0, 24.0), 1.329),
+    "Budapest": Circuit((C5, C4, C3), NORMAL, (22.0, 20.0), (24.0, 22.0), 0.737),
+    "Monza": Circuit((C5, C4, C3), SMOOTH, (25.5, 23.5), (27.5, 25.5), 1.008),
+    "Baku": Circuit((C6, C5, C4), SMOOTH, (27.0, 26.0), (28.5, 27.5), 1.089),
+    "Singapore": Circuit((C5, C4, C3), NORMAL, (22.0, 20.0), (23.5, 21.5), 0.543),
+    "Austin": Circuit((C4, C3, C1), NORMAL, (24.0, 22.0), (26.5, 24.5), 0.579),
+    "YasMarina": Circuit((C5, C4, C3), NORMAL, (23.5, 21.5), (26.0, 24.0), 1.312),
     # Start [R, read from a copy of the FIA notes, issue B, and racefans.net]; they were 1 psi lower until Friday.
     # Resurfaced in 2024, "smoother than most others"
-    "Shanghai": Circuit((C4, C3, C2), SMOOTH, (27.5, 24.0), (28.5, 25.5), 1.295),
+    "Shanghai": Circuit((C4, C3, C2), SMOOTH, (27.5, 24.0), (28.5, 25.5), 1.302),
     # Pressures [E] of Spielberg, the other thin air with these wings. "Very smooth"
-    "MexicoCity": Circuit((C5, C4, C2), SMOOTH, (22.5, 20.0), (25.0, 22.5), 1.673),
+    "MexicoCity": Circuit((C5, C4, C2), SMOOTH, (22.5, 20.0), (25.0, 22.5), 1.556),
     # Start from a forum post on Pirelli's graphic, not checked against it; running [E]. Resurfaced in 2024, "very smooth"
-    "SaoPaulo": Circuit((C4, C3, C2), SMOOTH, (25.0, 23.0), (27.0, 25.0), 2.653),
+    "SaoPaulo": Circuit((C4, C3, C2), SMOOTH, (25.0, 23.0), (27.0, 25.0), 2.852),
     # Pressures [E] of Montreal, the same three tyres at low loads. "Less abrasive than average"
-    "Imola": Circuit((C6, C5, C4), SMOOTH, (23.5, 20.5), (25.0, 22.0), 1.859),
+    "Imola": Circuit((C6, C5, C4), SMOOTH, (23.5, 20.5), (25.0, 22.0), 1.856),
     # Start [R, the-race.com]; 28 and 23.5 until Friday; running [E]. No wording on the asphalt of 2023, so NORMAL.
     # Pirelli allowed no set more than 25 laps here in 2025 [R, formula1.com]: the race of 57 laps needed two stops. Not simulated
-    "Lusail": Circuit((C3, C2, C1), NORMAL, (29.0, 24.5), (30.0, 25.5), 0.244),
+    "Lusail": Circuit((C3, C2, C1), NORMAL, (29.0, 24.5), (30.0, 25.5), 0.393),
     # Pressures [E] of Jeddah, the same three tyres on a smooth, fast road. "Very smooth"
-    "Miami": Circuit((C5, C4, C3), SMOOTH, (25.5, 21.5), (28.0, 24.0), 1.901),
+    "Miami": Circuit((C5, C4, C3), SMOOTH, (25.5, 21.5), (28.0, 24.0), 1.759),
     # Start from a forum post that read Pirelli's graphic, not checked against it; running [E]: little rise in the cold.
     # "Quite smooth" (Pirelli before the race of 2023)
     "LasVegas": Circuit((C5, C4, C3), SMOOTH, (28.0, 26.0), (29.5, 27.5)),
     # Pressures [E] of Suzuka, as much downforce and load. Roughness "average"
-    "Zandvoort": Circuit((C4, C3, C2), NORMAL, (24.5, 23.5), (26.5, 25.5), 0.732),
+    "Zandvoort": Circuit((C4, C3, C2), NORMAL, (24.5, 23.5), (26.5, 25.5), 0.89),
 })
 
 
@@ -172,4 +184,6 @@ def for_circuit(name: str, base: ConditionParams = ConditionParams(), slicks: tu
         grain_growth=GRAIN_GROWTH_2025,
         grain_start=GRAIN_START_2025,
         wear_energy=WEAR_ENERGY,
+        ideal_shift=IDEAL_SHIFT,
+        **TREAD_HEAT,
     )

@@ -134,4 +134,4 @@ def test_what_a_tyre_has_only_when_new_can_help_or_cost_but_never_all_its_grip()
 def _grip(p, wear: float) -> np.ndarray:
     """Of each compound at its best temperature."""
     table = p.record()[0]
-    return np.array([tyre_grip(p.ideal_temp[kind], p.ideal_temp[kind], wear, 0.0, kind, table) for kind in range(5)])
+    return np.array([tyre_grip(p.ideal_temp[kind], p.ideal_temp[kind], wear, 0.0, kind, 0, table) for kind in range(5)])

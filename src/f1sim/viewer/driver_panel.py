@@ -12,7 +12,8 @@ REV_FROM, REV_TO, REV_LIGHTS = 6000.0, 12000.0, 15
 BAR_X, BAR_W = 466.0, 190.0
 ERS_X, TYRE_X = 690.0, 792.0
 WHEELS = (("fl", 0, 0), ("fr", 1, 0), ("rl", 0, 1), ("rr", 1, 1))
-COLD_C, WARM_C, HOT_C = 60.0, 95.0, 125.0  # only for the colour of the tyre pictures
+# Only for the colour of the tyre pictures, which show the inside: the tread swings by up to 90 C within a lap, and a driver cannot act on that
+COLD_C, WARM_C, HOT_C = 60.0, 100.0, 130.0
 MARK_W, MARK_H = 268.0, 34.0
 
 
@@ -124,7 +125,7 @@ class DriverPanel(Panel):
         self.battery_text.set("" if charge is None else f"{charge:.0f}%")
 
     def _show_tyres(self, now: dict, flat: tuple[str, ...]) -> None:
-        heat = [_wheel_value(now, "tyre_temp", corner) for corner, _, _ in WHEELS]
+        heat = [_wheel_value(now, "tyre_core", corner) for corner, _, _ in WHEELS]
         known = [value for value in heat if value is not None]
         look = (*(None if value is None else round(value / 5) for value in heat), flat)
         if look != self._tyre_look:
