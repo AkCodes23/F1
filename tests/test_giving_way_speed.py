@@ -6,6 +6,7 @@ from f1sim.race.control import GREEN, RaceControl
 from f1sim.race.full_race import full_race
 from f1sim.race.paths import LINE
 from f1sim.race.realism import Realism
+from f1sim.race.saving import Saving
 
 
 def followed(track="Spielberg", at=1500.0, seconds=25.0):
@@ -38,3 +39,16 @@ def test_nobody_stops_on_the_road_because_the_faster_car_stays_behind():
         assert len(speeds), track
         assert speeds.min() > 12.0, (track, speeds.min())
         assert control.state == GREEN, track
+
+
+def test_a_car_that_was_held_up_before_a_corner_does_not_coast_to_a_stop():
+    race = full_race("Spielberg", 2, 12)
+    drivers = RacingDrivers(race, RaceControl(race), fast=True, saving=Saving(race))
+    drivers.saving.fuel[:] = 1.0
+    line = drivers.expert.plans[LINE]
+    place = int(np.flatnonzero(drivers._to_braking[LINE] > 0)[drivers._to_braking[LINE][drivers._to_braking[LINE] > 0].argmin()])
+    lifts = {}
+    for speed in (line.speed[place], 2.0):
+        race.place(0, float(line.line.station_s[place]), 0.0, float(speed))
+        lifts[speed] = drivers._lift(0)
+    assert lifts[line.speed[place]] < 0 and lifts[2.0] == np.inf

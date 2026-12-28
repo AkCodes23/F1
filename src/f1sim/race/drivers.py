@@ -57,6 +57,7 @@ STOP_SHORT_M = 14.0        # room to steer round a stranded car when stopping be
 CREEP = 4.0                # m/s past it
 PARK = -4.0                # m/s^2 for a car that has broken down
 PACE_MEAN, PACE_SPREAD = 0.97, 0.015   # drivers' share of the expert's grip
+COASTS_FROM = 0.7          # share of the planned speed below which nobody lifts to save fuel; `f1-2025` still does [E]
 LINE_AIR_STEP = 0.05       # lines and practice, minutes of work each, are shared by days whose air differs by less [E]
 
 
@@ -268,6 +269,8 @@ class RaceDrivers(PathChoice):
         here = np.searchsorted(plan.line.station_s, sim.s[c]) % len(plan.accel)
         v = max(sim.v[c], 1.0)
         if not self.saving.coasting(v, self._to_braking[self.expert.path[c]][here])[c]:
+            return np.inf
+        if self._closing is not None and v < COASTS_FROM * plan.speed[here]:   # held up before: it would roll to a stop on the road
             return np.inf
         return float(-sim.car.drag_force(v) / sim.car.mass - 9.81 * np.sin(plan.slope[here]))
 
