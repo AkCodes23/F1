@@ -5,7 +5,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 | Line | About | State |
 | --- | --- | --- |
 | [0.3.x](#03x-reinforcement-learning-planned) | Reinforcement learning: how the drivers learn | Planned, nothing done yet |
-| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.17` |
+| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.18` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every version from `0.2.0` on is a [published release](https://github.com/AkCodes23/F1/releases).
@@ -30,7 +30,7 @@ Still to come in this line:
 - More car engineering: aerodynamics, brakes and power unit.
 - The opt-in car physics of `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
 
-### [0.2.19] - 2026-12-28: a crane for cars that are out, a shorter safety car, pit stops with a clock
+### [0.2.18] - 2026-12-28: a crane for cars that are out, a shorter safety car, pit stops with a clock
 
 #### Added
 - A car that is out of the race no longer stays on the road for the others to drive through. A lorry comes up beside the road, its crane lifts the car over the barrier onto the bed, and it drives away. By the time the race stops counting the car as an obstacle, 10 s after it is out, it hangs above the others. The way it is done and its times are estimates.
