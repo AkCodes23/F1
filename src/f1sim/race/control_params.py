@@ -32,7 +32,8 @@ class ControlParams:
     recover_vsc_s: float = 45.0
     warn_m: float = 150.0          # an incident this soon after a sector starts is also flagged in the one before
     vsc_ending_s: float = 12.0
-    longest_wait_s: float = 300.0  # for stragglers to join the queue
+    longest_wait_s: float = 200.0  # for stragglers to join the queue
+    least_led_laps: float = 1.5    # that the leader follows the safety car before it is told to go in
     blue_s: float = 1.2
     neutralise: bool = True        # False: yellow flags only, never a virtual or full safety car
 
