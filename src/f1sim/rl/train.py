@@ -29,6 +29,7 @@ from .average import Average
 from .env import F1VecEnv
 from .evaluate import crash_rate, timed_laps
 from .health import Broken, check, health
+from .moments import MIXES
 from .resume import keep_learner, learner_file, load_learner, read_learner
 from .store import give_up, is_finished, keep_model, why_broken, write_manifest
 from .upgrades import LEAST_SPREAD
@@ -251,6 +252,7 @@ def parse(arguments=None) -> argparse.Namespace:
                         "best (drills.py) among those with fewer contacts for each car and minute")
     parser.add_argument("--grow", type=float, nargs=2, default=[0.0, 1.0], metavar=("FROM", "TO"),
                         help="with --racing: the part of the way from driving alone to racing that this run covers")
+    parser.add_argument("--mix", choices=list(MIXES), help="with --racing: the situations that races begin with (moments.py)")
     parser.add_argument("--start-from", type=Path, metavar="MODEL", help="best.zip or latest.zip of a run whose learner goes on in this one")
     parser.add_argument("--resume", metavar="NAME", help="go on with a run that was cut short; it keeps its own settings")
     parser.add_argument("--name", help="run folder name")
@@ -270,6 +272,8 @@ def parse(arguments=None) -> argparse.Namespace:
         parser.error("--extras belong to --racing")
     if args.race_focus and not args.racing:
         parser.error("--race-focus belongs to --racing")
+    if args.mix and not (args.racing and {"aware", "flags"} <= set(args.extras)):
+        parser.error("--mix needs --racing and --extras aware flags")
     if not 0 <= args.grow[0] <= args.grow[1] <= 1:
         parser.error("--grow takes two numbers from 0 to 1, the smaller one first")
     if args.most_contacts is not None and not args.racing:
@@ -345,7 +349,8 @@ def main() -> None:
         from .split import SplitRacingVecEnv
         extras = known(set(args.extras) - {"past"})
         env = exam = SplitRacingVecEnv(args.tracks, args.cars, args.car, seed, args.processes, args.most_contacts is not None, extras=extras,
-                                       randomise=args.randomise, **({"race_focus": True} if args.race_focus else {}))
+                                       randomise=args.randomise, **({"race_focus": True} if args.race_focus else {}),
+                                       **({"mix": args.mix} if args.mix else {}))
     else:
         env, exam = F1VecEnv(args.tracks, args.cars, args.car, seed, randomise=args.randomise), None
     budget = Budget(folder, args.tracks, args.car, args.minutes, args.evaluations, exam, most_contacts=args.most_contacts)

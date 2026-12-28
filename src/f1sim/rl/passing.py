@@ -21,15 +21,20 @@ class Passes:
         self._left[race, place, :] = self._left[race, :, place] = 0
 
     def update(self, before: np.ndarray, after: np.ndarray, off: np.ndarray, present: np.ndarray) -> np.ndarray:
-        """Places (won - lost) settled in this step, (races, racers). `before`, `after`: metres from me to the other,
-        (races, me, other). `off`, `present`: (races, racers)."""
+        """Places (won - lost) settled in this step, (races, racers)."""
+        due = self.settle(before, after, off, present)
+        return due.sum(axis=2) - due.sum(axis=1)
+
+    def settle(self, before: np.ndarray, after: np.ndarray, off: np.ndarray, present: np.ndarray) -> np.ndarray:
+        """Who has won a place from whom in this step, (races, me, other). `before`, `after`: metres from me to the other,
+        likewise. `off`, `present`: (races, racers)."""
         made = self.made(before, after, off, present)
         back = made & (np.swapaxes(self._left, 1, 2) > 0)  # takes back what was not settled
         self._left[np.swapaxes(back, 1, 2)] = 0
         self._left[off[:, :, None] | off[:, None, :]] = 0
         due = self._left == 1
         self._left = np.where(made & ~back, HELD_STEPS, np.maximum(self._left - 1, 0))
-        return due.sum(axis=2) - due.sum(axis=1)
+        return due
 
     @staticmethod
     def made(before, after, off, present) -> np.ndarray:

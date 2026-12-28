@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import numpy as np
 
-from f1sim.race.cockpit import AHEAD_M
 from f1sim.race.drivers import LINE_AIR_STEP
 from f1sim.race.paths import WET_LEVELS, paths_for
 from f1sim.sim.expert import ExpertDriver, plan_for
@@ -19,7 +18,7 @@ from .attacker import Attacker
 TAUGHT_PACE = 0.95          # share of the grip that the teacher uses
 SURE_STOP = -8.0            # m/s^2: it brakes at once when a car ahead needs more than this
 KEPT = 0.97                 # times the speed allowed under flags
-GENTLE_STOP, HARDEST = 6.0, 20.0   # m/s^2 for them
+HARDEST = 20.0              # m/s^2 for them
 IN_WAY_M = 2.5              # sideways
 ROOM_M, ROOM_S = 2.0, 0.35  # nose to tail, and the time on top of it: a queue closes up before a hairpin
 
@@ -119,8 +118,7 @@ class RuleDriver:
         flags, v = self._field.flags, self._field.sim.v
         if flags is None:
             return np.full(len(v), np.inf)
-        soon = np.sqrt((KEPT * flags.ahead)**2 + 2 * GENTLE_STOP * AHEAD_M)
-        return np.maximum(1.5 * (np.minimum(KEPT * flags.limit, soon) - v), -HARDEST)
+        return np.maximum(flags.brakes_for(KEPT), -HARDEST)
 
     def _following(self, attacks: bool = False) -> np.ndarray:
         """m/s^2 at most behind a car in the way. `attacks`: attackers mind who is on their own path, not on the racing line."""

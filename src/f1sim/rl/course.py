@@ -48,7 +48,9 @@ class Stage:
 
 # --grow: 0 is driving alone and 0.45 is where the racing of stages.py has fully grown.
 STAGES = (Stage("drive", ("--grow", "0", "0")),
-          Stage("race", ("--grow", "0.15", "1", "--most-contacts", "0.2")))
+          Stage("race", ("--grow", "0.15", "1", "--mix", "race", "--most-contacts", "0.2")),
+          Stage("day", ("--grow", "0.45", "1", "--mix", "day", "--most-contacts", "0.2")),
+          Stage("craft", ("--grow", "0.45", "1", "--mix", "craft", "--most-contacts", "0.2")))
 
 
 def name_of(stage: str, algo: str, seed: int) -> str:

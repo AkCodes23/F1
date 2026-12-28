@@ -20,6 +20,7 @@ FLAG_S = (8.0, 25.0)
 ZONE_M = (200.0, 600.0)
 WHOLE_LAP = 0.3                         # share of them that hold for the whole lap, as a virtual safety car does
 ZONE_SHARE, LAP_SHARE = (0.6, 0.9), 0.7     # of the speed of the ideal lap, as in race/control.py
+LOOKS_M = (5.0, 15.0, 30.0, 50.0, 75.0, AHEAD_M)     # where the rule driver looks for limits
 SPARE = 1.03                            # times the limit that costs nothing
 TOO_FAST_COST = 0.6                     # per step, times the share of speed above that: more than it brings in
 
@@ -60,6 +61,14 @@ class Flags:
         n = self._sim.n_cars
         self.limit, self.ahead, self.no_passing = np.full(n, np.inf), np.full(n, np.inf), np.zeros(n, dtype=bool)
 
+    def lift(self, r: int) -> None:
+        self._left[r] = 0.0
+
+    def show(self, r: int, s: float) -> None:
+        """A slow zone for race r that begins at s."""
+        rng = self._rng
+        self._left[r], self._from[r], self._long[r], self._share[r] = rng.uniform(*FLAG_S), s % self._length, rng.uniform(*ZONE_M), rng.uniform(*ZONE_SHARE)
+
     def update(self) -> None:
         self._left = np.maximum(self._left - self._sim.dt, 0.0)
         for r in np.flatnonzero((self._left == 0) & (self._rng.random(len(self._left)) < FLAG_CHANCE)):
@@ -75,6 +84,14 @@ class Flags:
         inside = (self._left[r] > 0) & ((s - self._from[r]) % self._length < self._long[r])
         ideal = self._ideal[(s / self._length * len(self._ideal)).astype(int) % len(self._ideal)]
         return np.where(inside, self._share[r] * ideal, np.inf)
+
+    def brakes_for(self, share: float) -> np.ndarray:
+        """m/s^2 at most with which every car still meets this share of each limit in view, inf where there is none."""
+        most = np.full(self._sim.n_cars, np.inf)
+        if (self._left > 0).any():
+            for metres in LOOKS_M:
+                most = np.minimum(most, ((share * self._limit_at(metres)) ** 2 - self._sim.v ** 2) / (2 * metres))
+        return most
 
     def cost(self) -> np.ndarray:
         return TOO_FAST_COST * np.maximum(self._sim.v / np.maximum(self.limit, 5.0) - SPARE, 0.0)

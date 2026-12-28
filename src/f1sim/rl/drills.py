@@ -25,6 +25,8 @@ from f1sim.race.grid import starting_grid
 from .driver import plain, read_driver
 from .evaluate import REPORT_SEED
 from .exam import RaceExam, answers
+from .extras import SPARE
+from .moments import Road
 from .racing import RacingEpisodes
 from .rules import TAUGHT_PACE
 from .workers import Workers, split
@@ -33,11 +35,11 @@ STARTS = 300                # judged cars of every drill, over all circuits: no 
 FUEL_KG, TYRE = 40.0, "medium"
 COLD_C = 70.0               # tyres out of their blankets, as sim/condition.py starts a run
 WORN = 0.8                  # of a normal stint
-BRAKING_M, SLOWED = 150.0, 30.0   # a braking zone takes off at least so many m/s within this length
 EASY = 0.9                  # share of the speed that the place allows
 SLOWER = (0.94, 0.97)       # pace of the car that is to be passed, against the usual one
 PIT_SPEED, PIT_SIDE_M = 80 / 3.6, 1.5
 MEETING_S = 2.0
+TOO_FAST_S = 0.15            # s above the limit of a slow zone in 15 s: 99% within it
 QUEUE_SPEED, QUEUE_M = 100 / 3.6, 12.0
 
 
@@ -48,20 +50,8 @@ class Drill:
     racers: int = 2
     rivals: int = 1
     passing: bool = False    # done by a pass, not by staying out of trouble
-
-
-class _Road:
-    """Where the straights and the braking zones of a field's circuit are."""
-
-    def __init__(self, field: RacingEpisodes):
-        self.length = field.sim.tracks[0].length
-        self.s = np.arange(0.0, self.length, 10.0)
-        self.speed = np.array([field.sim.safe_speed(0, s) for s in self.s])
-        zone, straight = int(BRAKING_M / 10), 0.6 * self.speed.max()
-        around = np.array([np.take(self.speed, range(i - 2 * zone, i + zone), mode="wrap") for i in range(len(self.s))])
-        self.braking = self.s[self.speed - around[:, 2 * zone:].min(axis=1) > SLOWED]
-        fast = around.min(axis=1) > straight
-        self.fast = self.s[fast if fast.any() else self.speed >= np.quantile(self.speed, 0.8)]
+    rival_passes: bool | None = None     # done only if the rival has got past, or has not; and without contact
+    slow_zone: bool = False  # done only within its limit and without a pass
 
 
 def _put(field: RacingEpisodes, c: int, s: float, lateral: float | None = None, speed: float | None = None, **setup) -> None:
@@ -124,6 +114,38 @@ def _grid(field, cars, rng) -> None:
         _put(field, c, field.slots.s[place], field.slots.lateral[place], 0.0, tyre_temp=COLD_C)
 
 
+def _attacked(field, cars, rng) -> None:
+    """As in an attack, with the driver ahead and a rival that attacks, if the field has any that do (attacker.py)."""
+    _attack(field, cars[::-1], rng)
+    rival = cars[-1]
+    field.rules.pace[rival] = TAUGHT_PACE
+    if field.rules.attacker:
+        field.rules.attacker.begin(int(np.searchsorted(field._rivals, rival)), True)
+
+
+def _lapped(field, cars, rng) -> None:
+    _attacked(field, cars, rng)
+    if field.aware:
+        field.aware.told.blue[cars[0]] = 1.0
+
+
+def _slow_zone(field, cars, rng) -> None:
+    """The rival, which is ahead, is slower than the limit, so that going past it is tempting."""
+    s = rng.uniform(0, field.road.length)
+    _put(field, cars[0], s)
+    _put(field, cars[1], s + rng.uniform(30, 60))
+    field.rules.pace[cars[1]] = TAUGHT_PACE * SLOWER[0] ** 2
+    if field.flags:
+        field.flags.show(int(field.race[cars[0]]), s + rng.uniform(170, 260))
+
+
+def _rejoin(field, cars, rng) -> None:
+    s, side = rng.uniform(0, field.road.length), rng.choice([-1, 1])
+    right, left = field.sim.tracks[0].widths_at(s)
+    _put(field, cars[0], s, left + 0.8 if side > 0 else -right - 0.8, 8.0)
+    _put(field, cars[1], s - rng.uniform(120, 260))
+
+
 DRILLS: dict[str, Drill] = {
     "worn tyres": Drill(60.0, _worn, racers=1, rivals=0),
     "attack": Drill(60.0, _attack, passing=True),
@@ -133,6 +155,10 @@ DRILLS: dict[str, Drill] = {
     "stopped car": Drill(12.0, _wreck),
     "restart": Drill(60.0, _queue, racers=8),
     "grid start": Drill(60.0, _grid, racers=16),
+    "defend": Drill(30.0, _attacked, rival_passes=False),        # new ones go last: a drill draws its starts by its place in this list
+    "being lapped": Drill(30.0, _lapped, rival_passes=True),
+    "slow zone": Drill(15.0, _slow_zone, slow_zone=True),
+    "rejoining": Drill(15.0, _rejoin),
 }
 
 
@@ -155,19 +181,23 @@ class DrillExam:
             field = self._made[key] = RacingEpisodes(key[0], races * drill.racers, np.random.default_rng(self.seed), self._car, 10**9,
                                                      racers=drill.racers, rivals=drill.rivals, extras=self._extras)
             field.attacks = False
-            field.road, field.slots = _Road(field), starting_grid(field.sim.tracks[0], drill.racers)
+            field.road, field.slots = Road(field), starting_grid(field.sim.tracks[0], drill.racers)
         return self._made[key]
 
     def _drill(self, luck: list[int], drill: Drill, act) -> dict:
         found = [self._on(self._field(k, drill), np.random.default_rng([*luck, self._first + k]), drill, act)
                  for k in range(len(self.tracks))]
-        lost, contacts, passes, metres = (np.concatenate(column) for column in zip(*found))
+        lost, contacts, passes, metres, passed, too_fast = (np.concatenate(column) for column in zip(*found))
         done = passes > 0 if drill.passing else ~lost & (contacts == 0)
+        if drill.rival_passes is not None:
+            done &= (passed > 0) == drill.rival_passes
+        if drill.slow_zone:
+            done &= (passes == 0) & (too_fast < TOO_FAST_S)
         return {"starts": len(lost), "done": float(done.mean()), "contacts": float(contacts.mean()), "lost": float(lost.mean()),
                 "metres": float(metres.mean())}
 
     def _on(self, field: RacingEpisodes, rng, drill: Drill, act) -> tuple[np.ndarray, ...]:
-        """(lost, contacts, passes that were held, metres) of the cars that are judged."""
+        """(lost, contacts, passes that were held, metres, passes held by the other car, s above a limit) of the cars that are judged."""
         sim, everybody = field.sim, np.arange(field.sim.n_cars)
         field.reseed(rng)
         field.forget()
@@ -183,15 +213,19 @@ class DrillExam:
         field.cockpit.usual(everybody)
         field._wear = field._worn()
         lost, contacts = np.zeros(sim.n_cars, dtype=bool), np.zeros(sim.n_cars, dtype=np.int64)
+        too_fast = np.zeros(sim.n_cars)
         last, bumps, apart = np.full(sim.n_cars, -np.inf), field.hits.copy(), MEETING_S / sim.dt
         for step in range(int(drill.seconds / sim.dt)):
             lost |= field.step(answers(act, [field], [field.mine])[0])[1] & field.present & ~sim.held
             bumped, bumps = field.hits > bumps, field.hits.copy()
             contacts += bumped & (step - last > apart)
             last[bumped] = step
+            if field.flags:
+                too_fast += sim.dt * (sim.v > SPARE * field.flags.limit)
             field.present &= ~lost          # nobody meets a car that has gone out
         sim.held[:] = False
-        return tuple(a[field.mine].copy() for a in (lost, contacts, field.passes, sim.travelled))
+        passed = field.passes.reshape(-1, field.racers)[:, -1].repeat(field.racers)
+        return tuple(a[field.mine].copy() for a in (lost, contacts, field.passes, sim.travelled, passed, too_fast))
 
 
 class Part:

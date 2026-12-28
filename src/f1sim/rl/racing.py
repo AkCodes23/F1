@@ -34,7 +34,7 @@ from f1sim.sim.dynamics import COND
 from f1sim.sim.limits import lost
 from f1sim.sim.weather import Sky
 
-from . import attacker, tales
+from . import attacker, moments, tales
 from .episodes import CRASH_PENALTY, EPISODE_STEPS, PROGRESS_REWARD, STALL_METRES, STALL_STEPS, STEER_CHANGE_COST
 from .extras import Days, Flags
 from .passing import Passes
@@ -90,7 +90,10 @@ class RacingEpisodes:
 
     def __init__(self, track: str, n_cars: int, rng, car: str = CORRECTED, episode_steps: int = EPISODE_STEPS,
                  racers: int = RACERS, rivals: int = 1, extras: tuple[str, ...] = (), randomise: bool = False,
-                 race_focus: bool = False):
+                 race_focus: bool = False, mix: str | None = None):
+        """`mix`: which situations the races begin with (moments.py); it needs "aware", "flags" and races of RACERS cars."""
+        if mix and (racers != RACERS or rivals != 1 or not {"aware", "flags"} <= set(extras)):
+            raise ValueError(f"a mix of situations needs races of {RACERS} with one rival, and the extras aware and flags")
         if n_cars % racers:
             raise ValueError(f"{n_cars} cars cannot be split into races of {racers}")
         self.sim = sim = race_sim(track, n_cars, car, int(rng.integers(2**31)))
@@ -123,6 +126,8 @@ class RacingEpisodes:
         self.past = None    # an older version of the learner, which drives some of the rivals; see `remember`
         self._by_past = np.zeros(n_cars, dtype=bool)
         self.rules = RuleDriver(self) if rivals else None
+        self.mix, self._planned = moments.Mix(mix, self) if mix else None, {}
+        self._lapped_by, self._blue_for, self._wear_price = np.full(n_cars, -1), np.zeros(n_cars), np.ones(n_cars)
 
     def _begin_awareness(self) -> None:
         self.aware, n, races = self.cockpit.awareness, self.sim.n_cars, len(self.clock)
@@ -131,7 +136,7 @@ class RacingEpisodes:
         if not self.aware:
             return
         self.aware.meet(self.race, self.present)
-        self.ended, self.lost_runs = np.zeros((2, len(tales.ALONE)), dtype=np.int64)     # runs of the learner's cars, by kind of start
+        self.ended, self.lost_runs = np.zeros((2, moments.FIRST + len(moments.MOMENTS)), dtype=np.int64)     # runs of the learner's cars, by kind of start
         self.memory, self._who = tales.Memory(self.aware, self.rng), np.zeros(n, dtype=np.int64)
         self._first, self._laps_left = np.full(races, 8), np.full(races, 20.0)
         self._lines = DetectionLines(np.tile(self.aware.detection, (n, 1)), self._length, min_laps=-1)   # the first lap of a run counts from below 0
@@ -160,12 +165,18 @@ class RacingEpisodes:
     def spawn(self, c: int) -> None:
         sim, rng, first = self.sim, self.rng, self._from_grid[self.race[c]]
         standing = first >= 0 and not self._started[c]
-        kind = self.kind[self.race[c]]
-        sim.fit(c, fuel=float(rng.uniform(*(2.0, 100.0) if self.randomise else FUEL_KG)),
-                compound=self.days.tyre(DRY) if self.days else str(rng.choice(DRY)), **self._state_of_car(c, kind))
+        kind, planned = self.kind[self.race[c]], self._planned.pop(c, None)
+        sim.held[c] = False
+        usual = {"fuel": float(rng.uniform(*(2.0, 100.0) if self.randomise else FUEL_KG)),
+                 "compound": self.days.tyre(DRY) if self.days else str(rng.choice(DRY))}
+        sim.fit(c, **usual | self._state_of_car(c, kind, planned))
         if standing:
             slot = first + self._slots[c]
             sim.place(c, self._grid.s[slot], self._grid.lateral[slot])
+        elif planned:
+            sim.place(c, planned.s, planned.lateral, planned.speed, planned.turned)
+            sim.held[c] = planned.held
+            self._wear_tyres(c, kind)
         else:
             s, mate = self._free_place(c)
             right, left = sim.tracks[0].widths_at(s)
@@ -177,10 +188,7 @@ class RacingEpisodes:
                 speed, beside, turned = tales.out_of_shape(rng, sim.safe_speed(c, s) * 0.95, float(self._line[np.searchsorted(sim.tracks[0].s, s, side="right") - 1]))
                 place = speed, float(np.clip(beside, 1.0 - right, left - 1.0)), turned
             sim.place(c, s, place[1], place[0], place[2])
-            worn = rng.uniform(*tales.WORN) if kind == tales.WORN_OUT else rng.uniform(0.0, 0.95 if self.randomise else MOST_WORN)
-            if self.aware:
-                self._age_tyres(c, worn)
-            sim.condition.wear_in(c, *np.clip(worn + rng.normal(0, 0.05, 2), 0.0, max(1.0, worn)))
+            self._wear_tyres(c, kind)
         if self.randomise:
             self._grip_scale[c] = rng.uniform(0.90, 1.10)
             self._drag_scale[c] = rng.uniform(0.95, 1.05)
@@ -189,12 +197,16 @@ class RacingEpisodes:
             self.rules.pace[c] = rng.uniform(*RIVAL_PACE)
             self._by_past[c] = self.past is not None and rng.random() < PAST_SHARE
             if self.rules.attacker:
-                attacks = self.attacks and not self._by_past[c] and rng.random() < attacker.SHARE
+                attacks = self.attacks and not self._by_past[c] and (rng.random() < attacker.SHARE if planned is None else planned.attacks)
                 self.rules.attacker.begin(int(np.searchsorted(self._rivals, c)), attacks)
                 if attacks:
                     self.rules.pace[c] = rng.uniform(*attacker.PACE)
+            if planned and planned.slower:
+                self.rules.pace[c] = moments.grip_pace(planned.slower)
         if self.aware:
             self._tell(c)
+        if self.mix:
+            self._give_orders(c, kind, planned)
         self._clean_air(c)
         self.cockpit.usual(np.array([c]))
         self.sections.restart(c)
@@ -207,12 +219,38 @@ class RacingEpisodes:
         """No downforce lost, until the first step says otherwise: a rule driver would brake for the wake of the run before."""
         self.sim.cond[c, COND["lift_front"]] = self.sim.cond[c, COND["lift_rear"]] = 1.0
 
-    def _state_of_car(self, c: int, kind: int) -> dict:
+    def _wear_tyres(self, c: int, kind: int) -> None:
+        rng = self.rng
+        worn = rng.uniform(*tales.WORN) if kind == tales.WORN_OUT else rng.uniform(0.0, 0.95 if self.randomise else MOST_WORN)
+        if kind == moments.FLYING:
+            worn *= 0.1
+        if self.aware:
+            self._age_tyres(c, worn)
+        self.sim.condition.wear_in(c, *np.clip(worn + rng.normal(0, 0.05, 2), 0.0, max(1.0, worn)))
+
+    def _give_orders(self, c: int, kind: int, planned) -> None:
+        """With a mix, what a driver is told means something: it changes what is paid, and nobody sees a blue flag for nothing."""
+        told = self.aware.told
+        self._lapped_by[c], self._blue_for[c], told.blue[c] = planned.lapped_by + self.race[c] * self.racers if planned and planned.lapped_by >= 0 else -1, 0.0, 0.0
+        if planned and planned.must_stop is not None:
+            told.must_stop[c] = planned.must_stop
+        if kind == moments.PUSH:
+            told.push[c] = self.rng.choice([-1.0, 1.0])
+        elif kind == moments.FLYING:
+            told.push[c], told.must_stop[c] = 1.0, 0.0
+        self._wear_price[c] = moments.WEAR_PRICE ** -told.push[c] if self.mix.craft else 1.0
+
+    def _state_of_car(self, c: int, kind: int, planned=None) -> dict:
         """Tyres, battery and brakes at the start of a run; without "aware" they are always warm and full."""
         if not self.aware:
             return {}
         rng = self.rng
-        tyre = {tales.COLD: tales.COLD_C, tales.HOT: tales.HOT_C}.get(kind)
+        tyre = {tales.COLD: tales.COLD_C, tales.HOT: tales.HOT_C, moments.GRID: tales.COLD_C}.get(kind)
+        if planned and planned.cold:
+            tyre = tales.COLD_C
+        if kind == moments.FLYING:
+            return {"fuel": float(rng.uniform(3.0, 10.0)), "compound": "soft", "brake_temp": float(rng.uniform(*DISC_C)),
+                    "charge": float(self.sim.condition.car_params[c].store_capacity)}
         return {"tyre_temp": float(rng.uniform(*tyre)) if tyre else None, "brake_temp": float(rng.uniform(*DISC_C)),
                 "charge": float(rng.uniform(*CHARGE) * self.sim.condition.car_params[c].store_capacity)}
 
@@ -292,7 +330,10 @@ class RacingEpisodes:
             self._slots[cars], self._started[cars] = self.rng.permutation(self.racers), False
             alone = self.solo_share and self.rng.random() < self.solo_share
             self.present[cars] = not alone
-            if self.aware:
+            if self.mix:
+                self._first[r], self._laps_left[r] = tales.draw_race(self.rng, self.racers)
+                self._plan(r, cars)
+            elif self.aware:
                 self._first[r], self._laps_left[r] = tales.draw_race(self.rng, self.racers)
                 self.kind[r] = tales.draw_kind(self.rng) if alone else tales.ORDINARY
                 self._lasts[r] = round(self.episode_steps * tales.ALONE[self.kind[r]].seconds / tales.RUN_S)
@@ -305,6 +346,21 @@ class RacingEpisodes:
                 self.days.new(self.rng.uniform(*RUBBER), self.rng.uniform(*MARBLES))
         elif 0 in races:
             (self.days.new if self.days else self.sky.resurface)(self.rng.uniform(*RUBBER), self.rng.uniform(*MARBLES))
+
+    def _plan(self, r: int, cars: np.ndarray) -> None:
+        """What this race begins with, from the mix."""
+        rng, kind = self.rng, self.mix.draw(self.rng, self.solo_share)
+        moment = moments.MOMENTS[kind - moments.FIRST] if kind is not None else None
+        self.kind[r] = tales.draw_kind(rng) if kind is None else kind
+        self.present[cars] = moment is not None and not moment.alone
+        seconds = moment.seconds if moment else tales.ALONE[self.kind[r]].seconds
+        self._lasts[r] = round(self.episode_steps * seconds / tales.RUN_S)
+        self._from_grid[r] = rng.integers(GRID_FROM) if kind == moments.GRID else -1
+        self.flags.lift(r)
+        starts = self.mix.starts(kind, rng) if moment else None
+        self._planned.update(zip(map(int, cars), starts or []))
+        if starts and kind == moments.SLOW_ZONE:
+            self.flags.show(r, max(starts, key=lambda car: wrapped(car.s - starts[0].s, self._length[0])).s + rng.uniform(150, 300))
 
     def _free_place(self, c: int) -> tuple[float, int | None]:
         """Shortly ahead of or behind another car of the race, and which; or anywhere if it has none yet or is too crowded."""
@@ -351,7 +407,7 @@ class RacingEpisodes:
         touch = severity > 0
         self.steps += 1
         self.clock += 1
-        self.stalled = np.where(gained < STALL_METRES, self.stalled + 1, 0)
+        self.stalled = np.where((gained < STALL_METRES) & ~sim.held, self.stalled + 1, 0)
         after = self._gaps()
         if self.aware:
             self._live(before)
@@ -364,12 +420,14 @@ class RacingEpisodes:
         reward = (PROGRESS_REWARD * gained - price * CRASH_PENALTY * terminated - OFF_COST * sim.off
                   - STEER_CHANGE_COST * np.abs(actions[:, 0] - self.last_steer)
                   - price * CONTACT_COST * touch * np.where(self._touching, STILL_TOUCHING, 1.0) * np.where(ran_into, 1.0, 1 / 3)
-                  + self.rewards_share * (self._for_places(gaps, after) + self._for_time() - self._for_line(after) - WEAR_COST * self._more_wear()))
+                  + self.rewards_share * (self._for_places(gaps, after) + self._for_time() - self._for_line(after) - WEAR_COST * self._wear_price * self._more_wear()))
         if self.race_focus:
             reward = (reward - PEDAL_CHANGE_COST * np.abs(actions[:, 1] - self.last_pedal)
                       + self.rewards_share * self._for_racing(after, touch))
         if self.flags:
             reward -= self.flags.cost()
+        if self.mix:
+            reward -= self.rewards_share * self._for_blue_flags()
         self.last_steer = actions[:, 0].astype(float)
         self.last_pedal = actions[:, 1].astype(float)
         self.hits += touch & ~self._touching
@@ -438,12 +496,45 @@ class RacingEpisodes:
         """A pass counts once it was held (passing.py). Where passing is forbidden it costs at once, and none is won."""
         shape = (-1, self.racers)
         seen = before, self._gaps() if after is None else after, self.sim.off.reshape(shape), self.present.reshape(shape)
-        settled = self._passes.update(*seen).ravel()
+        due = self._passes.settle(*seen)
+        settled = (due.sum(axis=2) - due.sum(axis=1)).ravel()
         self.passes += np.maximum(settled, 0)
+        if self.mix:
+            won, given = self._worth()
+            settled = ((due * won).sum(axis=2) - (due * given).sum(axis=1)).ravel()
         if self.flags and (slow := self.flags.no_passing).any():
             settled = np.where(slow, -Passes.made(*seen).sum(axis=2).ravel(), settled)
         pass_reward = RACE_FOCUS_PASS_REWARD if self.race_focus else PASS_REWARD
         return pass_reward * settled
+
+    def _worth(self) -> tuple[np.ndarray, np.ndarray] | tuple[float, float]:
+        """What a place is worth to the car that wins it and costs the one that loses it, (races, winner, loser)."""
+        if not self.mix:
+            return 1.0, 1.0
+        shape = -1, self.racers
+        won = np.ones((len(self.clock), self.racers, self.racers))
+        if self.mix.craft:                          # a place that changes by itself when one of the two has stopped
+            stops = self.aware.told.must_stop.reshape(shape) > 0
+            won[stops[:, :, None] != stops[:, None, :]] = moments.FREE_PLACE
+        won[np.broadcast_to(self.sim.held.reshape(shape)[:, None, :], won.shape)] = 0.0
+        lost_ = won.copy()
+        for c in np.flatnonzero(self._lapped_by >= 0):      # letting it by costs nothing, and going past it again brings nothing
+            r, me, other = self.race[c], c % self.racers, self._lapped_by[c] % self.racers
+            lost_[r, other, me] = won[r, me, other] = 0.0
+        return won, lost_
+
+    def _for_blue_flags(self) -> np.ndarray:
+        """Shows the flag to a car that is being lapped, and charges it for holding the other one up."""
+        cost, told, sim = np.zeros(self.sim.n_cars), self.aware.told, self.sim
+        told.blue[:] = 0.0
+        for c in np.flatnonzero(self._lapped_by >= 0):
+            behind = wrapped(sim.s[c] - sim.s[self._lapped_by[c]], self._length[c])
+            if behind < -sim.car.length or self.steps[self._lapped_by[c]] < self.steps[c]:     # it is past, or went out and came back
+                self._lapped_by[c] = -1
+            elif behind < moments.BLUE_S * max(sim.v[self._lapped_by[c]], 10.0):
+                told.blue[c], self._blue_for[c] = 1.0, self._blue_for[c] + sim.dt
+                cost[c] = moments.HELD_UP_COST * (self._blue_for[c] > moments.BLUE_FREE_S)
+        return cost
 
     def _for_racing(self, gaps: np.ndarray, touch: np.ndarray) -> np.ndarray:
         """Clean slipstream/drafting and wheel-to-wheel battle bonuses on track without contact."""
@@ -478,14 +569,14 @@ class RacingFields:
 
     def __init__(self, tracks, n_envs: int, car: str = CORRECTED, seed=0, episode_steps: int = EPISODE_STEPS,
                  racers: int = RACERS, extras: tuple[str, ...] = (), randomise: bool = False,
-                 race_focus: bool = False):
+                 race_focus: bool = False, mix: str | None = None):
         """`seed`: a number, or a list with the seed of each circuit."""
         learners = racers - 1
         if n_envs % (len(tracks) * learners):
             raise ValueError(f"{n_envs} cars do not fill races with {learners} learners on {len(tracks)} circuits")
         each, seeds = n_envs // len(tracks), seed if isinstance(seed, list) else np.random.SeedSequence(seed).spawn(len(tracks))
         self.fields = [RacingEpisodes(track, each // learners * racers, np.random.default_rng(s), car, episode_steps, racers,
-                                      extras=extras, randomise=randomise, race_focus=race_focus)
+                                      extras=extras, randomise=randomise, race_focus=race_focus, mix=mix)
                        for track, s in zip(tracks, seeds)]
         self._each, self._returns, self.num_envs = each, np.zeros(n_envs), n_envs
         self._actions_each = action_size(extras)
@@ -528,7 +619,7 @@ class RacingFields:
         """Runs that ended since the last call, and crashes among them, by kind of start; empty without "aware"."""
         fields = [field for field in self.fields if field.aware]
         found = {name: {"ended": int(sum(f.ended[k] for f in fields)), "lost": int(sum(f.lost_runs[k] for f in fields))}
-                 for k, name in enumerate(tales.NAMES)} if fields else {}
+                 for k, name in enumerate(tales.NAMES + moments.NAMES) if k < moments.FIRST or fields[0].mix} if fields else {}
         for field in fields:
             field.ended[:] = field.lost_runs[:] = 0
         return found
