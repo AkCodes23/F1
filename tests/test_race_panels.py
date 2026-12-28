@@ -7,7 +7,8 @@ import pytest
 
 from f1sim.track.road import load_road
 from f1sim.car.params import CARS
-from f1sim.viewer.car_panel import PARTS, faults
+from f1sim.viewer.car_panel import CAR_H, WHOLE, WIDTH, faults
+from f1sim.viewer.car_picture import KEPT, PARTS, car_picture, tyre_at
 from f1sim.viewer import driving, keys, track_map
 from f1sim.viewer.cockpit import LIGHTS, SHIFT_RPM, flag_lamp, lights_lit, wheel_turn
 from f1sim.viewer.key_help import share_out
@@ -102,8 +103,20 @@ def test_the_car_panel_names_what_is_broken_the_worst_first():
     assert faults(trouble, 0) == []
     assert [fault.words for fault in faults(trouble, 1)] == ["Front right tyre flat", "Gearbox failed", "Rear right suspension 80%",
                                                              "Front wing left 55%", "Front wing right 5%"]
-    assert {fault.part for fault in faults(trouble, 1)} <= {part for part, _ in PARTS}
+    assert {fault.part for fault in faults(trouble, 1)} <= set(PARTS)
     assert faults(SimpleNamespace(damage=None), 0) == []
+
+
+def test_the_drawn_car_colours_a_broken_part_where_it_is_and_fits_its_place():
+    size, whole = (WIDTH, CAR_H), {part: WHOLE for part in PARTS}
+    picture = lambda **broken: np.asarray(car_picture(whole | broken, size, WHOLE)).astype(int)
+    sound = picture()
+    assert sound[[0, -1]][..., 3].max() == sound[:, [0, -1]][..., 3].max() == 0       # nothing is cut off
+    for corner in ("fl", "fr", "rl", "rr"):
+        x, y = tyre_at(corner)
+        assert (x < 0) == (corner[1] == "l") and (y < 0) == (corner[0] == "f")
+        seen = picture(**{f"tyre_{corner}": (1.0, 0.2, 0.2, 1.0)})[round((size[1] / 2 + y) * KEPT), round((size[0] / 2 + x + 4) * KEPT)]
+        assert seen[0] > 2 * seen[1] and seen[3] == 255
 
 
 @pytest.mark.parametrize("now, lamp", [({}, ""), ({"flag": 1.0}, "yellow"), ({"race_control": 3.0}, "yellow"), ({"race_control": 6.0, "flag": 1.0}, "red"),

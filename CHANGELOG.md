@@ -5,7 +5,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 | Line | About | State |
 | --- | --- | --- |
 | [0.3.x](#03x-reinforcement-learning-planned) | Reinforcement learning: how the drivers learn | Planned, nothing done yet |
-| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.15` |
+| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.16` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every version from `0.2.0` on is a [published release](https://github.com/AkCodes23/F1/releases).
@@ -29,6 +29,11 @@ Still to come in this line:
 
 - More car engineering: aerodynamics, brakes and power unit.
 - The opt-in car physics of `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
+
+### [0.2.16] - 2026-12-28: a finer drawing of the car damage
+
+#### Changed
+- The car damage panel keeps its layout and colours, but the car is drawn with smooth edges and real shapes: wing elements, wishbones, sidepods, cockpit and tyres with grooves. Broken parts glow a little, so they are easier to see while driving.
 
 ### [0.2.15] - 2026-12-28: steering that builds up, and a car that turns under braking
 
