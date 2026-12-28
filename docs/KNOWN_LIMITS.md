@@ -1,6 +1,6 @@
 # Known limits of the frozen car
 
-The car `f1-2025-calibrated` stays as it is from this version on, so that every driver trains on the same car. This page lists where it, its circuits and its races still differ from
+The car `f1-2025-calibrated` stays as it is from 0.2.22 on, so that every driver trains on the same car. This page lists where it, its circuits and its races still differ from
 real ones. Marks: [M] measured here against real data, [E] estimate. `python -m f1sim.realism` prints every single figure.
 
 ## Car
@@ -41,10 +41,10 @@ These are faults of the driving, not of the car. They belong to 0.3.x.
 - **Lapped cars.** A leader loses 0.35 to 0.65 s for each car it laps (three races) [M].
 - **Spins alone.** Rarer than before, not gone. A car that changes its path as a bend begins can run wide and spin, and a puncture at speed ended in a spin in 25 of 88 tries on four circuits. Two corrections were tried and left out: they helped a car on its own, but in full races more cars went out with them, not fewer.
 - **Yas Marina, first lap.** A car can run into the one ahead while braking for the corner near 2,650 m.
-- **Tyre stops put off.** In one of 98 races a car waited for a gap in traffic until its tyres were worn out and never stopped. The next version corrects this.
+- **Stops in Jeddah.** Since 0.2.23 traffic puts off a stop by five laps at most, an estimate. No car stays out on worn-out tyres any more, but the median car finished 28 to 51 s later in all three races there [M].
 
 ## Full races
 
-69 races, 23 circuits with seeds 1 to 3: 1,048 of 1,104 cars finished, 94.9% [M]. By seed 93.2%, 91.8% and 99.7%; the aim was 92% with each, so the second missed it by one car.
-44 of the 56 cars that went out broke down. The other 12 spun, had a puncture or were hit: 9 of them with seed 2.
-
+69 races of 0.2.23, 23 circuits with seeds 1 to 3: 1,049 of 1,104 cars finished, 95.0% [M]. By seed 93.2%, 92.1% and 99.7%; the aim was 92% with each, which the second reached by one car.
+0.2.22 had 1,048, so the two versions do not differ by more than chance. 45 of the 55 cars that went out were the one that breaks down in nearly every race of its seed.
+The other 10 spun, had a puncture or were hit: 7 of them with seed 2.
