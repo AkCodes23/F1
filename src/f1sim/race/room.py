@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import numpy as np
 
-from .paths import STEP_M
+from .paths import LINE, STEP_M
 
 OVERLAP_M = 7.0            # m along the road between the middles of two cars up to which one is alongside
 REACH_SHARE = 0.85         # share of the grip that a change of path may ask for, the bend of the new path included [E]
 PAST_M = 0.3               # m past the edge of what a driver uses that a change of path may lead [E]
+SETTLES_S, BRAKES = 0.5, 20.0            # s on the racing line before a car brakes for a bend, and m/s^2 from which that counts as braking [E]
 ALONGSIDE_M, SIDE_ROOM_M = 1.5, 2.7    # sideways from which a car is alongside, and what two cars leave between their middles [E]
 BESIDE_S = np.array([0.0, 0.3, 0.6, 0.9])   # s ahead at which a driver checks that [E]
 
@@ -55,10 +56,19 @@ def within_reach(drivers, c: int, wanted: int, others: np.ndarray) -> int:
     off, push, times = drivers._easing.way(sim.lateral[c] - float(drivers.paths.lateral(wanted, s)), drift, grip)
     plan = drivers.expert.plans[wanted]
     speeds, there, at = _drive_on(drivers, plan, s, v, times)
+    if wanted == LINE and _brakes_soon(drivers, plan, s, v, times[-1] + SETTLES_S):
+        return now
     # What braking for the next corner takes is not there for moving over: a car that arrived on its path while it braked spun.
     spare = np.sqrt(np.maximum((REACH_SHARE * grip) ** 2 - np.minimum(plan.accel[at], 0.0) ** 2, 0.0))
     held = (np.abs(push + speeds**2 * plan.line.curvature[at]) < np.maximum(spare, np.abs(speeds**2 * plan.line.curvature[at]))).all()
     return wanted if held and _on_road(drivers, there, drivers.paths.lateral(wanted, there) + off) else now
+
+
+def _brakes_soon(drivers, plan, s: float, v: float, within: float) -> bool:
+    """Whether a car that goes back to its line would brake for a bend before it has settled there. It then arrives a little wide, a
+    wheel drops off the road under braking and it spins (Imola, s 860 and 3540): it takes the bend on the path that it has."""
+    _, _, at = _drive_on(drivers, plan, s, v, np.linspace(0.0, within, 9))
+    return bool((plan.accel[at] < -BRAKES).any())
 
 
 def _drive_on(drivers, plan, s: float, v: float, times: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
