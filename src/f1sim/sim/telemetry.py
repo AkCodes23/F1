@@ -211,6 +211,7 @@ WEARING: tuple[Channel, ...] = (  # only with BatchSim(wearing=True)
 WISHED: tuple[Channel, ...] = (  # what a real car also measures
     *(Channel(f"{kind}_{c}", group, unit, f"{about}, {where}")
       for kind, group, unit, about in (("tyre_temp", "tyres", "C", "surface temperature"),
+                                       ("tyre_core", "tyres", "C", "temperature inside"),
                                        ("tyre_wear", "tyres", "%", "tread used"),
                                        ("tyre_pressure", "tyres", "psi", "pressure"),
                                        ("tyre_slip", "tyres", "deg", "slip angle"),

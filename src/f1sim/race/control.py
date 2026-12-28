@@ -51,6 +51,7 @@ USABLE = 0.8                 # share of the grip that the bend leaves free to br
 MARGIN, RECOVER, SPARE_S = 0.97, 0.85, 0.2  # share of the limit to drive at; less until this far above the minimum time
 SC_ACCEL = 12.0              # m/s^2
 SC_AHEAD_M, NOTICE_M = 200.0, 300.0  # it joins this far before the leader, and announces going in this far ahead [E]
+PICK_UP_M = 400.0            # it stands at the pit exit until the leader is this near, then goes [E]
 CRAWL_SHARE, CRAWL_S = 0.5, 5.0      # of the limit, for this long with a free road: an obvious problem [E]
 
 
@@ -73,7 +74,8 @@ class RaceControl:
         self.messages: list[tuple[float, str]] = []
         self._per_car(n)
         self._sc_d, self._sc_v, self._in_at, self._green_at = np.nan, 0.0, np.inf, np.inf
-        self._caught, self._let_past, self.vsc_over, self._clear_for = False, False, False, 0.0
+        self._caught, self._waits_for_leader, self._let_past, self.vsc_over, self._clear_for = False, False, False, False, 0.0
+        self._led_from = 0.0      # where the leader was when it caught the safety car
         self._before = race.distance.copy()
         self._look()
         self.penalties = Penalties(race)
@@ -190,7 +192,7 @@ class RaceControl:
             return
         leader = now[self.race.running].max(initial=0.0) + SC_AHEAD_M
         self._sc_d = leader + (self._out_s - leader) % self._lap
-        self._sc_v = self.params.sc_wait_share * self._ideal_at(self._sc_d)
+        self._sc_v, self._waits_for_leader = 0.0, True
         self._in_at, self._caught, self._let_past, self.state = np.inf, False, False, SAFETY_CAR
         self._joined[:] = self.exempt[:] = False
         self._line1[:] = 0
@@ -204,12 +206,16 @@ class RaceControl:
         race, p, dt = self.race, self.params, self.race.sim.dt
         if ended or not race.running.any():
             return self._bring_in()
-        wanted = (p.sc_share if self._caught else p.sc_wait_share) * self._ideal_at(self._sc_d)
+        self._to_sc = (self._sc_d - race.sim.s) % self._lap
+        first = int(np.where(race.running, now, -np.inf).argmax())
+        self._waits_for_leader &= bool(self._to_sc[first] > PICK_UP_M)
+        share = 0.0 if self._waits_for_leader else p.sc_share if self._caught else p.sc_wait_share
+        wanted = share * self._ideal_at(self._sc_d)
         self._sc_v += np.clip(wanted - self._sc_v, -SC_ACCEL * dt, SC_ACCEL * dt)
         self._sc_d += self._sc_v * dt
         self._to_sc = (self._sc_d - race.sim.s) % self._lap
-        first = int(np.where(race.running, now, -np.inf).argmax())
-        self._caught |= bool(self._to_sc[first] <= QUEUE_M)
+        if not self._caught and self._to_sc[first] <= QUEUE_M:
+            self._caught, self._led_from = True, now[first]
         self.exempt &= (self._to_sc < self._lap / 2) & race.running  # past it: round to the end of the queue
         if self._caught:
             self._queue()
@@ -235,7 +241,8 @@ class RaceControl:
             self._in_at = min(self._in_at, next_entry(self._sc_d))
         if np.isfinite(self._in_at) or self._open.any():
             return
-        queued = self._caught and (self._joined | ~self.present | self.passable).all()
+        led = self._caught and now[first] - self._led_from >= self.params.least_led_laps * self._lap
+        queued = led and (self._joined | ~self.present | self.passable).all()
         if not queued and self._clear_for < self.params.longest_wait_s:
             return
         lapped = (now[first] - now > self._lap) & race.running & self.present

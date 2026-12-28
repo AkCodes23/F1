@@ -168,7 +168,7 @@ FIRST_AGE = 3          # as in tools/measure_stints.py
 
 LAPS = 70              # longer than any dry stint of the season
 PUSH_EFFORT = 0.94     # of a fast lap in practice, where Pirelli judges the gaps [E]
-PUSH_LAPS = 4          # the best of these is the pace of a new tyre
+PUSH_LAPS = 4          # the best of these is the pace of a new tyre, warm from a slow lap out of the pits
 WARM = 5               # laps until blankets and first heat are forgotten; degradation is judged from here
 SPENT = 2.5            # s slower than on lap WARM: the tyre is finished. About where a stop pays for itself [E]
 EARLY = 20             # the loss per lap is the mean from lap WARM to this one
@@ -196,7 +196,7 @@ def rows_of(circuit: str, effort: float = EFFORT, off: bool = False) -> list[Row
 
 
 def judge(circuit: str, lap, fast_lap, params) -> list[Row]:
-    run, pace = stint(lap, params, LAPS), fast_lap.seconds(stint(fast_lap, params, PUSH_LAPS).grip).min(axis=0)
+    run, pace = stint(lap, params, LAPS), fast_lap.seconds(stint(fast_lap, params, PUSH_LAPS, tyre_temp=params.ideal_temp[0]).grip).min(axis=0)
     seconds, out = lap.seconds(run.grip), []
     for slot, compound in enumerate(compounds_at(circuit)):
         t = seconds[:, slot]

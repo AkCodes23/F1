@@ -38,6 +38,7 @@ from .driving_help import BRAKES_FADE_S, FADE_S, STANDARD, Hands, after
 from .field import Entrant, trained_field
 from .liveries import line_up
 from .pages import COMPOUND_NAMES
+from .pit_clock import box_time
 from .session import KEEP_SAMPLES, Session
 from .timing import clock, penalty_tag
 
@@ -74,6 +75,7 @@ class TowerRow(NamedTuple):
     drs: bool = False            # may open the flap in the next zone
     penalty: str = ""            # not served yet
     flat: tuple[str, ...] = ()   # punctured tyres: fl, fr, rl, rr
+    box: str = ""                # s at its box, while it is in the pit lane
 
 
 class RaceSession(Session):
@@ -268,6 +270,7 @@ class RaceSession(Session):
         race, badge = self.race, self._badges[c]
         done = not np.isnan(race.finish_time[c])
         status = "out" if race.out[c] else "finished" if done else "pit" if race.pits.inside[c] else "racing"
+        stood = box_time(race, c)
         gap = {"out": "out", "pit": "pit"}.get(status) or (self._final_gap(c, first) if done else self._gap(c))
         if race.starts and race.starts.waiting and status == "racing":
             gap = "-"          # nobody has a gap in seconds on the grid
@@ -276,7 +279,7 @@ class RaceSession(Session):
                         gap if c == first or done or gap == "-" else self._time_to(c, ahead),
                         age=int(self.sim.condition.state.tyre_laps[c]), penalty=penalty_tag(self, c),
                         flat=tuple(corner for corner, flat in zip(CORNERS, race.trouble.flat_wheels[c]) if flat),
-                        drs=bool(race.eligible[c].any()), **self._laps_of(c))
+                        drs=bool(race.eligible[c].any()), box="" if stood is None else f"{stood:.1f}", **self._laps_of(c))
 
     def _laps_of(self, c: int) -> dict:
         last, best = self.sim.last_lap[c], self.race.best_lap

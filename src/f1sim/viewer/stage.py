@@ -1,5 +1,5 @@
-"""All that a RaceView draws around the cars and that changes from frame to frame: shadows, the safety car, smoke and sparks,
-television cameras, and the last pass over the picture. It reads the simulation and never writes to it.
+"""All that a RaceView draws around the cars and that changes from frame to frame: shadows, the safety car, the lorries that take
+cars away, smoke and sparks, television cameras, and the last pass over the picture. It reads the simulation and never writes to it.
 """
 from __future__ import annotations
 
@@ -17,6 +17,8 @@ from .lens import Lens
 from .look import look_of
 from .particles import Particles
 from .pit_area import pit_area
+from .recovery import Recovery
+from .recovery_plan import Roadside
 from .safety_car import SafetyCar
 from .scenery import casters
 from .start_lights import signal
@@ -36,20 +38,18 @@ class Stage:
         self.view, self.level = view, quality.current()
         self.look = look_of(view.track.name)
         self.state, self.safety_car = CarState(view.sim), SafetyCar(view)
-        self.operator = Operator(self._towers(entities))
+        track, area = view.track, pit_area(view.track)
+        low, high = track.centre.min(axis=0) - 150, track.centre.max(axis=0) + 150
+        hiding = Hiding([(e.drawn.vertices, e.drawn.triangles) for e in entities if e.name in HIDES], low, high)
+        away = barrier_distances(track, STREET_BARRIER_M if THEMES[track.name].street else BARRIER_M)
+        self.operator = Operator(TvCameras(track, view.height, away, hiding, (lambda p: area.covers(p, 2.0)) if area else None))
+        ground = next(e for e in entities if e.name == "ground").height_at
+        self.recovery = Recovery(view, Roadside(track, away, ground, hiding.height, (lambda p: area.covers(p, 1.5)) if area else None))
         self.helicopter = Helicopter()
         self._reds = [e for e in entities if e.name.startswith("start light ")]
         self._entities, self._seen = entities, (None, None)
         self._shadows = self._sun = self.particles = None
         self._outfit()
-
-    def _towers(self, entities) -> TvCameras:
-        track = self.view.track
-        low, high = track.centre.min(axis=0) - 150, track.centre.max(axis=0) + 150
-        hiding = Hiding([(e.drawn.vertices, e.drawn.triangles) for e in entities if e.name in HIDES], low, high)
-        area = pit_area(track)
-        away = barrier_distances(track, STREET_BARRIER_M if THEMES[track.name].street else BARRIER_M)
-        return TvCameras(track, self.view.height, away, hiding, (lambda p: area.covers(p, 2.0)) if area else None)
 
     def _outfit(self) -> None:
         """What the chosen quality has."""
@@ -76,6 +76,7 @@ class Stage:
 
     def after_step(self) -> None:
         self.safety_car.after_step()
+        self.recovery.after_step()
 
     def shot(self, pose, dt: float) -> cameras.Shot:
         """From a television camera or the helicopter, of the followed car."""
@@ -101,6 +102,7 @@ class Stage:
         self.safety_car.draw(blend, dt)
         self._light_start()
         shot, followed = self.view.shot, pose[self.view.followed]
+        pose = self.recovery.draw(pose, blend)
         eye, target = np.array(shot.position), np.array([followed[0], followed[2], followed[1]])
         down, turn = np.radians(shot.rotation[:2])
         way = np.array([np.sin(turn) * np.cos(down), -np.sin(down), np.cos(turn) * np.cos(down)])

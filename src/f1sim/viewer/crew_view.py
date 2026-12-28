@@ -5,7 +5,7 @@ from functools import lru_cache
 
 import numpy as np
 from panda3d.core import GeomNode, GeomTriangles, NodePath
-from ursina import Entity
+from ursina import Entity, destroy
 
 from f1sim.race.pit_crew import WHEELS  # noqa: F401  (the order of the wheels below)
 from f1sim.race.stop_log import in_words
@@ -17,6 +17,8 @@ from .crew_figures import bodies
 from .crew_motion import STEP_S, car_lift, ease, stances, walking_in, wheels
 from .pages import COMPOUND_NAMES
 from .pit_area import pit_area
+from .pit_clock import PitClock, of_record
+from .pit_lights import PitLights
 from .stop_replay import Crew, StopRecorder
 from .widgets import make_geom
 
@@ -25,6 +27,7 @@ WALK_S = 3.5              # between the garage and the places
 SLOW_MOTION = 0.5
 CAMERA_M = (9.5, 5.0, 4.6)  # ahead of the box, towards the lane, up
 CAMERA_FOV, AIM_UP_M = 48.0, 0.5
+FILMED_S = 1.6, 1.2        # before and after a stop that the camera at the box has the car
 
 
 @lru_cache(maxsize=16)
@@ -82,6 +85,8 @@ class CrewView:
         self.view, self.film = view, StopRecorder(view.session.race)
         self.shown: list[Crew] = []
         self.area = pit_area(view.track)
+        self.clock = PitClock(view.session.race, view.session.control.penalties)
+        self.lights = PitLights(self.area, view.sim.roads[0]) if self.area else None
         self._teams: dict[int, _Team] = {}
         self._changing: set[int] = set()
         self._clip, self._at, self._turn = None, 0.0, 0
@@ -92,6 +97,7 @@ class CrewView:
 
     def after_step(self, poses) -> None:
         self.film.after_step(poses)
+        self.clock.after_step()
 
     # ---------------------------------------------------------------- replay
 
@@ -125,6 +131,18 @@ class CrewView:
         self.view.draw_cars(clip.poses[k] + blend * (clip.poses[k + 1] - clip.poses[k]), clip.compounds[k])
         self.view.point(self._shot(int(self.view.session.race.pits._box(clip.record.car))))
         self.draw(clip.crews[k], blend * (clip.times[k + 1] - clip.times[k]))
+        self.view.hud.pit.show(of_record(clip.record, t))
+
+    def shot_of(self, car: int) -> Shot | None:
+        """From the camera at the box, while this car stands there, comes to it or leaves it."""
+        crew = next((crew for crew in self.film.now if crew.car == car), None)
+        return self._shot(crew.box) if crew and self.area and -FILMED_S[0] < crew.t < crew.work.total + FILMED_S[1] else None
+
+    def remove(self) -> None:
+        """The crews came during the race, so the circuit does not know them."""
+        for team in self._teams.values():
+            destroy(team.root)
+        self._teams.clear()
 
     def _shot(self, box: int) -> Shot:
         area, (ahead, aside, up) = self.area, CAMERA_M
@@ -157,6 +175,7 @@ class CrewView:
             if new or k == 0 or k == 1 + self._turn % max(len(self.shown) - 1, 1) or self._teams[crew.box].root.isHidden():
                 self._teams[crew.box].show(crew)
         self._turn += 1
+        self.lights.show({crew.box: crew.t >= crew.work.green and not crew.held for crew in self.shown})
         self._lift_cars()
 
     @staticmethod

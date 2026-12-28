@@ -52,6 +52,11 @@ class Hiding:
             inside = (cell >= 0).all(axis=1) & (cell < self.top.shape).all(axis=1)
             np.maximum.at(self.top, tuple(cell[inside].T), spots[inside, 1])
 
+    def height(self, points: np.ndarray) -> np.ndarray:
+        """Of what stands at points (N, 2); -inf where nothing does."""
+        cell = ((points - self.low) / CELL_M).astype(int).clip(0, np.array(self.top.shape) - 1)
+        return self.top[tuple(cell.T)]
+
     def sees(self, eye: np.ndarray, targets: np.ndarray, spare: float = 6.0) -> np.ndarray:
         """Whether each of `targets` (N, 3), as (x, up, y), is in sight from `eye`. Things within `spare` metres of either end
         do not count: the eye's own barrier and the car's own road."""

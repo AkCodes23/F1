@@ -36,9 +36,10 @@ class Row(NamedTuple):
     drs: bool = False
     penalty: str = ""
     flat: tuple[str, ...] = ()   # punctured tyres: fl, fr, rl, rr
+    box: str = ""                # s at its box, while it is in the pit lane
 
 
-BOARD = ("code", "ahead", "last", "best", "age", "fastest", "drs", "penalty", "flat")
+BOARD = ("code", "ahead", "last", "best", "age", "fastest", "drs", "penalty", "flat", "box")
 COLUMNS = {"interval": "INTERVAL", "leader": "LEADER", "last": "LAST LAP", "best": "BEST LAP", "stops": "LAPS / STOPS"}   # one at a time
 NEXT_COLUMN = dict(zip(COLUMNS, [*list(COLUMNS)[1:], next(iter(COLUMNS))]))
 WORDS = {PIT: "IN PIT", OUT: "OUT"}
@@ -48,7 +49,7 @@ NUMBERED = "Rules "        # drivers without a name of their own
 def cell(row: Row, view: str) -> str:
     """What the column of a view says about a car."""
     if row.status in WORDS:
-        return WORDS[row.status]
+        return f"BOX {row.box}" if row.box and row.status == PIT else WORDS[row.status]
     return {"interval": row.ahead.capitalize(), "leader": row.gap.removesuffix(" s").capitalize(), "last": row.last, "best": row.best,
             "stops": f"{row.age} / {row.stops}"}[view]
 

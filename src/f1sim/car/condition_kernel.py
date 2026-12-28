@@ -83,9 +83,9 @@ def s_curve(x):
 
 
 @compiled
-def tyre_grip(surface, core, wear, grain, kind, p):
+def tyre_grip(surface, core, wear, grain, kind, axle, p):
     temp = p.surface_weight * surface + (1.0 - p.surface_weight) * core
-    error = temp - p.ideal_temp[kind]
+    error = temp - p.ideal_temp[kind] - p.ideal_shift[axle]
     heat = p.temp_grip_floor + (1.0 - p.temp_grip_floor) / (1.0 + p.temp_sharpness * error * error)
     ratio = wear / p.cliff_wear
     ratio8 = ((ratio * ratio) ** 2) ** 2
@@ -102,15 +102,21 @@ def brake_torque(temp, p):
 
 
 @compiled
-def heat_tyre(surface, core, friction, airflow, wetness, axle, dt, p):
-    """One implicit step of the two lumps. It is stable for any time step and any power."""
+def flexing(speed, axle, p):
+    """W that an axle's tyres make inside themselves by rolling."""
+    return (p.flex_still[axle] + p.flex_air[axle] * speed * speed) * speed
+
+
+@compiled
+def heat_tyre(surface, core, friction, inside, airflow, wetness, axle, dt, p):
+    """One implicit step of the two lumps, `friction` and `inside` in W. It is stable for any time step and any power."""
     link = p.surface_core_conductance[axle]
     air = p.tyre_still_cooling[axle] + p.tyre_air_cooling[axle] * airflow
     road = p.tyre_road_conductance[axle] * (1.0 + p.water_cooling * wetness)
     a = p.surface_heat_capacity[axle] / dt
     b = p.core_heat_capacity[axle] / dt
     surface_in = a * surface + p.tyre_heat_share * friction + air * p.air_temp + road * p.road_temp
-    core_in = b * core
+    core_in = b * core + inside
     surface_sum = a + link + air + road
     core_sum = b + link
     det = surface_sum * core_sum - link * link
@@ -230,8 +236,8 @@ def refresh(c, s, o, table):
         o.ers_available[c] = 0.0
         return
     kind = s.compound[c]
-    o.grip_front[c] = tyre_grip(s.surface_front[c], s.core_front[c], s.wear_front[c], s.grain_front[c], kind, p)
-    o.grip_rear[c] = tyre_grip(s.surface_rear[c], s.core_rear[c], s.wear_rear[c], s.grain_rear[c], kind, p)
+    o.grip_front[c] = tyre_grip(s.surface_front[c], s.core_front[c], s.wear_front[c], s.grain_front[c], kind, 0, p)
+    o.grip_rear[c] = tyre_grip(s.surface_rear[c], s.core_rear[c], s.wear_rear[c], s.grain_rear[c], kind, 1, p)
     if p.ageing_rate[kind] > 0.0:  # a factor of its own: sim/wheels.py compares two tyres with `tyre_grip`
         o.grip_front[c] *= aged_grip(s.aged_front[c], p)
         o.grip_rear[c] *= aged_grip(s.aged_rear[c], p)
@@ -273,9 +279,9 @@ def step_car(c, dt, i, crossed, s, o, p):
         s.aged_front[c] = age_tyre(s.aged_front[c], s.surface_front[c], s.core_front[c], kind, dt, p)
         s.aged_rear[c] = age_tyre(s.aged_rear[c], s.surface_rear[c], s.core_rear[c], kind, dt, p)
     s.surface_front[c], s.core_front[c] = heat_tyre(
-        s.surface_front[c], s.core_front[c], slide_front, airflow, wetness, 0, dt, p)
+        s.surface_front[c], s.core_front[c], slide_front, flexing(speed, 0, p), airflow, wetness, 0, dt, p)
     s.surface_rear[c], s.core_rear[c] = heat_tyre(
-        s.surface_rear[c], s.core_rear[c], slide_rear, airflow, wetness, 1, dt, p)
+        s.surface_rear[c], s.core_rear[c], slide_rear, flexing(speed, 1, p), airflow, wetness, 1, dt, p)
     s.disc_front[c] = heat_disc(s.disc_front[c], brake_front, airflow, 0, dt, p)
     s.disc_rear[c] = heat_disc(s.disc_rear[c], brake_rear, airflow, 1, dt, p)
 

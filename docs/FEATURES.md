@@ -566,6 +566,7 @@ They read the simulation and never write to it: the same race with and without t
 | Track map: cars in team colours, sectors, pit lane, yellow flags, safety car | `viewer/track_map.py` | `O` | - |
 | Timing tower: one column, a click on its heading changes it (interval, leader, last lap, best lap, laps and stops); penalties still to be served in red | `viewer/tower.py`, `timing.py` | click | - |
 | Car damage: top view with every part in green, amber or red, and which tyre is flat | `viewer/car_panel.py`, `car_picture.py` | - | amber and red limits [E] |
+| Pit stop: clock, time in the lane, every wheel, tyres, places, and the lamps over the box | `viewer/pit_clock.py`, `pit_panel.py`, `pit_lights.py` | - | shape and place of the lamps [E] |
 | Your keys, on the right while you drive; a key lights up while it is held | `viewer/key_panel.py` | - | - |
 | Steering wheel: the display stays upright while the wheel turns; rev and flag lights, gear, speed, delta, lap, place, brake balance, battery, mode, DRS; pedals and tyres beside it; on board or while you drive | `viewer/cockpit.py` | `I` | every value is a telemetry channel; wheel turns 10 times as far as the front wheels [E]; lights end at 11,700 rpm, where the car changes up [M] |
 | Season: calendar and both tables, one JSON file, the FIA points of `race/points.py` [R] | `viewer/season_race.py`, `season_panel.py`; `--season [FILE]` | `Y` | - |

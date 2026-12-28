@@ -107,6 +107,8 @@ class RaceView(Entity):
     def _clear(self) -> None:
         self.hud.remove()
         self.stage.remove()
+        if self.crews:
+            self.crews.remove()
         inside = [e for e in scene.entities if any(e is p or e.has_ancestor(p) for p in self.parts)]
         for entity in reversed(inside):  # children first: the library does not remove them with their parent
             destroy(entity)
@@ -211,6 +213,7 @@ class RaceView(Entity):
         for model, values, compound in zip(self.cars, pose, compounds):
             model.fit(int(compound))
             model.pose(*values)
+            model.show()              # stage.py hides those that were taken away
 
     def _point_camera(self, pose, jumped: bool, dt: float) -> None:
         own = pose[self.followed, :6]
@@ -223,6 +226,8 @@ class RaceView(Entity):
             shot = cameras.for_window(cameras.chase(own, self.yaw), window.aspect_ratio)
         else:
             shot = self.stage.shot(pose, dt)
+            if self.view == cameras.TRACKSIDE and self.crews:
+                shot = self.crews.shot_of(self.followed) or shot
         self.point(shot)
 
     def point(self, shot: cameras.Shot) -> None:
@@ -291,6 +296,7 @@ class RaceView(Entity):
         points, zoom = cameras.on_screen(places, self.shot, window.aspect_ratio)
         if self.view == cameras.ONBOARD:
             points[self.followed, 2] = -1.0  # you sit in this one
+        points[self.stage.recovery.gone, 2] = -1.0
         return points, click, zoom
 
     def input(self, key: str) -> None:

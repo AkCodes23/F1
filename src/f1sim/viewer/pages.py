@@ -102,7 +102,7 @@ TYRES = Page("Tyres", (
     _axles("Wear", "axle_tyre_wear", 0, 100, "%"), _axles("Grip used", "axle_used", 0, 100, "%"),
 ), "Per axle: the Wheels page shows single tyres", "compound")
 WHEELS = Page("Wheels", (
-    _four("Surface", "tyre_temp", unit=" C"), _four("Wear", "tyre_wear", ".1f", "%"),
+    _four("Surface", "tyre_temp", unit=" C"), _four("Inside", "tyre_core", unit=" C"), _four("Wear", "tyre_wear", ".1f", "%"),
     _four("Psi", "tyre_pressure", ".1f"), _four("Load", "tyre_load", ".1f", " kN"),
     _four("Kerb strike", "kerb_strike", ".1f", " kN"), Figure("Roll taken in front", "{roll_front:.0f}%"),
     _four("Flat spots", "flat_spot", unit="%"), Figure("Shaking", "{flat_shake:.1f} g"),

@@ -98,6 +98,23 @@ at most 0.14, driving out -0.22). Two ideas were tried on whole ideal laps, corn
 What helps Sakhir makes Monza wrong. So the car stays as it is. Worst with measured widths: Melbourne 4,163 m (+36%), Sakhir 2,742 and 2,276 m; with estimated widths Baku 3,770 m (+85%),
 Singapore 3,058 m and Monaco 2,126 m, where the road edges are the first thing to check.
 
+**Where in the corner the error sits (2026-12-28).** Best qualifying laps of up to 14 cars on 22 circuits, every car lined up on its own slowest place, ours read at the same samples [M]:
+
+| Ours against real | 60 m before | 40 m before | Slowest place | 20 m after | 40 m after | 60 m after |
+|---|---|---|---|---|---|---|
+| below 85 km/h, 27 corners | +4.8% | +5.6% | +7.4% | -0.7% | -2.3% | -1.3% |
+| 85 to 130 km/h, 66 corners | +4.5% | +3.7% | +4.0% | -1.5% | -3.2% | -2.6% |
+| 130 to 190 km/h, 44 corners | +1.1% | +2.4% | +7.3% | +4.1% | +3.5% | +2.4% |
+
+- **Not simply too much grip:** below 130 km/h that would make our car too fast after the corner as well, and there it is too slow.
+- **Real cars turn earlier.** From the position feed (57 corners below 130 km/h), they do most of their turning about 15 m before the slowest place and then drive out almost straight. Our ideal line turns evenly around it.
+- **The feed is not to blame.** Its speed agrees with the distance between its positions within 1% in braking and driving (335 laps), so it is no wheel speed with slip in it; both clocks agree within 0.1 s.
+- **Tried: less traction while turning.** With 0.8 to 1.8 g of side load, real cars pull out with half to three quarters of our force (median), but the best tenth of them reaches ours. With such a limit
+  (exponent 1.4 in place of the friction circle's 2) the slowest speeds stayed: Sakhir +15.3 to +15.9%, Budapest +5.3 to +4.0%, and the way out became 4 to 9% too fast. Left out.
+- A line drawn through the positions themselves is too rough to drive on (laps 20 to 60% slower).
+
+So the open question is why the ideal line does not turn as early as real cars do. Until that is known, slow corners stay a known limit.
+
 ## Slow corners in Sakhir: not the road (2026-12-23)
 
 Question: does a wrong road make our car 5 to 27% too fast in the six slow corners there? Checked with the car that brakes with 0.74, against the median of the cars' best laps, a new racing line for
@@ -595,6 +612,66 @@ the values of round 2 on both circuits, not wings per circuit.
 3. Find how close a real driver comes to the ideal lap from something better than simulated drivers on one circuit.
 4. Judge pace on a circuit whose shape fits the real lap better than Spielberg's.
 
+## Heat of the tyres (2026-12-28)
+
+**The question.** On the race screen the tyre temperatures jumped. They were those of the tread surface. Does the simulated tread change too fast?
+
+**What a real tread does.** W. J. West, "Optimal tyre management for a Formula One car" (University of Pretoria), figure 3.11, shows the tread temperatures measured
+on a Formula 1 car over a lap of Catalunya [R]. Read off the figure and set against the simulated lap with the same speed profile, old and new model:
+
+| | Real | Before | Now |
+|---|---|---|---|
+| Swing within the lap, single tyres | 56 to 90 C | 27 to 57 C | 33 to 51 C |
+| Fastest rise | 16 to 42 C/s | 10 to 14 C/s | 17 to 21 C/s |
+| Mean of the four treads | 102 C | 119 C | 94 C |
+| Typical error, front left / front right / rear left / rear right | | 35 / 23 / 23 / 13 C | 18 / 9 / 13 / 15 C |
+| Swing of the inside | not measured | 9 C | 3 to 6 C |
+
+So the tread was not too fast but too slow, and too hot. The front left still peaks lower than the real one (115 against 158 C).
+
+**What was missing.** All heat came in through the tread, so the inside could never be warmer than the average tread. In real tyres it is: flexing heats a
+rolling tyre from inside. Now `flex_still` and `flex_air` do that, 1.2% of load times speed [E]. The heat capacities are those of the same source [R]; link and air cooling were
+fitted to the measured tread [F]. The cooling came out like that of a flat plate (12.6 and 18.0 against 13 and 17), which nothing had asked for.
+Second check, not used in the fit: along the straight of Baku the tread loses 28 C at the front left and 20 C at the front right; Pirelli recorded about 30 C [R, autosport.com].
+
+**Limits.** One lap of one older and lighter car on other tyres. Nobody measured its inside: the source worked it out too. Only `car/compounds.py` has the new heat; `f1` and `f1-2025` are unchanged.
+
+**What the screen shows.** The car panels show the inside now. The tread is on the telemetry pages (`tyre_temp_*`), next to the inside (`tyre_core_*`).
+
+**Each axle has its own best temperature.** With one ideal of 94 C for both, full races were slower: the front ran below it, the rear above it. In the measured car the front treads
+average 90 C and the rear ones 112 C, so the difference is real and the shared ideal was the error. `ideal_shift` moves the best grip to 87 C in front and 101 C at the rear, the averages of
+23 circuits (86.6 and 100.2) [E]. Pirelli's width of the window (3% at 15 C from the ideal) stays. One car alone at 97% of the grip with race fuel, s per lap:
+
+| | 0.2.17 | One ideal | Two |
+|---|---|---|---|
+| Spielberg | 70.7 | 71.6 | 70.8 |
+| Zandvoort | 75.9 | 76.5 | 76.0 |
+| Monza | 86.9 | 88.1 | 87.0 |
+| Suzuka | 96.3 | 96.8 | 95.7 |
+
+Silverstone and Melbourne stayed within 0.2 s of 0.2.17; the cool ones got faster, Montreal by 0.9 and Baku by 1.9 s. First laps: against laps 4 and 5 the second lap costs from -2.4 to +1.8 s on 11
+circuits, -0.2 on average; real fields lost 0.8 [M, OpenF1], but in traffic. Zandvoort and Baku warm up slower than the real cars, a wider window made Sakhir and Suzuka worse.
+
+**Wear on it.** The best temperature went from 101 to 94 C, the average over the circuits as before, and cold rubber starts to grain at the same kind of lap (`GRAIN_START_2025`).
+The road factors and pit plans were fitted again:
+
+| | Before | Now |
+|---|---|---|
+| Losses per lap of age, root mean square error of 42 tyres | 0.019 s | 0.017 s |
+| ... in the range over all ways to measure | 36 | 39 |
+| ... in the 95% range | 35 | 31 |
+| Error on a circuit left out of the fit | 0.033 s | 0.032 s |
+| Pace gaps in races in range, of 22 | 16 | 17 |
+| Best plan has as many stops as most cars made, of 19 dry races | 12 | 11 (Jeddah now two for one, Lusail one for two, Zandvoort right) |
+
+Several of the tyres that left the 95% range sit within 0.001 s of its edge. Neither column is clearly better, so this is a better account of heat, not of wear.
+
+**Tried and left out.** Other steps of wear between compounds (exponent 1.3 and 1.6), half and twice the share of ageing, ageing that doubles every 15 or 35 C: none
+came nearer to the 42 losses. Other grip steps between compounds put 24 of 32 gaps in range instead of 21, but only 21 on circuits left out of the fit. In races a C4 gains
+too little on a C3 (0.01 to 0.08 s where 0.3 to 0.7 were measured in Jeddah, Monza, Singapore and Yas Marina).
+
+**Practice gaps** are now judged on a new tyre that is warm, as after a slow lap out of the pits. From cold blankets the fresh rubber was gone before the tyre was warm.
+
 ## Tyre life (2026-12-22)
 
 **No cliff in the data.** Within the stints of 21 dry races (OpenF1, fuel taken out), the loss per lap fell with age for 15 of 42 tyres, rose for
@@ -732,6 +809,8 @@ Compared with the same driver's laps with more than 5 s of free road in the same
 - **What stays open:** strength and power trade off (0.13 with 0.8 and 0.17 with 0.95 fit as well). Wind and cars that drive beside the wake are in the
   real medians, while the fit has the cars in line in still air, so the pure tow is a little stronger. Below 0.6 s only few points say
   anything. Gains above 1 s behind may include battery that the attacker saved. For the 2026 car it is an estimate: it has not been measured.
+- **Closer than 0.6 s, looked at again (2026-12-28), nothing changed.** All 11 timing points above 270 km/h with the flap shut, 25 races, whole races drawn again for the 95% range [M]: 3.3 km/h (0.6 to 5.1) at
+  0.1 to 0.3 s, 1.8 (0.8 to 3.2) at 0.3 to 0.45 s, 1.5 (0.4 to 2.7) at 0.45 to 0.6 s, 1.6 (0.6 to 2.5) at 0.6 to 0.8 s. Our 2.7 at 0.45 s is inside, and many cars that close have already pulled out of the wake.
 - **Dirty air:** cars that follow are slower through slow points too (2 km/h at 1 s, 1 at 2.5 s), but a car stuck behind a slower one looks the
   same, so this was not used. The published losses at 10 m and 20 m stay; further back the loss equals that of the drag [P].
 
