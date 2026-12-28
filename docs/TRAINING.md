@@ -120,11 +120,11 @@ Measured on an RTX 5050 Laptop with a Ryzen 9 8940HX, 4 circuits in 4 processes,
 
 | Algorithm | Before | Now | Where the time goes now |
 | --- | --- | --- | --- |
-| PPO, 512 cars | under 14,800 (processor) | 31,300 (graphics card) | 53% learning, 32% simulation |
+| PPO, 512 cars | under 14,800 (processor) | about 30,000 (graphics card) | 53% learning, 32% simulation |
 | FastTD3, 1,024 cars | 17,100 | 26,500 | 94% learning |
-| FlashSAC, 1,024 cars | 12,300 | 15,400 | 94% learning |
+| FlashSAC, 1,024 cars | 12,300 | about 15,000 | 94% learning |
 
-More circuits need more processes (`--processes`); there are never more processes than circuits. The processes of the simulation load no learning library, which takes them from 855 to 240 MB each.
+More circuits need more processes (`--processes`); there are never more processes than circuits. The processes of the simulation load no learning library, which takes them from about 1,000 to 170 to 216 MB of reserved memory each on Windows. An exam during training takes about 8 s with one circuit in each process.
 
 ## Remote training on Modal
 
