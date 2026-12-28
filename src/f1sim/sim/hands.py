@@ -14,7 +14,7 @@ import numpy as np
 
 from f1sim.car.dynamic import AIR_DENSITY, COMBINED_CAP, GRAVITY
 
-from .dynamics import FORCE, pacejka
+from .dynamics import COND, FORCE, pacejka
 from .limit_plan import HOLDS_AT, limits_of
 
 
@@ -58,15 +58,24 @@ class SharpHands:
         sim, car, f = self.sim, self.sim.car, self.sim.force
         self._grip = trust * self._pressed(v, bend)
         self._across = v**2 * bend + GRAVITY * np.sin(sim._bank[sim.track_id, sim.near])
-        self._share = self._across / (self._look(0, v) * self._grip)
+        self._held = self._left_by_the_wake()
+        self._share = self._across / (self._look(0, v) * self._grip * self._held[0])
         braking = np.maximum(-sim.last_pedal, 0.0) * car.brake_force / sim.mass / car.rotating
         driving = np.maximum(sim.last_pedal, 0.0) * car.power / v / sim.mass / car.rotating
-        braked = COMBINED_CAP * np.minimum(braking / (self._look(2, v) * self._grip), 1.0)
+        braked = COMBINED_CAP * np.minimum(braking / (self._look(2, v) * self._grip * self._held.min(axis=0)), 1.0)
         driven = COMBINED_CAP * np.minimum(driving / (self._look(1, v) * self._grip), 1.0)
         ahead, behind = car.cg_to_front / car.wheelbase, 1 - car.cg_to_front / car.wheelbase
         moved = f[:, FORCE["ax"]] * car.cg_height / car.wheelbase * sim.mass   # N of load that braking brings forward
         self._front = self._look(0, v) * behind / self._look(6, v) * self._grip * np.sqrt(1 - braked**2) * _loaded(-moved, f[:, FORCE["load_front"]])
         self._rear = self._look(0, v) * ahead / self._look(5, v) * self._grip * np.sqrt(1 - np.maximum(braked, driven)**2) * _loaded(moved, f[:, FORCE["load_rear"]])
+
+    def _left_by_the_wake(self) -> np.ndarray:
+        """(front, rear): share of each axle's load, and so of its grip, that the air of a car ahead leaves. Exactly 1 in clean air."""
+        sim, car = self.sim, self.sim.car
+        press = self._limits.lift * car.mass * sim.v**2   # N of downforce in this air
+        load = np.maximum(sim.force[:, [FORCE["load_front"], FORCE["load_rear"]]].T, 1.0)
+        lost = press * np.array([car.aero_front * (1 - sim.cond[:, COND["lift_front"]]), (1 - car.aero_front) * (1 - sim.cond[:, COND["lift_rear"]])])
+        return load / (load + np.maximum(lost, 0.0))
 
     def returning(self, v, off, wrong) -> np.ndarray:
         """Curvature to add for a car `off` m to the left of its path that moves away from it at the angle `wrong` (rad)."""
@@ -103,10 +112,10 @@ class SharpHands:
         held = np.clip(np.minimum((p.ease_to - rear) / (p.ease_to - p.ease_from),
                                   (p.more_to - self._more) / (p.more_to - p.more_from)), 0.0, 1.0)
         busy = np.minimum(np.abs(self._share) * self._look(5, v), 1.0)
-        most = self._look(1, v) * self._grip * np.sqrt(1 - busy**2) * held * throttle * mass
+        most = self._look(1, v) * self._grip * self._held[1] * np.sqrt(1 - busy**2) * held * throttle * mass
         push = np.minimum(force, most) * v / car.power
         spare = np.sqrt(1 - np.minimum(np.abs(self._share), 1.0) ** 2)
-        hardest = self._look(2, v) * self._grip * np.maximum(spare, p.brake_kept) * mass
+        hardest = self._look(2, v) * self._grip * self._held.min(axis=0) * np.maximum(spare, p.brake_kept) * mass
         return np.where(force >= 0, push, np.maximum(force, -hardest) / (car.brake_force * brakes))
 
 
