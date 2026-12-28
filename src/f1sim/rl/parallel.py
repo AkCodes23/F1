@@ -21,6 +21,7 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor, nn
 
+from .recorded import Recorded, ready, set_rate
 from .replay import Replay
 
 ATOMS = 101
@@ -44,6 +45,7 @@ class Settings:
     critic_norm: bool = False    # layer normalisation in FastTD3's critics; only with --upgraded
     least_spread: float = 0.0    # an input counts as spread out at least this much; above 0 only with --bundle
     half: bool = False           # networks in 16-bit floats, on a graphics card
+    recorded: bool = False       # updates recorded once and repeated, on a graphics card (recorded.py)
 
     def __post_init__(self):
         if not 1 <= self.n_step < self.buffer_steps:
@@ -86,11 +88,12 @@ class ParallelAgent:
         self.actor, self.critic = (net.to(self.device) for net in self._networks())
         self.target = copy.deepcopy(self.critic).requires_grad_(False)
         self.updates, self.replay, self.steps = 0, None, 0
+        self._parts: dict[str, Recorded] = {}
         self.refill = 0          # steps of every car to gather before learning goes on, for a learner that was loaded
 
     def _halved(self):
         """Runs what is inside in 16-bit floats where that is quicker and safe (matrix products), if the settings say so."""
-        return torch.autocast(self.device.type, torch.bfloat16, enabled=self.settings.half)
+        return torch.autocast(self.device.type, torch.bfloat16, enabled=self.settings.half, cache_enabled=False)
 
     def _fused(self) -> dict:
         """One operation for all weights together, on a graphics card."""
@@ -111,12 +114,28 @@ class ParallelAgent:
         if self.replay is None or self.replay.filled < max(s.warmup_steps, self.refill):
             return
         share = s.final_rate_share + (1 - s.final_rate_share) * 0.5 * (1 + math.cos(math.pi * min(progress, 1.0)))
+        if self._recording and not self._parts:
+            for optimiser in self.optimisers:
+                ready(optimiser, self.device)
         for optimiser in self.optimisers:
-            for group in optimiser.param_groups:
-                group["lr"] = s.rate * share
+            set_rate(optimiser, s.rate * share)
         for _ in range(s.updates_per_step):
             self._update(self.replay.sample(s.batch), update_policy=self.updates % s.policy_delay == 0)
             self.updates += 1
+
+    @property
+    def _recording(self) -> bool:
+        return self.settings.recorded and self.device.type == "cuda"
+
+    def _do(self, part, *given: Tensor) -> None:
+        """One part of an update, a method that only works on what it is given and on the networks."""
+        if part.__name__ not in self._parts:
+            self._parts[part.__name__] = Recorded(part, self._recording)
+        self._parts[part.__name__](*given)
+
+    def _follow(self) -> None:
+        with torch.no_grad():
+            torch._foreach_lerp_(list(self.target.parameters()), list(self.critic.parameters()), self.settings.tau)
 
     def predict(self, obs, deterministic: bool = True):
         with torch.no_grad():
@@ -141,6 +160,7 @@ class ParallelAgent:
             getattr(self, name).load_state_dict(weights)
         for optimiser, kept in zip(self.optimisers, state["optimisers"], strict=True):
             optimiser.load_state_dict(kept)
+        self._parts = {}         # a recording would go on with the old memory of the optimisers
         self.updates, self.steps, self.refill = state["updates"], state["steps"], REFILL_STEPS
         self._load_own_state(state["own"])
 
@@ -310,20 +330,25 @@ class FlashSAC(ParallelAgent):
 
     def _update(self, batch, update_policy: bool) -> None:
         obs, action, reward, next_obs, discount = batch
-        s = self.settings
-        reward = reward / torch.maximum(torch.sqrt(self._var + 1e-8), self._largest / s.value_range[1])
-        actor_step, critic_step, temperature_step = self.optimisers
+        reward = reward / torch.maximum(torch.sqrt(self._var + 1e-8), self._largest / self.settings.value_range[1])
         if update_policy:
-            both, log_prob = self._sample(torch.cat([obs, next_obs]), True)
-            chosen, log_prob = both[: len(obs)], log_prob[: len(obs)]
-            self.critic.requires_grad_(False)
-            with self._halved():
-                guess = self.critic(torch.cat([obs, chosen], -1)[None], False)
-            value = (guess.softmax(-1) @ self.support).amin(0)
-            self._step(actor_step, (self.log_temperature.exp().detach() * log_prob - value).mean())
-            self.critic.requires_grad_(True)
-            self.actor.normalise()
-            self._step(temperature_step, self.log_temperature.exp() * (-log_prob.detach().mean() - self.target_entropy))
+            self._do(self._teach_actor, obs, next_obs)
+        self._do(self._teach_critic, obs, action, reward, next_obs, discount)
+
+    def _teach_actor(self, obs, next_obs) -> None:
+        actor_step, _, temperature_step = self.optimisers
+        both, log_prob = self._sample(torch.cat([obs, next_obs]), True)
+        chosen, log_prob = both[: len(obs)], log_prob[: len(obs)]
+        self.critic.requires_grad_(False)
+        with self._halved():
+            guess = self.critic(torch.cat([obs, chosen], -1)[None], False)
+        value = (guess.softmax(-1) @ self.support).amin(0)
+        self._step(actor_step, (self.log_temperature.exp().detach() * log_prob - value).mean())
+        self.critic.requires_grad_(True)
+        self.actor.normalise()
+        self._step(temperature_step, self.log_temperature.exp() * (-log_prob.detach().mean() - self.target_entropy))
+
+    def _teach_critic(self, obs, action, reward, next_obs, discount) -> None:
         with torch.no_grad():
             next_action, next_log_prob = self._sample(next_obs, False)
             pairs = torch.cat([torch.cat([obs, next_obs]), torch.cat([action, next_action])], -1)[None]
@@ -335,10 +360,9 @@ class FlashSAC(ParallelAgent):
         with self._halved():
             guess = self.critic(pairs, True)
         guess = guess[:, : len(obs)].log_softmax(-1)
-        self._step(critic_step, -(goal * guess).sum(-1).mean())
+        self._step(self.optimisers[1], -(goal * guess).sum(-1).mean())
         self.critic.normalise()
-        with torch.no_grad():
-            torch._foreach_lerp_(list(self.target.parameters()), list(self.critic.parameters()), s.tau)
+        self._follow()
 
 
 # ---------------------------------------------------------------- FastTD3
@@ -424,20 +448,23 @@ class FastTD3(ParallelAgent):
         return guesses.float().log_softmax(-1)
 
     def _update(self, batch, update_policy: bool) -> None:
-        obs, action, reward, next_obs, discount = batch
-        s = self.settings
+        self._do(self._teach_critic, *batch)
+        if update_policy:
+            self._do(self._teach_actor, batch[0])
+        self._do(self._follow)
+
+    def _teach_critic(self, obs, action, reward, next_obs, discount) -> None:
         with torch.no_grad():
             noise = (torch.randn_like(action) * self.TARGET_NOISE).clamp(-self.TARGET_CLIP, self.TARGET_CLIP)
             ahead = self._values(self.target, next_obs, (self._mean_action(next_obs) + noise).clamp(-1, 1))
             goal = project_returns(_of_lower_critic(ahead, self.support), reward, discount, self.support)
         self._step(self.optimisers[1], -(goal * self._values(self.critic, obs, action)).sum(-1).sum(0).mean())
-        if update_policy:
-            self.critic.requires_grad_(False)
-            value = (self._values(self.critic, obs, self._mean_action(obs)).exp() @ self.support).amin(0)
-            self._step(self.optimisers[0], -value.mean())
-            self.critic.requires_grad_(True)
-        with torch.no_grad():
-            torch._foreach_lerp_(list(self.target.parameters()), list(self.critic.parameters()), s.tau)
+
+    def _teach_actor(self, obs) -> None:
+        self.critic.requires_grad_(False)
+        value = (self._values(self.critic, obs, self._mean_action(obs)).exp() @ self.support).amin(0)
+        self._step(self.optimisers[0], -value.mean())
+        self.critic.requires_grad_(True)
 
 
 AGENTS = {"flashsac": FlashSAC, "fasttd3": FastTD3}

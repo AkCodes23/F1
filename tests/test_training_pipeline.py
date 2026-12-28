@@ -265,3 +265,41 @@ def test_the_course_does_not_start_before_the_inputs_are_final(tmp_path, monkeyp
     monkeypatch.setattr(course, "run", lambda *_: pytest.fail("a run was started"))
     with pytest.raises(SystemExit, match="not final"):
         course.main(["--algos", "ppo"])
+
+
+# ---------------------------------------------------------------- recorded learning steps
+
+
+@pytest.mark.parametrize("algo", ["ppo", "apprentice", "fasttd3", "flashsac"])
+def test_recorded_learning_steps_end_where_plain_ones_do(algo):
+    """On the processor nothing is recorded, so there the two must be equal."""
+    from f1sim.rl.speed import recording_check
+    apart, moved = recording_check(algo, "cuda" if torch.cuda.is_available() else "cpu")
+    assert moved > 1e-5 and apart <= (0.05 * moved if torch.cuda.is_available() else 0.0)
+
+
+def test_a_learning_rate_kept_on_the_card_can_change():
+    from f1sim.rl.recorded import ready, set_rate
+    weight = torch.nn.Parameter(torch.ones(3))
+    optimiser = torch.optim.Adam([weight])
+    set_rate(optimiser, 0.5)
+    assert optimiser.param_groups[0]["lr"] == 0.5
+    ready(optimiser, "cpu")
+    kept = optimiser.param_groups[0]["lr"]
+    set_rate(optimiser, 0.25)
+    assert kept is optimiser.param_groups[0]["lr"] and float(kept) == 0.25
+
+
+def test_the_lessons_go_on_counting_and_then_fade():
+    model = build("apprentice", F1VecEnv(["Spielberg"], 4), 0, float, "cpu", keep_lessons=2.0)
+    block = tuple(torch.rand(2000, n) for n in (model.observation_space.shape[0], 2, 1))
+    weights = {}
+    for progress in (0.1, 0.3, 0.6):
+        model._blocks, model._budget = [block], type("Clock", (), {"progress": progress})
+        lesson = model._lesson()
+        weights[progress] = float(lesson[2]) if lesson else 0.0
+    assert weights == pytest.approx({0.1: 2.0, 0.3: 1.0, 0.6: 0.0})
+    model._blocks, model._budget.progress = [block], 0.1
+    model._forgotten(*model._lesson()).backward()
+    assert any(p.grad is not None and p.grad.abs().sum() > 0 for p in model.policy.parameters())
+    assert model.train() is None

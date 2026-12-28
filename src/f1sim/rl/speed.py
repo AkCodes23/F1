@@ -72,7 +72,7 @@ class _Ask(BaseCallback):
 
 
 def measure(algo: str, tracks: list[str], car: str, device: str, processes: int, cars: int | None = None, seconds: float = 15.0,
-            plain: bool = False, half: bool | None = None, upgraded: bool = True) -> dict:
+            plain: bool = False, half: bool | None = None, upgraded: bool = True, recorded: bool = True) -> dict:
     """Milliseconds for each simulation step, by what they went to, and steps of cars a second."""
     torch.set_float32_matmul_precision("highest" if plain else "high")
     cars = cars or ALGORITHMS[algo][0]
@@ -85,10 +85,13 @@ def measure(algo: str, tracks: list[str], car: str, device: str, processes: int,
         if hasattr(model, "explore"):
             from .parallel import train
             model.settings = replace(model.settings, half=model.settings.half and not plain if half is None else half) if device == "cuda" else model.settings
+            model.settings = replace(model.settings, recorded=model.settings.recorded and recorded)
             for method, name in (("explore", "drive"), ("learn", "learn"), ("observe", "remember")):
                 clock.watch(model, method, name)
             train(model, env, clock)
         else:
+            if hasattr(model, "recorded"):
+                model.recorded = model.recorded and recorded
             if hasattr(model, "taught"):
                 model.taught = True
             clock.watch(model, "train", "learn")
@@ -100,6 +103,46 @@ def measure(algo: str, tracks: list[str], car: str, device: str, processes: int,
     each = 1e3 * cars / clock.steps
     return {"steps_per_s": clock.steps / clock.elapsed, "ms_per_step": clock.elapsed * each,
             **{name: spent * each for name, spent in clock.spent.items()}}
+
+
+def recording_check(algo: str, device: str) -> tuple[float, float]:
+    """(mean distance between the weights after recorded and after plain learning steps, mean distance that learning moved them).
+
+    Both start alike and learn from the same experience with the same random numbers."""
+    import numpy as np
+
+    from .env import F1VecEnv
+
+    cars, ends, updates = 64, [], 12
+    for recorded in (False, True):
+        torch.manual_seed(0)
+        env, rng = F1VecEnv(["Spielberg"], cars, seed=0), np.random.default_rng(0)
+        seen, acts = env.observation_space.shape[0], env.action_space.shape[0]
+        model = build(algo, env, 0, float, device, upgraded=True)
+        draw = lambda *size: rng.normal(size=size).astype(np.float32)
+        if hasattr(model, "explore"):
+            model.settings = replace(model.settings, recorded=recorded, batch=256, buffer_steps=100, warmup_steps=4)
+            nets = (model.actor, model.critic)
+            start = _weights(nets)
+            for step in range(updates):
+                done = (rng.random(cars) < 0.05).astype(np.float32)
+                model.observe(draw(cars, seen), np.tanh(draw(cars, acts)), draw(cars), draw(cars, seen), done, 0 * done)
+                model.learn(step / updates)
+        else:
+            model.recorded, model.target_kl, model.n_epochs, nets = recorded, None, 2, (model.policy,)
+            start = _weights(nets)
+            kept = model.rollout_buffer
+            for name in ("observations", "actions", "log_probs", "advantages", "returns"):
+                getattr(kept, name)[:] = draw(*getattr(kept, name).shape)
+            kept.log_probs -= 3.0
+            np.random.seed(0)
+            model.train()
+        ends.append(_weights(nets))
+    return float((ends[0] - ends[1]).abs().mean()), float((ends[0] - start).abs().mean())
+
+
+def _weights(nets) -> torch.Tensor:
+    return torch.cat([p.detach().flatten().cpu().double() for net in nets for p in net.parameters()])
 
 
 def exam_times(tracks: list[str], car: str, processes: int) -> dict[str, float]:
@@ -142,11 +185,18 @@ def main() -> None:
     parser.add_argument("--seconds", type=float, default=15.0)
     parser.add_argument("--plain", action="store_true", help="full 32-bit arithmetic")
     parser.add_argument("--half", choices=["on", "off"], help="16-bit networks for FastTD3 and FlashSAC, by themselves")
+    parser.add_argument("--recorded", choices=["on", "off"], default="on", help="learning steps as one piece of work (recorded.py)")
+    parser.add_argument("--check", action="store_true", help="whether recorded learning steps end with the weights of plain ones")
     parser.add_argument("--exams", action="store_true", help="time the exams instead, with the attack drill in those during training")
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
     gpu = torch.cuda.get_device_name() if torch.cuda.is_available() else "no graphics card"
     print(f"{os.cpu_count()} processors, {gpu}, torch {torch.__version__}, {len(args.tracks)} circuits", flush=True)
+    if args.check:
+        for algo, device in itertools.product(args.algos, args.device or ["cuda"]):
+            apart, moved = recording_check(algo, device)
+            print(f"{algo:11}{device:5} weights moved by {moved:.1e}, recorded and plain are {apart:.1e} apart (means)", flush=True)
+        return
     if args.exams:
         for processes in args.processes:
             found = exam_times(args.tracks, args.car, processes)
@@ -156,7 +206,7 @@ def main() -> None:
         usual = "cuda" if ALGORITHMS[algo][1] and torch.cuda.is_available() else "cpu"
         for device in args.device or [usual]:
             found = measure(algo, args.tracks, args.car, device, processes, cars, args.seconds, args.plain,
-                            None if args.half is None else args.half == "on")
+                            None if args.half is None else args.half == "on", recorded=args.recorded == "on")
             parts = "  ".join(f"{name} {value:.1f}" for name, value in found.items() if not name.endswith("per_s") and name != "ms_per_step")
             print(f"{algo:11}{device:5} {processes} processes {cars or ALGORITHMS[algo][0]:>5} cars{found['steps_per_s']:>10,.0f} steps/s "
                   f"{found['ms_per_step']:7.1f} ms a step: {parts}", flush=True)

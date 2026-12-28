@@ -98,6 +98,7 @@ uv run f1sim-evaluate runs/racing_many_ppo/best.zip --drills
 | `--gamma 0.995` | Looks about 10 s ahead instead of 5 s. |
 | `--least-spread 0.1` | With `--upgraded`: an input that hardly ever moved, such as a flag, is not blown up when it does. |
 | `--bundle` | The three above in one. Their effect on driving has not been tested yet, so try it against a run without. |
+| `--keep-lessons 1` | Apprentice only: what the rule driver taught goes on counting, less and less until half of the time. Not tested yet. |
 | `--extras weather flags` | Adds weather variation and race-control flag responses inside `Cockpit`. |
 
 ## Saved run directory layout
@@ -123,6 +124,8 @@ Measured on an RTX 5050 Laptop with a Ryzen 9 8940HX, 4 circuits in 4 processes,
 | PPO, 512 cars | under 14,800 (processor) | about 30,000 (graphics card) | 53% learning, 32% simulation |
 | FastTD3, 1,024 cars | 17,100 | 26,500 | 94% learning |
 | FlashSAC, 1,024 cars | 12,300 | about 15,000 | 94% learning |
+
+On a graphics card every learning step is recorded once and repeated as one piece of work (`src/f1sim/rl/recorded.py`), because a step is thousands of tiny operations. `python -m f1sim.rl.speed --check` compares the weights with those of plain steps, and `--recorded off` times it without.
 
 More circuits need more processes (`--processes`); there are never more processes than circuits. The processes of the simulation load no learning library, which takes them from about 1,000 to 170 to 216 MB of reserved memory each on Windows. An exam during training takes about 8 s with one circuit in each process.
 

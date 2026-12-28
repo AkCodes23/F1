@@ -237,6 +237,8 @@ def parse(arguments=None) -> argparse.Namespace:
                         "(average.py) and the learning rate falls to the same share")
     parser.add_argument("--gamma", type=float, default=GAMMA, help="how much a reward one step later counts")
     parser.add_argument("--least-spread", type=float, default=0.0, help="with --upgraded: an input counts as spread out at least this much")
+    parser.add_argument("--keep-lessons", type=float, default=0.0, metavar="WEIGHT", help="apprentice: its lessons go on counting this "
+                        "much in ordinary learning, less and less until half of the time")
     parser.add_argument("--bundle", action="store_true",
                         help=f"--steady --gamma {BUNDLE_GAMMA} --least-spread {LEAST_SPREAD} in one, to be tried against a run without")
     parser.add_argument("--most-contacts", type=float, metavar="MARK", help="with --racing: the best version is the one that attacks "
@@ -266,6 +268,8 @@ def parse(arguments=None) -> argparse.Namespace:
         parser.error("--grow takes two numbers from 0 to 1, the smaller one first")
     if args.most_contacts is not None and not args.racing:
         parser.error("--most-contacts belongs to --racing")
+    if args.keep_lessons and args.algo != "apprentice":
+        parser.error("--keep-lessons belongs to the apprentice")
     if args.bundle:
         if not args.upgraded:
             parser.error("--bundle builds on --upgraded")
@@ -340,7 +344,7 @@ def main() -> None:
     if saved and not same_run:
         budget.early = EARLY_S
     model = build(args.algo, env, args.seed, budget.decayed if args.decay else float, args.device, args.variant, args.upgraded,
-                  args.steady, args.gamma, args.least_spread)
+                  args.steady, args.gamma, args.least_spread, args.keep_lessons)
     if saved:
         load_learner(model, saved["learner"], same_run)
     if args.steady:

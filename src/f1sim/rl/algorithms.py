@@ -61,11 +61,13 @@ def model_class(algo: str):
 
 
 def build(algo: str, env, seed: int, decay, device: str, variant: str = "default", upgraded: bool = False,
-          steady: bool = False, gamma: float = GAMMA, least_spread: float = 0.0):
+          steady: bool = False, gamma: float = GAMMA, least_spread: float = 0.0,
+          keep_lessons: float = 0.0):
     """`decay(rate)` gives the learning-rate schedule. FlashSAC and FastTD3 bring their own.
     `upgraded`: the changes of upgrades.py, the same kinds for every algorithm. `steady`: their learning rates fall as far as
     those of the others. `gamma`: how far ahead a driver looks; at 20 steps a second 0.99 is about 5 s and 0.995 about 10 s.
-    `least_spread`: with `upgraded`, an input counts as spread out at least this much."""
+    `least_spread`: with `upgraded`, an input counts as spread out at least this much.
+    `keep_lessons`: see apprentice.py."""
     cls, change = model_class(algo), dict(VARIANTS[algo][variant])
     if upgraded and algo == "crossq":
         raise ValueError("CrossQ was dropped before the upgrades and has none")
@@ -79,6 +81,7 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
             settings = replace(settings, value_range=tuple((1 - GAMMA) / (1 - gamma) * v for v in settings.value_range))
         if steady:
             settings = replace(settings, final_rate_share=FINAL_RATE_SHARE)
+        settings = replace(settings, recorded=str(device).startswith("cuda"))
         if algo == "fasttd3" and str(device).startswith("cuda"):    # 9% faster there; FlashSAC gained 2%, no more than the noise
             settings = replace(settings, half=True)
         if "batch" in change:
@@ -96,9 +99,13 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
         shape |= {name: extra.pop(name) for name in ("features_extractor_class", "features_extractor_kwargs")}
         common |= extra
     if on_policy:
-        return cls(policy, n_steps=max(ROLLOUT // env.num_envs, SHORTEST), n_epochs=8, gamma=gamma, gae_lambda=0.95, clip_range=0.2, target_kl=0.03,
+        if algo == "apprentice":
+            change["keep_lessons"] = keep_lessons
+        model = cls(policy, n_steps=max(ROLLOUT // env.num_envs, SHORTEST), n_epochs=8, gamma=gamma, gae_lambda=0.95, clip_range=0.2, target_kl=0.03,
                    policy_kwargs=dict(activation_fn=torch.nn.ReLU, log_std_init=-0.7, **shape),
                    **{"batch_size": 2048, **change}, **common)
+        model.recorded = str(device).startswith("cuda")
+        return model
     if algo == "crossq":  # its default critics (1024 wide) managed only 8 updates a second on this computer
         if not change.pop("normalise", True):
             from sb3_contrib import CrossQ as cls
