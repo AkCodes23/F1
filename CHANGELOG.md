@@ -30,6 +30,24 @@ Still to come in this line:
 - More car engineering: aerodynamics, brakes and power unit.
 - The opt-in car physics of `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
 
+### [0.2.19] - 2026-12-28: a crane for cars that are out, a shorter safety car, pit stops with a clock
+
+#### Added
+- A car that is out of the race no longer stays on the road for the others to drive through. A lorry comes up beside the road, its crane lifts the car over the barrier onto the bed, and it drives away. By the time the race stops counting the car as an obstacle, 10 s after it is out, it hangs above the others. The way it is done and its times are estimates.
+- A panel for the stop of the car you follow or drive, as long as it is in the pit lane: how long it stands, how long it is in the lane, what is on every wheel and how long that wheel took, the old and the new tyres, and its place before and now. A line says what happens at this moment, such as "New wheels on", "Stuck nut, rear left", "Held, traffic in the lane" or how much of a penalty is left. The result stays for 6 s after the lane.
+- A red and a green lamp over every box. Red while the car has to stay, green when it may go. The driver sees them from the cockpit. Their shape and place are estimates.
+- The timing tower shows how long every car stood at its box, such as "BOX 2.3", while it is in the pit lane.
+
+#### Changed
+- The safety car waits at the pit exit until the leader is near, instead of driving on ahead for up to a lap. The leader then follows it for at least a lap and a half. In test races its period at Spielberg went from 4.9 laps to 3.0 (3.9 with lapped cars); Monza and Silverstone stay at 2 to 4. Real periods of 2023 to 2025 last 4 laps in the middle.
+- The trackside view films a stop from a camera at the box. The replay of a stop (K) shows the new panel too.
+- While you are in the pit lane the panel takes the place of your keys, since the car drives itself there.
+
+#### Fixed
+- Pit crews that had been at work stayed in the picture after a change of circuit.
+
+Races without a safety car are the same as before. The crane and the pit stop pictures only read the race.
+
 ### [0.2.17] - 2026-12-28: every circuit has its own asphalt grip
 
 #### Changed

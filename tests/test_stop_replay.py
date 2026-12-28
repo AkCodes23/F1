@@ -102,6 +102,14 @@ team = view.crews._teams[next(crew.box for crew in view.crews.shown if crew.car 
 places = [tuple(round(x, 2) for x in wheel.getPos()) for wheel in team._wheels]
 assert len(set(places)) == 8, places
 assert view.cars[0].getY() > view.now[0, 2] + 0.04
+crew = next(crew for crew in view.crews.shown if crew.car == 0)
+lamps = view.crews.lights._lamps
+assert view.hud.pit.visible and view.hud.pit.clock.text == f"{race.pits._stand[0]:.1f}"
+assert lamps[crew.box, "red"].visible and (crew.box, "green") not in lamps
+view.set_view("trackside")
+view.advance(0.0)
+assert view.shot == view.crews._shot(crew.box), "the camera at the box has it"
+view.set_view("chase")
 while not view.crews.film.clips:
     view.advance(0.05)
 assert not view.cars[0].wheels.isHidden()
@@ -111,8 +119,12 @@ assert view.crews.replaying
 for _ in range(60):
     view.advance(0.1)
 assert race.t == t and not view.hud.tower.visible, "the race waits"
-assert view.crews.shown
+assert view.crews.shown and view.hud.pit.visible
 view.input("escape")
 view.advance(0.0)
 assert view.hud.tower.visible and not view.crews.replaying and abs(view.cars[0].getX() - view.now[0, 0]) < 5
+teams = [team.root for team in view.crews._teams.values()]
+view.change_track("Monza")
+assert not view.hud.pit.visible
+assert teams and all(root.isEmpty() for root in teams), "no crew stays behind"
 """

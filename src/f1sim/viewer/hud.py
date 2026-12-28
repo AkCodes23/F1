@@ -15,7 +15,9 @@ from .driving import keys_held
 from .key_help import KeyHelp
 from .key_panel import GAP, KeyPanel
 from .keys import works
+from .pit_panel import PitPanel
 from .pitwall import TOP, PitWall
+from .pitwall import WIDTH as WALL_W
 from .season_panel import SeasonPanel
 from .session import HumanSession
 from .start_lights import signal
@@ -37,6 +39,7 @@ class Hud:
         self.tower = Tower(title, session.sim.n_cars, view.tints, view.look_from, tall=not hasattr(session, "tower"))
         self.driver, self.cockpit, self.swapped = DriverPanel(), Cockpit(getattr(session, "laps", None)), set()
         self.car = CarPanel() if hasattr(session, "race") else None
+        self.pit = PitPanel() if self.car else None
         self.map = TrackMap(view, view.tints)
         self.wall = PitWall(session.telemetry, session.labels, page, TOP + below)
         self.weather = WeatherMenu(self._pick_weather) if hasattr(session, "pick_weather") else None
@@ -91,12 +94,16 @@ class Hud:
         self.map.place(self.tower.y + self.tower.size[1] if self.tower.visible else style.EDGE, self.wall.visible or bool(self.car or self.keys), (shown.x, shown.y), screen_width())
 
     def _arrange_right(self) -> None:
-        """The car and the keys hang on the right wall, where the telemetry and the lamps of a start take their place."""
+        """The car and the keys hang on the right wall, where the telemetry and the lamps of a start take their place. A stop takes that of
+        the keys, since nobody drives by hand in the pit lane, and stands beside the telemetry."""
         free = not self.wall.visible
         if self.car:
             self.car.visible = free and not self.start.visible
+        if self.pit:
+            under = self.car.y + self.car.size[1] + GAP
+            self.pit.place(*((0.0, under) if free else (WALL_W + GAP, TOP)))
         if self.keys:
-            self.keys.visible = free and getattr(self.session, "at_the_wheel", True)
+            self.keys.visible = free and not (self.pit and self.pit.visible) and getattr(self.session, "at_the_wheel", True)
             self.keys.press(keys_held(held_keys))
 
     def change_driver(self) -> None:
@@ -142,7 +149,7 @@ class Hud:
     def panels(self) -> list[Panel]:
         """From the one on top to the one at the back."""
         return [self.loading, self.hint, self.radio, self.menu, self.help, self.season, *([self.weather] if self.weather else []), self.start, self.banner, self.bar, self.wall,
-                *(panel for panel in (self.car, self.keys) if panel),
+                *(panel for panel in (self.pit, self.car, self.keys) if panel),
                 self.cockpit, self.driver, self.map, self.tower]
 
     def refresh(self, force: bool = False) -> None:
@@ -167,6 +174,8 @@ class Hud:
         if start:       # in the same place, and it says the same in words
             self.banner.show("", "")
         self._show_driver()
+        if self.pit:
+            self.pit.show(view.crews.clock.of(view.followed))
         self.wall.refresh(view.followed, force)
         heard = session.radio_line(view.followed) if hasattr(session, "radio_line") else ""
         self.radio.show(f"Radio: {heard}" if heard else "")
