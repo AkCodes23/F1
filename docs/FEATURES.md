@@ -217,7 +217,7 @@ standing with its nose against a barrier stays there until the race retires it: 
 
 | Part | File | What it does | Where the numbers come from |
 |---|---|---|---|
-| Blue flags | `giving_way.py` | a lapped car leaves the line on a straight and eases off there | 1.2 s and 5 s [R]; three posts [E], no FIA paper read gives a number |
+| Blue flags | `giving_way.py` | a lapped car leaves the line on a straight and eases off there, down to 70% of its planned speed | 1.2 s and 5 s [R]; three posts [E], no FIA paper read gives a number |
 | Starts | `starts.py` | five lights, reaction, clutch; time 0 is lights out, so `race.t` starts below zero | lights, reaction, 0 to 100 km/h [R]; failed starts 5% [E] |
 | Slow stops | `slow_stops.py` | standing time drawn from 529 real stops below 7 s | [M] OpenF1; median 2.6 s |
 | Red flag | `red_flag.py` | back to the grid in order, new tyres, one lap back for lapped cars, standing start | procedure [R] 2025 Sporting Regulations 57 and 58; what triggers it, speeds and the 10 s wait [E] |
