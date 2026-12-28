@@ -84,7 +84,8 @@ def draw_track(road, n_cars: int | None = None, line=None) -> list[Entity]:
     height, _ = drawn_height(road)
     window.color = color.rgb(*look.horizon)
     backdrop = _backdrop(track, theme, look, parts["hills"].mesh, terrain.mean)
-    ground = of(to_entity(terrain.mesh), made_of.GROUND)
+    ground = of(to_entity(terrain.mesh, name="ground"), made_of.GROUND)
+    ground.height_at = terrain.at
     solid = [ground, *_ovals(terrain, parts["shadows"].mesh, look), *_runoff(terrain, parts["runoff"].mesh), _road(track, *edge_heights(track, height, road.bank)),
              *_track_paint(road, height, area, line)]
     for name in ("stands", "barriers", "roofs", "bridge", "landmarks", "masts"):

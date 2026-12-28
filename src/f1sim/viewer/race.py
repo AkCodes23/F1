@@ -211,6 +211,7 @@ class RaceView(Entity):
         for model, values, compound in zip(self.cars, pose, compounds):
             model.fit(int(compound))
             model.pose(*values)
+            model.show()              # stage.py hides those that were taken away
 
     def _point_camera(self, pose, jumped: bool, dt: float) -> None:
         own = pose[self.followed, :6]
@@ -291,6 +292,7 @@ class RaceView(Entity):
         points, zoom = cameras.on_screen(places, self.shot, window.aspect_ratio)
         if self.view == cameras.ONBOARD:
             points[self.followed, 2] = -1.0  # you sit in this one
+        points[self.stage.recovery.gone, 2] = -1.0
         return points, click, zoom
 
     def input(self, key: str) -> None:
