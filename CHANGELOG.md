@@ -5,7 +5,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 | Line | About | State |
 | --- | --- | --- |
 | [0.3.x](#03x-reinforcement-learning-planned) | Reinforcement learning: how the drivers learn | Planned, nothing done yet |
-| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.21` |
+| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Car frozen, `0.2.22` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every version from `0.2.0` on is a [published release](https://github.com/AkCodes23/F1/releases).
@@ -25,10 +25,27 @@ RL work that was done before stays listed under the version in which it happened
 
 ## 0.2.x: simulator and car
 
-Still to come in this line:
+The car is frozen since 0.2.22. Fixes to the race window and to races can still come in this line; changes to the car wait until the training of 0.3.x is done.
 
-- More car engineering: aerodynamics, brakes and power unit.
-- The opt-in car physics of `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
+### [0.2.22] - 2026-12-28: the car is frozen
+
+`f1-2025-calibrated` stays as it is from here on, so that every driver of 0.3.x trains on the same car. What it still gets wrong is on one page: [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md).
+
+#### Changed
+- DRS opens for a car within a second at the detection lines that the FIA drew in 2025, on all 23 circuits. They lie 45 to 1,900 m before the zone; until now a line was assumed 150 m before each. `f1-2025` and `f1-2026` keep the old lines.
+
+#### Fixed
+- Race drivers plan with the air of the circuit. They counted on the downforce of sea level everywhere, so in Mexico City, where the air is a quarter thinner, the 16 cars of a race left the track 350 to 800 times. In a test of 6 laps it was 30 times before and once now.
+- Behind another car, drivers brake with the grip its dirty air leaves them. Before, a car could drift wide while braking, put a wheel on the grass and spin alone: 10 times in 5 races at Imola and Melbourne, not once in 8 races now.
+- A lapped car that makes way no longer slows down to a stop when the leader stays behind it; it keeps 70% of its planned speed. In one race each at Spielberg, Catalunya and Budapest cars stopped five times like that before, not once now. The price: a leader loses 0.35 to 0.65 s for each lapped car, 0.15 s or less before.
+- A car that saves fuel and was held up before a corner drives on, where it used to roll to a stop.
+- After an overtaking move a car goes back to its line in time before it brakes, or takes the bend where it is. Before, it could arrive there while braking, half a metre wide, and spin. In a test on twelve circuits one car spun in 23 of 1,871 such moves before and in 6 now, at Imola in 9 before and none now. In the full races with seed 2, Imola lost 6 of 16 cars before and 2 now.
+- A race no longer ends in an error when a car asks for a pit stop in the very moment the safety car comes out.
+
+#### Checked
+- 69 full races, 23 circuits with three seeds each: 1,048 of 1,104 cars reached the flag, 94.9% (93.2%, 91.8% and 99.7% by seed). The aim was 92% with every seed; the second missed it by one car. 44 cars broke down, 12 went out through spins, punctures and contact. One seed breaks down the same car on nearly every circuit, so these are three draws of breakdowns, not 69.
+- Realism report: 355 single figures lie within their limits, 339 in 0.2.7; 208 outside, 219 then. No figure over all circuits got worse by more than its measuring error. Ideal laps are 1.5% faster than real qualifying on average, on no circuit but Zandvoort (3.4%) by more than 3%.
+- Close behind another car ours are 12 to 28 km/h faster at the fastest place of four circuits, real ones 14 to 27 km/h. So the car does not explain why it overtakes too rarely; that is work on the drivers (0.3.x).
 
 ### [0.2.21] - 2026-12-28: a sensitivity for the steering keys
 
