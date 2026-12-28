@@ -3,12 +3,15 @@ import numpy as np
 import pytest
 
 from f1sim.car.params import CARS
-from f1sim.car.race_car import race_car
+from f1sim.car.race_car import CORRECTED, race_car
+from f1sim.race.drivers import RaceDrivers
 from f1sim.race.easing import BACK_MPS, Held
+from f1sim.race.full_race import full_race
 from f1sim.race.paths import LEFT, LINE
 from f1sim.race.room import SIDE_ROOM_M, beside
 from f1sim.sim import practice
 from f1sim.sim.batch import BatchSim
+from f1sim.sim.dynamics import COND, FORCE
 from f1sim.sim.expert import ExpertDriver, plan_for, sharp_line
 from f1sim.sim.limit_plan import KEPT_M, edges, is_sharp
 from f1sim.sim.limits import metres_beyond
@@ -113,3 +116,36 @@ def test_the_line_goes_round_the_tightest_corners_and_not_across_their_inside(na
     from f1sim.sim.limit_plan import usable
     car = CARS["f1-2025-calibrated"]
     assert _least_room(usable(load_road(name, car), car).track, sharp_line(name, car)) > -0.5
+
+
+def in_a_wake(sim, front, rear):
+    sim.cond[:, COND["lift_front"]], sim.cond[:, COND["lift_rear"]] = front, rear
+
+
+def test_behind_another_car_he_asks_for_less_of_the_brakes_and_in_clean_air_for_exactly_as_much():
+    def pedal(front, rear):
+        sim = BatchSim(["Spielberg"], 1, CAR)
+        sim.place(0, s=0.0, speed=60.0)
+        sim.force[0, [FORCE["load_front"], FORCE["load_rear"]]] = 11000.0, 10000.0
+        in_a_wake(sim, front, rear)
+        hands, one, v = ExpertDriver(sim).hands, np.ones(1), np.array([60.0])
+        hands.look(v, np.array([0.003]), one)
+        hands.steer(v, np.array([0.003]))
+        assert (hands._held == 1.0).all() == (front == rear == 1.0)
+        return hands.pedal(v, np.array([-60.0]), 0 * one, one, one, one)[0]
+
+    clean, front, both = pedal(1.0, 1.0), pedal(0.85, 1.0), pedal(0.85, 0.80)
+    assert clean < front < 0 and front <= both < 0
+
+
+def test_he_brakes_into_a_bend_in_the_air_of_another_car_without_a_spin():
+    """Melbourne, s 1050: he asked for the brakes of clean air, the front tyres had nothing left to turn with, and a rear
+    wheel ran over the kerb onto the grass."""
+    race = full_race("Melbourne", 1, 58, CORRECTED)
+    drivers, sim, around = RaceDrivers(race, pace=np.ones(1), fast=True), race.sim, race._surround
+    race._surround = lambda: (around(), in_a_wake(sim, 0.85, 0.90))
+    worst = 0.0
+    while race.distance[0] < sim.tracks[0].length + 1400 and race.t < 200 and worst < 30:
+        race.step(drivers.act())
+        worst = max(worst, abs(np.degrees(sim.force[0, FORCE["slip_rear"]])))
+    assert worst < 12 and race.distance[0] > sim.tracks[0].length + 1300

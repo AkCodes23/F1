@@ -17,6 +17,7 @@ Everything here describes the current Python simulator and Ursina 3D viewer. Sta
 | --- | --- |
 | [FEATURES.md](FEATURES.md) | Detailed log of every realism feature, opt-in flag, and source mark (`[R]` real, `[M]` measured, `[P]` physics, `[F]` fitted, `[E]` estimate). |
 | [CALIBRATION.md](CALIBRATION.md) | How `f1-2025-calibrated` was checked and adjusted against 2023 to 2025 OpenF1 qualifying laps, including error tables and open weaknesses. |
+| [KNOWN_LIMITS.md](KNOWN_LIMITS.md) | Where the frozen car, its circuits and its races still differ from real ones. |
 | [REALISM_PLAN.md](REALISM_PLAN.md) | Original realism roadmap, acceptance rules, and subsystem ordering. |
 | [CLOUD_RL_PLAN_2026-12-21.md](CLOUD_RL_PLAN_2026-12-21.md) | Planned improvements for RL observations, rewards, unseen-circuit generalisation, and cloud GPU runs. |
 | [CAR_PHYSICS_ROADMAP_2026-12-21.md](CAR_PHYSICS_ROADMAP_2026-12-21.md) | Planned opt-in physics upgrades for aero, engine, brakes, tyres, chassis, suspension, transmission, and ERS. |

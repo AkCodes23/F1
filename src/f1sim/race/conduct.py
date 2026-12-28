@@ -10,6 +10,7 @@ import numpy as np
 from f1sim.car.setup import tuned
 from f1sim.sim.flat_spots import FlatSpots
 from f1sim.sim.garage import Garage
+from f1sim.sim.hands import in_this_air
 from f1sim.sim.own_plans import fit_plans
 from f1sim.sim.team_cars import TeamCars
 
@@ -50,7 +51,8 @@ class RacingDrivers(ObedientDrivers):
         teams, garage = (next((e for e in sim.effects if isinstance(e, kind)), None) for kind in (TeamCars, Garage))
         if teams is None:
             return
-        cars = [sim.car] * sim.n_cars if garage is None else [tuned(sim.car, setup) for setup in garage.setups]
+        car = in_this_air(sim)
+        cars = [car] * sim.n_cars if garage is None else [tuned(car, setup) for setup in garage.setups]
         fit_plans(self.expert, sim.roads[0], cars, teams.cars)
 
     def act(self) -> np.ndarray:

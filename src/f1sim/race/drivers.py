@@ -15,8 +15,8 @@ from f1sim.car.params import CARS
 from f1sim.sim.dynamics import FORCE
 from f1sim.sim.airflow import Airflow
 from f1sim.sim.expert import ExpertDriver
-from f1sim.sim.hands import LOOSE_REAR, felt_brakes, heavy
-from f1sim.sim.limit_plan import edges
+from f1sim.sim.hands import LOOSE_REAR, felt_brakes, heavy, in_this_air
+from f1sim.sim.limit_plan import edges, is_sharp
 from f1sim.sim.practice import World
 from f1sim.sim.weather import Sky
 
@@ -57,6 +57,8 @@ STOP_SHORT_M = 14.0        # room to steer round a stranded car when stopping be
 CREEP = 4.0                # m/s past it
 PARK = -4.0                # m/s^2 for a car that has broken down
 PACE_MEAN, PACE_SPREAD = 0.97, 0.015   # drivers' share of the expert's grip
+COASTS_FROM = 0.7          # share of the planned speed below which nobody lifts to save fuel; `f1-2025` still does [E]
+LINE_AIR_STEP = 0.05       # lines and practice, minutes of work each, are shared by days whose air differs by less [E]
 
 
 class RaceDrivers(PathChoice):
@@ -70,7 +72,8 @@ class RaceDrivers(PathChoice):
         n = race.sim.n_cars
         self._sky = next((e for e in race.sim.effects if isinstance(e, Sky)), None)
         self._levels = GRIP_LEVELS if self._sky is None and race.damage is None else WET_LEVELS
-        self.paths = paths_for(race.sim.names[0], race.sim.car, self._levels, fast, World.of(race.sim))
+        car = in_this_air(race.sim, LINE_AIR_STEP) if is_sharp(race.sim.car) else race.sim.car
+        self.paths = paths_for(race.sim.names[0], car, self._levels, fast, World.of(race.sim))
         self.felt = np.ones(n)  # share of the usual grip each driver counts on in this weather
         self.expert = ExpertDriver(race.sim, levels=self.paths.plans)
         self._dives = replace(self._style, commits_s=COMMITS * self._style.commits_s) if self.expert.hands else self._style
@@ -266,6 +269,8 @@ class RaceDrivers(PathChoice):
         here = np.searchsorted(plan.line.station_s, sim.s[c]) % len(plan.accel)
         v = max(sim.v[c], 1.0)
         if not self.saving.coasting(v, self._to_braking[self.expert.path[c]][here])[c]:
+            return np.inf
+        if self._closing is not None and v < COASTS_FROM * plan.speed[here]:   # held up before: it would roll to a stop on the road
             return np.inf
         return float(-sim.car.drag_force(v) / sim.car.mass - 9.81 * np.sin(plan.slope[here]))
 
