@@ -60,7 +60,7 @@ def test_evaluate_main_runs_racing_exam_when_racing(tmp_path, monkeypatch, capsy
             assert car == "f1-2025-calibrated" and tracks == ["Spielberg"]
 
         def measure(self, act):
-            return {"crash_rate": 0.1, "passes": 0.5, "contacts": 0.2,
+            return {"crash_rate": 0.1, "passes": 0.5, "contacts": 0.2, "starts": 2000,
                     "laps": [{"track": "Spielberg", "clean": True, "flying_s": 68.0, "reference_s": 63.97, "distance_laps": 2.0}]}
 
     monkeypatch.setattr(evaluate, "load_policy", fake_load)

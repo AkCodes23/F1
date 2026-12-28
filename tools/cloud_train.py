@@ -25,7 +25,7 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from f1sim.rl.algorithms import VARIANTS  # noqa: E402
-from f1sim.rl.tune import RACING_MANY_CIRCUITS, UNSEEN  # noqa: E402
+from f1sim.rl.tune import FINAL_EVALUATIONS, RACING_MANY_CIRCUITS, TUNING_EVALUATIONS, UNSEEN  # noqa: E402
 
 CLOUD_ALGOS: tuple[str, ...] = ("ppo", "apprentice", "sac", "tqc", "flashsac", "fasttd3")
 GPU_ALGOS: frozenset[str] = frozenset({"sac", "tqc", "flashsac", "fasttd3"})
@@ -36,8 +36,6 @@ UNSEEN_LOWER: frozenset[str] = frozenset(name.lower() for name in UNSEEN)
 
 DEFAULT_CAR = "f1-2025-calibrated"
 DEFAULT_FINAL_STAGE = "racing_aggressive"
-TUNING_EVALUATIONS = 15
-FINAL_EVALUATIONS = 40
 DEFAULT_PROCESSES = 8
 DEFAULT_SEEDS: tuple[int, ...] = (0, 1, 2)
 JOB_TIMEOUT_SECONDS = 3600

@@ -16,6 +16,8 @@ from .env import Episodes
 TIME_LIMIT_S = 400.0
 SELECTION_CARS, SELECTION_SEED = 48, 123  # used during training to pick the best version
 REPORT_CARS, REPORT_SEED = 240, 2026     # fresh starts for reported figures, so selection cannot flatter them
+# Among others: contacts in 128 starts vary from 0 to 0.21 for the very same driver. More cars cost little, as they share a simulation.
+RACE_SELECTION_STARTS, RACE_REPORT_STARTS = 384, 2000
 
 
 def _zero_schedule(_progress_remaining: float) -> float:
@@ -88,6 +90,8 @@ def main(argv=None) -> None:
     parser = argparse.ArgumentParser(description="Time a trained driver on one or more circuits.")
     parser.add_argument("model", type=Path, help="e.g. runs/all_ppo/best.zip")
     parser.add_argument("--tracks", nargs="*", metavar="TRACK")
+    parser.add_argument("--starts", type=int, default=RACE_REPORT_STARTS, help="of a driver trained in races: over all circuits together")
+    parser.add_argument("--seed", type=int, default=REPORT_SEED, help="of those starts")
     args = parser.parse_args(argv)
     config_path = args.model.parent / "config.json"
     config = json.loads(config_path.read_text()) if config_path.exists() else {}
@@ -104,15 +108,16 @@ def main(argv=None) -> None:
     if act.racing:
         from .exam import RaceExam
 
-        exam = RaceExam(tracks, car=car, seed=REPORT_SEED, cars=REPORT_CARS, extras=act.extras)
+        exam = RaceExam(tracks, car=car, seed=args.seed, cars=args.starts, extras=act.extras)
         result = exam.measure(act)
-        print(f"car: {car}  racing: True  crash rate: {result['crash_rate']:.0%}  "
-              f"passes/car/min: {result['passes']:.2f}  contacts/car/min: {result['contacts']:.2f}")
+        print(f"car: {car}  racing: True  starts: {result['starts']}  crash rate: {result['crash_rate']:.1%}  "
+              f"passes/car/min: {result['passes']:.3f}  contacts/car/min: {result['contacts']:.3f}")
         print(f"{'circuit':13}{'flying lap':>11}{'real pole':>11}{'ratio':>7}")
         for row in result["laps"]:
             pole, lap = row["reference_s"], row["flying_s"]
             shown = f"{lap:10.2f}s{pole:10.2f}s{lap / pole:7.2f}" if lap else f"{'off track at ' + format(row['distance_laps'], '.2f') + ' laps':>29}"
-            print(f"{row['track']:13}{shown}")
+            some = "" if row["clean"] or not lap else f"   only {row['clean_share']:.0%} of the cars got round"
+            print(f"{row['track']:13}{shown}{some}")
         return
     print(f"car: {car}")
     print(f"{'circuit':13}{'flying lap':>11}{'real pole':>11}{'ratio':>7}{'off-track rate':>16}")

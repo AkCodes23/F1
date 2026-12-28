@@ -24,6 +24,7 @@ from torch import Tensor, nn
 from .replay import Replay
 
 ATOMS = 101
+REFILL_STEPS = 100   # a loaded critic would fit itself to the first few samples of an almost empty memory [E]
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,8 @@ class Settings:
     value_range: tuple[float, float] = (-5.0, 5.0)
     n_step: int = 1              # steps of reward in a learning target; above 1 only with --upgraded
     critic_norm: bool = False    # layer normalisation in FastTD3's critics; only with --upgraded
+    least_spread: float = 0.0    # an input counts as spread out at least this much; above 0 only with --upgraded
+    half: bool = False           # networks in 16-bit floats, on a graphics card
 
     def __post_init__(self):
         if not 1 <= self.n_step < self.buffer_steps:
@@ -66,6 +69,11 @@ def _of_lower_critic(log_probs: Tensor, support: Tensor) -> Tensor:
     return log_probs[worst, torch.arange(len(worst), device=worst.device)]
 
 
+def _without_least_spread(state_dict: dict, prefix: str) -> None:
+    """Drivers saved before there was one had none."""
+    state_dict.setdefault(prefix + "least_var", torch.zeros(()))
+
+
 class ParallelAgent:
     """The parts both learners share: acting, replay, the learning-rate schedule and files."""
 
@@ -77,7 +85,16 @@ class ParallelAgent:
         self.support = torch.linspace(*self.settings.value_range, ATOMS, device=self.device)
         self.actor, self.critic = (net.to(self.device) for net in self._networks())
         self.target = copy.deepcopy(self.critic).requires_grad_(False)
-        self.updates, self.replay = 0, None
+        self.updates, self.replay, self.steps = 0, None, 0
+        self.refill = 0          # steps of every car to gather before learning goes on, for a learner that was loaded
+
+    def _halved(self):
+        """Runs what is inside in 16-bit floats where that is quicker and safe (matrix products), if the settings say so."""
+        return torch.autocast(self.device.type, torch.bfloat16, enabled=self.settings.half)
+
+    def _fused(self) -> dict:
+        """One operation for all weights together, on a graphics card."""
+        return {"fused": True} if self.device.type == "cuda" else {}
 
     def observe(self, obs, action, reward, next_obs, terminated, truncated) -> None:
         if self.replay is None:
@@ -91,7 +108,7 @@ class ParallelAgent:
     def learn(self, progress: float) -> None:
         """The updates that go with one simulation step. `progress` runs from 0 to 1 over the budget."""
         s = self.settings
-        if self.replay is None or self.replay.filled < s.warmup_steps:
+        if self.replay is None or self.replay.filled < max(s.warmup_steps, self.refill):
             return
         share = s.final_rate_share + (1 - s.final_rate_share) * 0.5 * (1 + math.cos(math.pi * min(progress, 1.0)))
         for optimiser in self.optimisers:
@@ -112,6 +129,27 @@ class ParallelAgent:
         partial = path.with_suffix(".partial")  # renamed when complete, so a viewer never reads half a file
         torch.save({"actor": self.actor.state_dict(), "sizes": (self.obs_size, self.action_size)}, partial)
         partial.replace(path)
+
+    def learner_state(self) -> dict:
+        """Everything that learning goes on from, except the replay memory, which is hundreds of megabytes and fills again."""
+        return {"nets": {name: getattr(self, name).state_dict() for name in ("actor", "critic", "target")},
+                "optimisers": [optimiser.state_dict() for optimiser in self.optimisers],
+                "updates": self.updates, "steps": self.steps, "own": self._own_state()}
+
+    def load_learner_state(self, state: dict) -> None:
+        for name, weights in state["nets"].items():
+            getattr(self, name).load_state_dict(weights)
+        for optimiser, kept in zip(self.optimisers, state["optimisers"], strict=True):
+            optimiser.load_state_dict(kept)
+        self.updates, self.steps, self.refill = state["updates"], state["steps"], REFILL_STEPS
+        self._load_own_state(state["own"])
+
+    def _own_state(self) -> dict:
+        """What only one of the two learners has."""
+        return {}
+
+    def _load_own_state(self, state: dict) -> None:
+        pass
 
     @classmethod
     def load(cls, path, device="cpu"):
@@ -139,7 +177,7 @@ class _UnitLinear(nn.Module):
         self.weight = nn.Parameter(torch.stack([nn.init.orthogonal_(torch.empty(outputs, inputs)) for _ in range(heads)]))
 
     def forward(self, x: Tensor) -> Tensor:  # (heads, batch, inputs)
-        return torch.bmm(x, self.weight.transpose(1, 2))
+        return torch.bmm(x, self.weight.transpose(1, 2)).float()  # what follows is normalised, which 16 bits are too few for
 
     def normalise(self) -> None:
         self.weight.copy_(F.normalize(self.weight, dim=-1, eps=1e-8))
@@ -148,12 +186,17 @@ class _UnitLinear(nn.Module):
 class _Norm(nn.Module):
     """Batch normalisation per head, with scale and shift kept at a fixed joint length."""
 
-    def __init__(self, heads: int, size: int, momentum: float = 0.01):
+    def __init__(self, heads: int, size: int, momentum: float = 0.01, least_spread: float = 0.0):
         super().__init__()
         self.scale, self.shift = nn.Parameter(torch.ones(heads, 1, size)), nn.Parameter(torch.zeros(heads, 1, size))
         self.register_buffer("mean", torch.zeros(heads, 1, size))
         self.register_buffer("var", torch.ones(heads, 1, size))
+        self.register_buffer("least_var", torch.tensor(float(least_spread) ** 2))
         self.momentum = momentum
+
+    def _load_from_state_dict(self, state_dict, prefix, *args) -> None:
+        _without_least_spread(state_dict, prefix)
+        super()._load_from_state_dict(state_dict, prefix, *args)
 
     def forward(self, x: Tensor, training: bool) -> Tensor:
         mean, var = self.mean, self.var
@@ -162,7 +205,7 @@ class _Norm(nn.Module):
             with torch.no_grad():
                 self.mean.lerp_(mean, self.momentum)
                 self.var.lerp_(var * x.shape[1] / (x.shape[1] - 1), self.momentum)
-        return (x - mean) * torch.rsqrt(var + 1e-5) * self.scale + self.shift
+        return (x - mean) * torch.rsqrt(torch.maximum(var, self.least_var) + 1e-5) * self.scale + self.shift
 
     def normalise(self) -> None:
         size = torch.sqrt((self.scale**2 + self.shift**2).sum(-1, keepdim=True) / self.scale.shape[-1] + 1e-8)
@@ -173,10 +216,11 @@ class _Norm(nn.Module):
 class _FlashNet(nn.Module):
     """Normalised input, residual blocks, RMS norm, linear output. One copy per head."""
 
-    def __init__(self, heads: int, inputs: int, hidden: int, outputs: int, blocks: int = 2, expansion: int = 4):
+    def __init__(self, heads: int, inputs: int, hidden: int, outputs: int, blocks: int = 2, expansion: int = 4,
+                 least_spread: float = 0.0):
         super().__init__()
         self.heads = heads
-        self.input_norm, self.embed = _Norm(heads, inputs), _UnitLinear(heads, inputs, hidden)
+        self.input_norm, self.embed = _Norm(heads, inputs, least_spread=least_spread), _UnitLinear(heads, inputs, hidden)
         self.blocks = nn.ModuleList(nn.ModuleList([
             _UnitLinear(heads, hidden, hidden * expansion), _Norm(heads, hidden * expansion),
             _UnitLinear(heads, hidden * expansion, hidden), _Norm(heads, hidden)]) for _ in range(blocks))
@@ -208,7 +252,7 @@ class FlashSAC(ParallelAgent):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.log_temperature = nn.Parameter(torch.tensor(math.log(0.01), device=self.device))
-        self.optimisers = [torch.optim.Adam(p, lr=self.settings.rate)
+        self.optimisers = [torch.optim.Adam(p, lr=self.settings.rate, **self._fused())
                            for p in (self.actor.parameters(), self.critic.parameters(), [self.log_temperature])]
         self.target_entropy = 0.5 * self.action_size * math.log(2 * math.pi * math.e * self.TARGET_STD**2)
         odds = torch.arange(1, self.REPEAT_MAX + 1, dtype=torch.float32) ** -2
@@ -217,11 +261,22 @@ class FlashSAC(ParallelAgent):
         self._count, self._mean, self._var = 0.0, 0.0, 1.0
 
     def _networks(self):
-        return (_FlashNet(1, self.obs_size, 128, 2 * self.action_size),
-                _FlashNet(2, self.obs_size + self.action_size, 256, ATOMS))
+        least = self.settings.least_spread
+        return (_FlashNet(1, self.obs_size, 128, 2 * self.action_size, least_spread=least),
+                _FlashNet(2, self.obs_size + self.action_size, 256, ATOMS, least_spread=least))
+
+    def _own_state(self) -> dict:
+        return {"log_temperature": self.log_temperature.detach(), "largest": self._largest, "count": self._count,
+                "mean": self._mean, "var": self._var}
+
+    def _load_own_state(self, state: dict) -> None:
+        with torch.no_grad():
+            self.log_temperature.copy_(state["log_temperature"])
+        self._largest, self._count, self._mean, self._var = (state[name] for name in ("largest", "count", "mean", "var"))
 
     def _policy(self, obs: Tensor, training: bool) -> tuple[Tensor, Tensor]:
-        mean, raw = self.actor(obs[None], training)[0].chunk(2, dim=-1)
+        with self._halved():
+            mean, raw = self.actor(obs[None], training)[0].chunk(2, dim=-1)
         low, high = self.LOG_STD
         return mean, torch.exp(low + (high - low) * 0.5 * (1 + torch.tanh(raw)))
 
@@ -262,7 +317,9 @@ class FlashSAC(ParallelAgent):
             both, log_prob = self._sample(torch.cat([obs, next_obs]), True)
             chosen, log_prob = both[: len(obs)], log_prob[: len(obs)]
             self.critic.requires_grad_(False)
-            value = (self.critic(torch.cat([obs, chosen], -1)[None], False).softmax(-1) @ self.support).amin(0)
+            with self._halved():
+                guess = self.critic(torch.cat([obs, chosen], -1)[None], False)
+            value = (guess.softmax(-1) @ self.support).amin(0)
             self._step(actor_step, (self.log_temperature.exp().detach() * log_prob - value).mean())
             self.critic.requires_grad_(True)
             self.actor.normalise()
@@ -270,10 +327,14 @@ class FlashSAC(ParallelAgent):
         with torch.no_grad():
             next_action, next_log_prob = self._sample(next_obs, False)
             pairs = torch.cat([torch.cat([obs, next_obs]), torch.cat([action, next_action])], -1)[None]
-            ahead = self.target(pairs, True)[:, len(obs):].log_softmax(-1)
+            with self._halved():
+                ahead = self.target(pairs, True)
+            ahead = ahead[:, len(obs):].log_softmax(-1)
             bonus = -(self.log_temperature.exp() * next_log_prob)[:, None]
             goal = project_returns(_of_lower_critic(ahead, self.support), reward, discount, self.support, bonus)
-        guess = self.critic(pairs, True)[:, : len(obs)].log_softmax(-1)
+        with self._halved():
+            guess = self.critic(pairs, True)
+        guess = guess[:, : len(obs)].log_softmax(-1)
         self._step(critic_step, -(goal * guess).sum(-1).mean())
         self.critic.normalise()
         with torch.no_grad():
@@ -292,7 +353,7 @@ def _mlp(inputs: int, sizes: tuple[int, ...], outputs: int, norm: bool = False) 
 class _Actor(nn.Module):
     """Policy together with the running normalisation of its inputs."""
 
-    def __init__(self, inputs: int, outputs: int):
+    def __init__(self, inputs: int, outputs: int, least_spread: float = 0.0):
         super().__init__()
         self.net = _mlp(inputs, (512, 256, 128), outputs)
         nn.init.normal_(self.net[-1].weight, std=0.01)
@@ -300,9 +361,14 @@ class _Actor(nn.Module):
         self.register_buffer("mean", torch.zeros(inputs))
         self.register_buffer("var", torch.ones(inputs))
         self.register_buffer("count", torch.tensor(1e-4))
+        self.register_buffer("least_var", torch.tensor(float(least_spread) ** 2))
+
+    def _load_from_state_dict(self, state_dict, prefix, *args) -> None:
+        _without_least_spread(state_dict, prefix)
+        super()._load_from_state_dict(state_dict, prefix, *args)
 
     def scaled(self, obs: Tensor) -> Tensor:
-        return (obs - self.mean) / torch.sqrt(self.var + 1e-4)
+        return (obs - self.mean) / torch.sqrt(torch.maximum(self.var, self.least_var) + 1e-4)
 
     def forward(self, obs: Tensor) -> Tensor:
         return torch.tanh(self.net(self.scaled(obs)))
@@ -324,17 +390,19 @@ class FastTD3(ParallelAgent):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.optimisers = [torch.optim.AdamW(net.parameters(), lr=self.settings.rate, weight_decay=0.1)
+        self.optimisers = [torch.optim.AdamW(net.parameters(), lr=self.settings.rate, weight_decay=0.1, **self._fused())
                            for net in (self.actor, self.critic)]
         self._std = None
 
     def _networks(self):
         sizes, norm = (1024, 512, 256), self.settings.critic_norm
         critic = nn.ModuleList(_mlp(self.obs_size + self.action_size, sizes, ATOMS, norm) for _ in range(2))
-        return _Actor(self.obs_size, self.action_size), critic
+        return _Actor(self.obs_size, self.action_size, self.settings.least_spread), critic
 
     def _mean_action(self, obs: Tensor) -> Tensor:
-        return self.actor(obs)
+        with self._halved():
+            raw = self.actor.net(self.actor.scaled(obs))
+        return torch.tanh(raw.float())
 
     @torch.no_grad()
     def explore(self, obs) -> np.ndarray:
@@ -351,19 +419,21 @@ class FastTD3(ParallelAgent):
 
     def _values(self, critics, obs: Tensor, action: Tensor) -> Tensor:
         pairs = torch.cat([self.actor.scaled(obs), action], -1)
-        return torch.stack([critic(pairs) for critic in critics]).log_softmax(-1)
+        with self._halved():
+            guesses = torch.stack([critic(pairs) for critic in critics])
+        return guesses.float().log_softmax(-1)
 
     def _update(self, batch, update_policy: bool) -> None:
         obs, action, reward, next_obs, discount = batch
         s = self.settings
         with torch.no_grad():
             noise = (torch.randn_like(action) * self.TARGET_NOISE).clamp(-self.TARGET_CLIP, self.TARGET_CLIP)
-            ahead = self._values(self.target, next_obs, (self.actor(next_obs) + noise).clamp(-1, 1))
+            ahead = self._values(self.target, next_obs, (self._mean_action(next_obs) + noise).clamp(-1, 1))
             goal = project_returns(_of_lower_critic(ahead, self.support), reward, discount, self.support)
         self._step(self.optimisers[1], -(goal * self._values(self.critic, obs, action)).sum(-1).sum(0).mean())
         if update_policy:
             self.critic.requires_grad_(False)
-            value = (self._values(self.critic, obs, self.actor(obs)).exp() @ self.support).amin(0)
+            value = (self._values(self.critic, obs, self._mean_action(obs)).exp() @ self.support).amin(0)
             self._step(self.optimisers[0], -value.mean())
             self.critic.requires_grad_(True)
         with torch.no_grad():
@@ -375,8 +445,8 @@ AGENTS = {"flashsac": FlashSAC, "fasttd3": FastTD3}
 
 def train(agent: ParallelAgent, env, keep_going) -> None:
     """Drive and learn until `keep_going(agent, steps)` says stop; it also reports progress 0..1."""
-    obs, steps = env.reset(), 0
-    while keep_going(agent, steps):
+    obs = env.reset()
+    while keep_going(agent, agent.steps):
         action = agent.explore(obs)
         env.step_async(action)
         agent.learn(keep_going.progress)  # while the circuits drive; it misses only the step in flight
@@ -385,4 +455,4 @@ def train(agent: ParallelAgent, env, keep_going) -> None:
         for c in np.flatnonzero(done):
             next_obs[c], truncated[c] = infos[c]["terminal_observation"], infos[c]["TimeLimit.truncated"]
         agent.observe(obs, action, reward, next_obs, done * (1 - truncated), truncated)
-        obs, steps = fresh, steps + len(done)
+        obs, agent.steps = fresh, agent.steps + len(done)

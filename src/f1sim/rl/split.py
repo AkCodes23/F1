@@ -122,12 +122,13 @@ class _Part:
 
         self._env.remember(load_policy(Path(path)))
 
-    def measure(self, path: str) -> dict:
+    def measure(self, path: str, seed: int | None) -> dict:
         from .evaluate import load_policy
         from .exam import RaceExam
 
         self._exam = self._exam or RaceExam(**self._exam_of)
-        return self._exam.measure(load_policy(Path(path)))
+        act = load_policy(Path(path))
+        return self._exam.measure(act) if seed is None else self._exam.race(act, seed)
 
 
 class SplitRacingVecEnv(F1VecEnv):
@@ -168,11 +169,12 @@ class SplitRacingVecEnv(F1VecEnv):
         """The model in this file drives some of the rivals from now on."""
         self._workers.ask("remember", [(str(path),)] * len(self._workers.made))
 
-    def measure_file(self, path) -> dict:
-        """What RaceExam.measure finds for a saved model, with the circuits side by side."""
-        parts = self._workers.ask("measure", [(str(path),)] * len(self._shares))
-        mean = {name: float(self._shares @ [part[name] for part in parts]) for name in parts[0] if name != "laps"}
-        return {**mean, "laps": [lap for part in parts for lap in part["laps"]]}
+    def measure_file(self, path, seed: int | None = None) -> dict:
+        """What RaceExam.measure finds for a saved model, with the circuits side by side. `seed`: only the races, from other starts."""
+        parts = self._workers.ask("measure", [(str(path), seed)] * len(self._shares))
+        found = {name: float(self._shares @ [part[name] for part in parts]) for name in parts[0] if name not in ("laps", "starts")}
+        found["starts"] = sum(part["starts"] for part in parts)
+        return found if seed is not None else {**found, "laps": [lap for part in parts for lap in part["laps"]]}
 
     def close(self) -> None:
         self._workers.close()

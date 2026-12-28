@@ -42,7 +42,7 @@ EXPERIMENTS: dict[str, list[str]] = {
     "racing_aggressive": ["--racing", "--upgraded", "--randomise", "--race-focus", "--car", "f1-2025-calibrated",
                           "--tracks", *RACING_MANY_CIRCUITS],
 }
-TUNING_EVALUATIONS, FINAL_EVALUATIONS = 15, 40
+TUNING_EVALUATIONS, FINAL_EVALUATIONS = 15, 20   # an exam takes the time of about 10 s of training for every circuit of a process
 
 
 def run_name(algo: str, variant: str) -> str:

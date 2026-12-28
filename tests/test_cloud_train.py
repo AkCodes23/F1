@@ -14,7 +14,7 @@ if str(TOOLS_DIR) not in sys.path:
 
 import cloud_train  # noqa: E402
 from f1sim.rl.algorithms import VARIANTS  # noqa: E402
-from f1sim.rl.tune import RACING_MANY_CIRCUITS, UNSEEN  # noqa: E402
+from f1sim.rl.tune import FINAL_EVALUATIONS, RACING_MANY_CIRCUITS, UNSEEN  # noqa: E402
 
 
 def test_cloud_algos_contains_six_active_and_excludes_crossq() -> None:
@@ -92,7 +92,7 @@ def test_final_jobs_creates_eighteen_and_respects_winners() -> None:
         assert args[args.index("--variant") + 1] == expected_variant
         assert args[args.index("--stage") + 1] == "final"
         assert args[args.index("--seed") + 1] == str(seed)
-        assert args[args.index("--evaluations") + 1] == "40"
+        assert args[args.index("--evaluations") + 1] == str(FINAL_EVALUATIONS)
         for flag in ("--upgraded", "--randomise", "--race-focus", "--decay", "--racing"):
             assert flag in args
 

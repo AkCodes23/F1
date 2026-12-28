@@ -1,0 +1,132 @@
+"""Where the time of a training goes, on this computer: a few seconds of every algorithm, nothing is kept.
+
+    python -m f1sim.rl.speed                                            the four algorithms of the plan, as they would train
+    python -m f1sim.rl.speed --algos ppo --device cpu cuda --processes 4 6
+    python -m f1sim.rl.speed --algos fasttd3 --plain                    without the quicker arithmetic of the graphics card
+
+"simulate" is the time the learner waits for the circuits, which drive by themselves while FastTD3 and FlashSAC learn.
+"""
+from __future__ import annotations
+
+import argparse
+import itertools
+import os
+import time
+from collections import defaultdict
+from dataclasses import replace
+
+import torch
+from stable_baselines3.common.callbacks import BaseCallback
+
+from .algorithms import ALGORITHMS, build
+from .split import SplitRacingVecEnv
+from .tune import RACING_CIRCUITS
+
+WARM_STEPS = 40     # of every car, before the clock starts
+
+
+class _Clock:
+    """Counts the time spent in named methods, and stops a training after some seconds."""
+
+    progress = 0.5
+
+    def __init__(self, seconds: float, on_gpu: bool):
+        self.spent, self._seconds, self._on_gpu = defaultdict(float), seconds, on_gpu
+        self._began = self._from = None
+        self.steps = 0
+        self.ready = lambda: True
+
+    def watch(self, thing, method: str, name: str) -> None:
+        work = getattr(thing, method)
+
+        def timed(*args, **kwargs):
+            began = time.perf_counter()
+            try:
+                return work(*args, **kwargs)
+            finally:
+                if self._on_gpu:
+                    torch.cuda.synchronize()     # or its work would count for whoever waits for it later
+                self.spent[name] += time.perf_counter() - began
+        setattr(thing, method, timed)
+
+    def __call__(self, _model, steps: int) -> bool:
+        if self._began is None:
+            if steps >= self._from_steps and self.ready():
+                self.spent.clear()
+                self._began, self._from = time.perf_counter(), steps
+            return True
+        self.steps, self.elapsed = steps - self._from, time.perf_counter() - self._began
+        return self.elapsed < self._seconds
+
+    def start_after(self, steps: int) -> None:
+        self._from_steps = steps
+
+
+class _Ask(BaseCallback):
+    def __init__(self, clock: _Clock):
+        super().__init__()
+        self._clock = clock
+
+    def _on_step(self) -> bool:
+        return self._clock(self.model, self.num_timesteps)
+
+
+def measure(algo: str, tracks: list[str], car: str, device: str, processes: int, cars: int | None = None, seconds: float = 15.0,
+            plain: bool = False, half: bool | None = None, upgraded: bool = True) -> dict:
+    """Milliseconds for each simulation step, by what they went to, and steps of cars a second."""
+    torch.set_float32_matmul_precision("highest" if plain else "high")
+    cars = cars or ALGORITHMS[algo][0]
+    env = SplitRacingVecEnv(tracks, cars, car, 0, processes)
+    try:
+        model = build(algo, env, 0, float, device, upgraded=upgraded)
+        clock = _Clock(seconds, device == "cuda")
+        clock.start_after(WARM_STEPS * cars)
+        clock.watch(env, "step_wait", "simulate")
+        if hasattr(model, "explore"):
+            from .parallel import train
+            model.settings = replace(model.settings, half=not plain if half is None else half) if device == "cuda" else model.settings
+            for method, name in (("explore", "drive"), ("learn", "learn"), ("observe", "remember")):
+                clock.watch(model, method, name)
+            train(model, env, clock)
+        else:
+            if hasattr(model, "taught"):
+                model.taught = True
+            clock.watch(model, "train", "learn")
+            clock.watch(model.policy, "forward", "drive")
+            clock.ready = lambda: model._n_updates > 0
+            model.learn(10**12, callback=_Ask(clock))
+    finally:
+        env.close()
+    each = 1e3 * cars / clock.steps
+    return {"steps_per_s": clock.steps / clock.elapsed, "ms_per_step": clock.elapsed * each,
+            **{name: spent * each for name, spent in clock.spent.items()}}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--algos", nargs="+", default=["ppo", "apprentice", "fasttd3", "flashsac"], choices=list(ALGORITHMS))
+    parser.add_argument("--tracks", nargs="+", default=list(RACING_CIRCUITS))
+    parser.add_argument("--car", default="f1-2025-calibrated")
+    parser.add_argument("--device", nargs="+", choices=["cpu", "cuda"], help="default: what a training would use")
+    parser.add_argument("--processes", nargs="+", type=int, default=[4])
+    parser.add_argument("--cars", nargs="+", type=int, help="default: what a training would use")
+    parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--seconds", type=float, default=15.0)
+    parser.add_argument("--plain", action="store_true", help="full 32-bit arithmetic")
+    parser.add_argument("--half", choices=["on", "off"], help="16-bit networks for FastTD3 and FlashSAC, by themselves")
+    args = parser.parse_args()
+    torch.set_num_threads(args.threads)
+    gpu = torch.cuda.get_device_name() if torch.cuda.is_available() else "no graphics card"
+    print(f"{os.cpu_count()} processors, {gpu}, torch {torch.__version__}, {len(args.tracks)} circuits", flush=True)
+    for algo, processes, cars in itertools.product(args.algos, args.processes, args.cars or [None]):
+        usual = "cuda" if ALGORITHMS[algo][1] and torch.cuda.is_available() else "cpu"
+        for device in args.device or [usual]:
+            found = measure(algo, args.tracks, args.car, device, processes, cars, args.seconds, args.plain,
+                            None if args.half is None else args.half == "on")
+            parts = "  ".join(f"{name} {value:.1f}" for name, value in found.items() if not name.endswith("per_s") and name != "ms_per_step")
+            print(f"{algo:11}{device:5} {processes} processes {cars or ALGORITHMS[algo][0]:>5} cars{found['steps_per_s']:>10,.0f} steps/s "
+                  f"{found['ms_per_step']:7.1f} ms a step: {parts}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

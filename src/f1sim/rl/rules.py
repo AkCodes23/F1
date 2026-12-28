@@ -39,12 +39,32 @@ class _QuickExpert(ExpertDriver):
         return at(under) + (level - under) * (at(under + 1) - at(under))
 
 
+class _Seats:
+    """Some cars of a BatchSim, for an ExpertDriver that drives only these: what it reads of each car is cut to them."""
+
+    PER_CAR = frozenset(("x", "y", "s", "v", "vy", "heading", "steer", "load", "force", "yaw_rate", "lateral", "near",
+                         "track_id", "last_pedal", "mass"))
+
+    def __init__(self, sim, cars: np.ndarray):
+        self._sim, self.cars, self.n_cars = sim, cars, len(cars)
+
+    def __getattr__(self, name: str):
+        value = getattr(self._sim, name)
+        return value[self.cars] if name in self.PER_CAR else value
+
+    def steer_limit(self) -> np.ndarray:
+        return self._sim.steer_limit()[self.cars]
+
+
 class RuleDriver:
     def __init__(self, field):
         """`field`: a RacingEpisodes (racing.py)."""
         levels = [[plan_for(field.sim.names[0], field.sim.car, grip, True, World.of(field.sim))] for grip in WET_LEVELS]
-        self._field, self._expert = field, _QuickExpert(field.sim, levels)
-        self._expert.releases_brakes = True
+        self._field, self._rivals = field, getattr(field, "_rivals", np.zeros(0, dtype=np.int64))
+        self._expert = _QuickExpert(field.sim, levels)
+        self._few = _QuickExpert(_Seats(field.sim, self._rivals), levels) if len(self._rivals) else None
+        for expert in filter(None, (self._expert, self._few)):
+            expert.releases_brakes = True
         self.pace = np.full(field.sim.n_cars, TAUGHT_PACE)
         self._shown = None
 
@@ -58,14 +78,28 @@ class RuleDriver:
         shown, self._shown = self._shown, None
         return self.drive() if shown is None else shown
 
-    def drive(self) -> np.ndarray:
-        out, expert = self._field.sim.condition.outputs, self._expert
+    def forget(self) -> None:
+        """An answer shown before belongs to the old places of the cars."""
+        self._shown = None
+
+    def for_rivals(self) -> np.ndarray:
+        """What the call gives for the cars that the rules really drive. The learners' cars are left out, which are most of
+        the work, unless they were just shown."""
+        shown, self._shown = self._shown, None
+        return self.drive(self._rivals) if shown is None else shown[self._rivals]
+
+    def drive(self, cars: np.ndarray | None = None) -> np.ndarray:
+        """`cars`: None for all of them, or the rivals."""
+        expert = self._expert if cars is None else self._few
+        cars = slice(None) if cars is None else cars
+        out = self._field.sim.condition.outputs
         grip = self.pace * np.minimum(np.minimum(out.grip_front, out.grip_rear), 1.0)
         if self._field.days is not None:  # water counts; a few marbles do not
             grip = grip * self._field.sky.grip_at_speed(self._field.sim, 0.0)
+        grip = grip[cars]
         expert.trust[:] = grip
         expert.level = np.interp(-grip * WET_LEVELS[0], -np.array(WET_LEVELS), np.arange(len(WET_LEVELS)))
-        expert.most_accel = np.minimum(self._following(), self._allowed())
+        expert.most_accel = np.minimum(self._following(), self._allowed())[cars]
         return expert.act()
 
     def _allowed(self) -> np.ndarray:

@@ -8,6 +8,7 @@ Every algorithm gets the same kinds of change, so the comparison stays even:
   "Overestimation, Overfitting, and Plasticity in Actor-Critic"; Seo et al. 2025, FastSAC.)
 - Off-policy learners use 3-step returns (SAC, TQC, FastTD3, FlashSAC). PPO and the Apprentice already look many
   steps ahead through their advantage estimate (GAE, lambda 0.95).
+- An input counts as spread out by at least LEAST_SPREAD, for every algorithm.
 Without `--upgraded`, every result is bit-identical to before.
 """
 from __future__ import annotations
@@ -23,6 +24,7 @@ from stable_baselines3.sac.policies import SACPolicy
 from torch import nn
 
 N_STEP = 3          # steps of reward before the critic's own guess takes over
+LEAST_SPREAD = 0.1  # inputs are made to be about -1..1; one that never moved must not be blown up when it does (a flag, rain) [E]
 INPUT_CLIP = 10.0   # spreads from the mean beyond which an input counts no further
 EPSILON = 1e-4
 
@@ -39,9 +41,14 @@ class RunningNorm(BaseFeaturesExtractor):
         self.register_buffer("running_mean", torch.zeros(size))
         self.register_buffer("running_var", torch.ones(size))
         self.register_buffer("running_count", torch.tensor(EPSILON))
+        self.register_buffer("running_least", torch.tensor(LEAST_SPREAD**2))
+
+    def _load_from_state_dict(self, state_dict, prefix, *args) -> None:
+        state_dict.setdefault(prefix + "running_least", torch.zeros(()))  # drivers saved before there was one
+        super()._load_from_state_dict(state_dict, prefix, *args)
 
     def forward(self, obs: torch.Tensor) -> torch.Tensor:
-        scaled = (obs.flatten(1) - self.running_mean) / torch.sqrt(self.running_var + EPSILON)
+        scaled = (obs.flatten(1) - self.running_mean) / torch.sqrt(torch.maximum(self.running_var, self.running_least) + EPSILON)
         return scaled.clamp(-INPUT_CLIP, INPUT_CLIP)
 
     @torch.no_grad()
@@ -115,4 +122,4 @@ def stable_baselines_changes(algo: str, gamma: float) -> dict:
 
 def parallel_changes(algo: str) -> dict:
     """Changes to the Settings of FastTD3 and FlashSAC."""
-    return {"n_step": N_STEP, **({"critic_norm": True} if algo == "fasttd3" else {})}
+    return {"n_step": N_STEP, "least_spread": LEAST_SPREAD, **({"critic_norm": True} if algo == "fasttd3" else {})}

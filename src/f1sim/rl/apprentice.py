@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import numpy as np
 import torch
-from stable_baselines3 import PPO
 
+from .quick_ppo import QuickPPO
 from .upgrades import track_inputs
 
 BLOCK_STEPS = 128       # simulation steps between rounds of studying
@@ -21,13 +21,14 @@ OWN_STEERING = 0.9      # share of cars driven by the pupil at the end of the le
 WOBBLE = 0.1            # noise on the actions, so that lessons include getting back on the line
 
 
-class Apprentice(PPO):
+class Apprentice(QuickPPO):
     def __init__(self, *args, lesson_share: float = 0.1, log_std: float = -2.0, **kwargs):
         self.lesson_share, self.log_std = lesson_share, log_std
+        self.taught = False     # lessons are over
         super().__init__(*args, **kwargs)
 
-    def learn(self, total_timesteps, callback=None, **kwargs):
-        if not self.teach(callback.budget):
+    def learn(self, total_timesteps, callback=None, reset_num_timesteps=False, **kwargs):
+        if not self.taught and not self.teach(callback.budget):
             return self
         return super().learn(total_timesteps, callback, reset_num_timesteps=False, **kwargs)
 
@@ -52,6 +53,7 @@ class Apprentice(PPO):
             self._study(blocks, optimiser, rng)
         with torch.no_grad():
             self.policy.log_std.fill_(self.log_std)  # explore close to what it was taught
+        self.taught = True
         return True
 
     def _prepare(self, block, last_obs) -> tuple[torch.Tensor, ...]:

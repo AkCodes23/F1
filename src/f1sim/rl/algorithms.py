@@ -7,9 +7,11 @@ import torch
 
 NETWORK = [256, 256]
 LEARNING_RATE = 3e-4
+FINAL_RATE_SHARE = 0.05    # of the learning rate that is left at the end, where it falls
+GAMMA = 0.99
 OFF_POLICY_CARS = 64
 ROLLOUT, SHORTEST = 16_384, 32   # steps of all cars together between two rounds of learning; steps of each car at least
-SHARED = dict(buffer_size=400_000, batch_size=256, learning_starts=5_000, train_freq=1, gradient_steps=16, gamma=0.99)
+SHARED = dict(buffer_size=400_000, batch_size=256, learning_starts=5_000, train_freq=1, gradient_steps=16, gamma=GAMMA)
 # SAC and TQC: a graphics card learns from 4096 samples about as fast as from 256, so more cars can keep it busy.
 ON_GPU = {**SHARED, "batch_size": 4096, "gradient_steps": 2}
 
@@ -38,9 +40,12 @@ RATES = {"crossq": 1e-3}  # starting learning rate where it is not LEARNING_RATE
 
 
 def model_class(algo: str):
-    if algo in ("ppo", "sac"):
-        import stable_baselines3
-        return getattr(stable_baselines3, algo.upper())
+    if algo == "ppo":
+        from .quick_ppo import QuickPPO
+        return QuickPPO
+    if algo == "sac":
+        from stable_baselines3 import SAC
+        return SAC
     if algo == "tqc":
         from sb3_contrib import TQC
         return TQC
@@ -54,9 +59,11 @@ def model_class(algo: str):
     return AGENTS[algo]
 
 
-def build(algo: str, env, seed: int, decay, device: str, variant: str = "default", upgraded: bool = False):
+def build(algo: str, env, seed: int, decay, device: str, variant: str = "default", upgraded: bool = False,
+          steady: bool = False, gamma: float = GAMMA):
     """`decay(rate)` gives the learning-rate schedule. FlashSAC and FastTD3 bring their own.
-    `upgraded`: the changes of upgrades.py, the same kinds for every algorithm."""
+    `upgraded`: the changes of upgrades.py, the same kinds for every algorithm. `steady`: their learning rates fall as far as
+    those of the others. `gamma`: how far ahead a driver looks; at 20 steps a second 0.99 is about 5 s and 0.995 about 10 s."""
     cls, change = model_class(algo), dict(VARIANTS[algo][variant])
     if upgraded and algo == "crossq":
         raise ValueError("CrossQ was dropped before the upgrades and has none")
@@ -65,6 +72,13 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
         from .upgrades import parallel_changes
         settings = replace(cls.defaults, **parallel_changes(algo)) if upgraded else cls.defaults
         settings = replace(settings, cars=env.num_envs)  # the same unless --cars asks for fewer
+        settings = replace(settings, gamma=gamma)
+        if algo == "fasttd3" and gamma > GAMMA:   # what a driver can still win grows with how far ahead it looks; FlashSAC scales it
+            settings = replace(settings, value_range=tuple((1 - GAMMA) / (1 - gamma) * v for v in settings.value_range))
+        if steady:
+            settings = replace(settings, final_rate_share=FINAL_RATE_SHARE)
+        if str(device).startswith("cuda"):
+            settings = replace(settings, half=True)
         if "batch" in change:
             change["batch"] = int(settings.batch * change["batch"])
         return cls(env.observation_space.shape[0], env.action_space.shape[0], device, replace(settings, **change))
@@ -75,15 +89,15 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
     policy = "MlpPolicy"
     if upgraded:
         from .upgrades import stable_baselines_changes
-        extra = stable_baselines_changes(algo, SHARED["gamma"])
+        extra = stable_baselines_changes(algo, gamma)
         policy, shape["features_extractor_class"] = extra.pop("policy"), extra.pop("features_extractor_class")
         common |= extra
     if on_policy:
-        return cls(policy, n_steps=max(ROLLOUT // env.num_envs, SHORTEST), n_epochs=8, gamma=0.99, gae_lambda=0.95, clip_range=0.2, target_kl=0.03,
+        return cls(policy, n_steps=max(ROLLOUT // env.num_envs, SHORTEST), n_epochs=8, gamma=gamma, gae_lambda=0.95, clip_range=0.2, target_kl=0.03,
                    policy_kwargs=dict(activation_fn=torch.nn.ReLU, log_std_init=-0.7, **shape),
                    **{"batch_size": 2048, **change}, **common)
     if algo == "crossq":  # its default critics (1024 wide) managed only 8 updates a second on this computer
         if not change.pop("normalise", True):
             from sb3_contrib import CrossQ as cls
-        return cls("MlpPolicy", policy_kwargs=shape, **SHARED, **change, **common)
-    return cls(policy, tau=0.005, policy_kwargs=shape, **{**ON_GPU, **change}, **common)
+        return cls("MlpPolicy", policy_kwargs=shape, **{**SHARED, "gamma": gamma, **change}, **common)
+    return cls(policy, tau=0.005, policy_kwargs=shape, **{**ON_GPU, "gamma": gamma, **change}, **common)

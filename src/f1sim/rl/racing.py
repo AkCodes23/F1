@@ -103,8 +103,8 @@ class RacingEpisodes:
         self.solo_share, self.rewards_share = 0.0, 1.0  # see stages.py; as set here, all of it is racing
         self._from_grid, self._grid = np.zeros(n_cars // racers, dtype=np.int64) - 1, starting_grid(sim.tracks[0], GRID_FROM + racers)
         self.crashes = np.zeros(int(self._length[0] / BIN_M) + 1)
-        by_rules = np.arange(n_cars) % racers >= racers - rivals
-        self.mine, self._rivals = np.flatnonzero(~by_rules), np.flatnonzero(by_rules)
+        self._by_rules = np.arange(n_cars) % racers >= racers - rivals
+        self.mine, self._rivals = np.flatnonzero(~self._by_rules), np.flatnonzero(self._by_rules)
         self._row[self._rivals] = 1  # their times are not the learner's
         self.cockpit = Cockpit(sim, extras)
         self.days = Days(self.sky, rng) if "weather" in extras else None
@@ -156,7 +156,7 @@ class RacingEpisodes:
     def begin(self) -> None:
         """All races start anew now."""
         if self.rules:
-            self.rules()  # an answer shown before belongs to the old places
+            self.rules.forget()
         self._placed[:] = False
         self._new_race(np.arange(len(self.clock)))
         for c in range(self.sim.n_cars):
@@ -217,11 +217,11 @@ class RacingEpisodes:
         sim, given = self.sim, np.clip(actions, -1, 1)
         actions = np.zeros((sim.n_cars, action_size(self.cockpit.extras)))
         if self.rules:
-            actions[:, :2] = self.rules()
+            actions[self._rivals, :2] = self.rules.for_rivals()
         if (old := np.flatnonzero(self._by_past)).size:
             actions[old] = np.clip(self.past(self.observe(old)), -1, 1)
         actions[self.mine] = given
-        self.cockpit.switch(actions, np.flatnonzero(self._by_past | np.isin(np.arange(sim.n_cars), self.mine)))
+        self.cockpit.switch(actions, np.flatnonzero(self._by_past | ~self._by_rules))
         actions = actions[:, :2]
         if self.flags:
             self.flags.update()
@@ -233,6 +233,7 @@ class RacingEpisodes:
         self.steps += 1
         self.clock += 1
         self.stalled = np.where(gained < STALL_METRES, self.stalled + 1, 0)
+        after = self._gaps()
         terminated = lost(sim) | (self.stalled >= STALL_STEPS) | (severity > HARD_HIT)
         over = self.clock >= self.episode_steps
         if self.days and over[0]:  # the weather changes for all of them, so nobody is left on the wrong tyres
@@ -241,10 +242,10 @@ class RacingEpisodes:
         reward = (PROGRESS_REWARD * gained - CRASH_PENALTY * terminated - OFF_COST * sim.off
                   - STEER_CHANGE_COST * np.abs(actions[:, 0] - self.last_steer)
                   - CONTACT_COST * touch * np.where(self._touching, STILL_TOUCHING, 1.0) * np.where(ran_into, 1.0, 1 / 3)
-                  + self.rewards_share * (self._for_places(gaps) + self._for_time() - self._for_line() - WEAR_COST * self._more_wear()))
+                  + self.rewards_share * (self._for_places(gaps, after) + self._for_time() - self._for_line(after) - WEAR_COST * self._more_wear()))
         if self.race_focus:
             reward = (reward - PEDAL_CHANGE_COST * np.abs(actions[:, 1] - self.last_pedal)
-                      + self.rewards_share * self._for_racing(self._gaps(), touch))
+                      + self.rewards_share * self._for_racing(after, touch))
         if self.flags:
             reward -= self.flags.cost()
         self.last_steer = actions[:, 0].astype(float)
@@ -292,10 +293,10 @@ class RacingEpisodes:
             sim.relocate(c)
         return new.severity, slowed
 
-    def _for_places(self, before: np.ndarray) -> np.ndarray:
+    def _for_places(self, before: np.ndarray, after: np.ndarray | None = None) -> np.ndarray:
         """A pass counts once it was held (passing.py). Where passing is forbidden it costs at once, and none is won."""
         shape = (-1, self.racers)
-        seen = before, self._gaps(), self.sim.off.reshape(shape), self.present.reshape(shape)
+        seen = before, self._gaps() if after is None else after, self.sim.off.reshape(shape), self.present.reshape(shape)
         settled = self._passes.update(*seen).ravel()
         self.passes += np.maximum(settled, 0)
         if self.flags and (slow := self.flags.no_passing).any():
@@ -322,11 +323,11 @@ class RacingEpisodes:
         better = -0.5 * (np.clip(self.sections.to_best, -MOST_DELTA, MOST_DELTA) + np.clip(self.sections.to_last, -MOST_DELTA, MOST_DELTA))
         return DELTA_REWARD * np.where(done, better, 0.0)
 
-    def _for_line(self) -> np.ndarray:
+    def _for_line(self, gaps: np.ndarray | None = None) -> np.ndarray:
         sim = self.sim
         reach = ALONE_S * np.maximum(sim.v, 10.0).reshape(-1, self.racers, 1)
         others = ~np.eye(self.racers, dtype=bool)
-        alone = ~((np.abs(self._gaps()) < reach) & others).any(axis=2).ravel() | ~self.present
+        alone = ~((np.abs(self._gaps() if gaps is None else gaps) < reach) & others).any(axis=2).ravel() | ~self.present
         away = np.abs(sim.lateral - self._line[sim.near])
         return LINE_COST * alone * np.clip(away - LINE_FREE_M, 0.0, LINE_MOST_M)
 

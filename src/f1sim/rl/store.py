@@ -5,6 +5,7 @@
     progress.jsonl  every evaluation, so that the history survives without a copy of every version
     config.json     the settings it was started with
     manifest.json   where it stands now: steps, minutes, lap times, finished or not
+    *_learner.pt    what learning goes on from, for each of the two models: resume.py
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ import os
 import time
 from pathlib import Path
 
-MODELS = ("latest.zip", "best.zip")
+MODELS = ("latest.zip", "best.zip", "latest_learner.pt", "best_learner.pt")
 PATIENCE_S = 5.0  # Windows refuses to replace a file that the live window is reading at that moment
 
 
@@ -21,13 +22,13 @@ def keep_model(model, folder: Path, which: str) -> None:
     """Save as `latest` or `best`, never leaving a half-written file under that name."""
     fresh = Path(folder) / f"{which}_new"
     model.save(fresh)
-    _replace(fresh.with_name(fresh.name + ".zip"), Path(folder) / f"{which}.zip")
+    replace_file(fresh.with_name(fresh.name + ".zip"), Path(folder) / f"{which}.zip")
 
 
 def write_manifest(folder: Path, **state) -> None:
     fresh = Path(folder) / "manifest_new.json"
     fresh.write_text(json.dumps(state, indent=2))
-    _replace(fresh, Path(folder) / "manifest.json")
+    replace_file(fresh, Path(folder) / "manifest.json")
 
 
 def read_manifest(folder: Path) -> dict:
@@ -62,7 +63,8 @@ def forget_models(folder: Path) -> None:
         (Path(folder) / name).unlink(missing_ok=True)
 
 
-def _replace(fresh: Path, old: Path) -> None:
+def replace_file(fresh: Path, old: Path) -> None:
+    """`fresh` takes the place of `old` in one go, once nobody is reading it."""
     give_up = time.monotonic() + PATIENCE_S
     while True:
         try:

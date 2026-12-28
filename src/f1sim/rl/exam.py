@@ -11,17 +11,18 @@ from f1sim.car.params import CARS
 from f1sim.car.race_car import CORRECTED
 from f1sim.track.road import reference_lap
 
-from .evaluate import SELECTION_CARS, SELECTION_SEED, TIME_LIMIT_S
+from .evaluate import RACE_SELECTION_STARTS, SELECTION_SEED, TIME_LIMIT_S
 from .racing import RACERS, RacingEpisodes
 
 LAP_FUEL_KG, LAP_TYRE = 10.0, "medium"
 RACE_S = 60.0
+BESIDE_M = (0.0, -1.5, 1.5, 0.75)   # laps alone, side by side: one from each of these places, as one lap may be luck
 
 
 class RaceExam:
     """`measure(act)` gives what a training log keeps of one version. The simulations are built once and used again."""
 
-    def __init__(self, tracks: list[str], car: str = CORRECTED, seed: int = SELECTION_SEED, cars: int = SELECTION_CARS,
+    def __init__(self, tracks: list[str], car: str = CORRECTED, seed: int = SELECTION_SEED, cars: int = RACE_SELECTION_STARTS,
                  extras: tuple[str, ...] = (), first: int = 0, circuits: int | None = None):
         """`first`, `circuits`: the place of these circuits in an exam of so many, of which this is a part (split.py)."""
         self.tracks, self.car, self.seed, self._first = list(tracks), car, seed, first
@@ -29,42 +30,49 @@ class RaceExam:
         races = max(round(cars / (circuits or len(tracks)) / learners), 1)
         fresh = lambda: np.random.default_rng(seed)
         self._steps = int(RACE_S / 0.05)
-        self._alone = [RacingEpisodes(t, 1, fresh(), car, 10**9, racers=1, rivals=0, extras=extras) for t in tracks]
+        self._alone = [RacingEpisodes(t, len(BESIDE_M), fresh(), car, 10**9, racers=1, rivals=0, extras=extras) for t in tracks]
         self._fields = [RacingEpisodes(t, races * RACERS, fresh(), car, 10**9, extras=extras) for t in tracks]
 
     def measure(self, act) -> dict:
         return {**self.race(act), "laps": self.laps(act)}
 
     def laps(self, act) -> list[dict]:
-        """A standing and a flying lap on every circuit, alone on new tyres with little fuel."""
+        """A standing and a flying lap on every circuit, alone on new tyres with little fuel, by a few cars at once."""
+        tries = np.arange(len(BESIDE_M))
         for field in self._alone:
-            field.sim.fit(0, fuel=LAP_FUEL_KG, compound=LAP_TYRE)
-            field.sim.place(0, 0.0)
+            for c, beside in enumerate(BESIDE_M):
+                field.sim.fit(c, fuel=LAP_FUEL_KG, compound=LAP_TYRE)
+                field.sim.place(c, 0.0, beside)
             field.forget()
-            field.cockpit.usual(np.array([0]))
-        standing, out = np.full(len(self._alone), np.nan), np.zeros(len(self._alone), dtype=bool)
+            field.cockpit.usual(tries)
+        shape = (len(self._alone), len(tries))
+        standing, flying, driven, out = np.full(shape, np.nan), np.full(shape, np.nan), np.zeros(shape), np.zeros(shape, dtype=bool)
         while True:
-            running = [k for k, f in enumerate(self._alone) if not out[k] and f.sim.laps[0] < 2 and f.sim.t[0] < TIME_LIMIT_S]
+            on = [~out[k] & np.isnan(flying[k]) for k in range(len(self._alone))]
+            running = [k for k, field in enumerate(self._alone) if on[k].any() and field.sim.t[0] < TIME_LIMIT_S]
             if not running:
                 break
-            actions = act(np.concatenate([self._alone[k].observe() for k in running]))
+            actions = act(np.concatenate([self._alone[k].observe() for k in running])).reshape(len(running), len(tries), -1)
             for k, action in zip(running, actions):
-                field = self._alone[k]
-                out[k] = field.step(action[None])[1][0]
-                if field.sim.laps[0] == 1 and np.isnan(standing[k]):
-                    standing[k] = field.sim.last_lap[0]
-        return [self._lap(k, field, standing[k], out[k]) for k, field in enumerate(self._alone)]
+                field, sim = self._alone[k], self._alone[k].sim
+                out[k] |= field.step(action)[1] & on[k]
+                standing[k] = np.where((sim.laps == 1) & np.isnan(standing[k]) & on[k], sim.last_lap, standing[k])
+                flying[k] = np.where((sim.laps >= 2) & on[k] & ~out[k], sim.last_lap, flying[k])
+                driven[k] = np.where(on[k], sim.travelled / sim.tracks[0].length, driven[k])
+        return [self._lap(k, standing[k], flying[k], driven[k]) for k in range(len(self._alone))]
 
-    def _lap(self, k: int, field: RacingEpisodes, standing: float, out: bool) -> dict:
-        sim, clean = field.sim, bool(field.sim.laps[0] >= 2 and not out)
-        return {"track": self.tracks[k], "clean": clean, "standing_s": None if np.isnan(standing) else float(standing),
-                "flying_s": float(sim.last_lap[0]) if clean else None, "distance_laps": float(sim.travelled[0] / sim.tracks[0].length),
-                "reference_s": reference_lap(self.tracks[k], CARS[self.car])}
+    def _lap(self, k: int, standing: np.ndarray, flying: np.ndarray, driven: np.ndarray) -> dict:
+        """`clean`: every car got round twice. `clean_share`: how many did."""
+        mean = lambda times: None if np.isnan(times).all() else float(np.nanmean(times))
+        share = float(np.mean(~np.isnan(flying)))
+        return {"track": self.tracks[k], "clean": share == 1.0, "clean_share": share, "standing_s": mean(standing), "flying_s": mean(flying),
+                "distance_laps": float(driven.min()), "reference_s": reference_lap(self.tracks[k], CARS[self.car])}
 
-    def race(self, act) -> dict:
-        """Share of cars that go out within a minute, and passes and contacts for each car and minute."""
+    def race(self, act, seed: int | None = None) -> dict:
+        """Share of cars that go out within a minute, and passes and contacts for each car and minute. `seed`: for other starts."""
+        seed = self.seed if seed is None else seed
         for k, field in enumerate(self._fields):
-            field.reseed(np.random.default_rng([self.seed, self._first + k]))
+            field.reseed(np.random.default_rng([seed, self._first + k]))
             field.forget()
             field.begin()
         mine = [f.mine for f in self._fields]
@@ -78,4 +86,5 @@ class RaceExam:
                 for c in np.flatnonzero(terminated):
                     field.spawn(c)
         per_car = lambda name: float(np.concatenate([getattr(f, name)[m] for f, m in zip(self._fields, mine)]).mean())
-        return {"crash_rate": float(np.concatenate(failed).mean()), "passes": per_car("passes"), "contacts": per_car("hits")}
+        return {"crash_rate": float(np.concatenate(failed).mean()), "passes": per_car("passes"), "contacts": per_car("hits"),
+                "starts": sum(map(len, mine))}

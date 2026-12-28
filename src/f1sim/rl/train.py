@@ -4,12 +4,16 @@ Every algorithm gets the same two stages: TUNING_MINUTES for each of its variant
 best one (see tune.py). No run can be given more than FINAL_MINUTES.
 
 Writes to runs/<name>/ what store.py describes: latest.zip and best.zip, updated in place, and the results.
+
+A run that was cut short goes on with `--resume NAME`. A stage that builds on another one starts with
+`--start-from runs/<name>/best.zip`, and `--grow 0.45 1` says which part of the way from driving alone to racing (stages.py) it covers.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -20,13 +24,17 @@ from f1sim.car.params import CARS
 from f1sim.race.cockpit import SEEN, known
 from f1sim.track.road import circuits, reference_lap
 
-from .algorithms import ALGORITHMS, VARIANTS, build
+from .algorithms import ALGORITHMS, FINAL_RATE_SHARE, GAMMA, VARIANTS, build
+from .average import Average
 from .env import F1VecEnv
 from .evaluate import crash_rate, timed_laps
-from .store import keep_model, write_manifest
+from .resume import keep_learner, learner_file, load_learner, read_learner
+from .store import is_finished, keep_model, write_manifest
 
-FINAL_RATE_SHARE = 0.05
 CONTACT_SCORE = 0.1        # a contact for each car and minute is worth 10% of the lap time
+PASS_SCORE = 0.05          # a pass for each car and minute; half a contact, so that barging through never pays
+MOST_PASSES = 1.0          # for each car and minute that count
+AGAIN_SEED = 321           # starts for the second look at a version that seems to be the best
 FOREVER = 10**12
 TUNING_MINUTES, FINAL_MINUTES = 15, 40
 STAGES = {"tuning": TUNING_MINUTES, "final": FINAL_MINUTES}
@@ -35,15 +43,19 @@ STAGES = {"tuning": TUNING_MINUTES, "final": FINAL_MINUTES}
 class Budget:
     """Evaluates at a fixed time interval and stops when the time is used up."""
 
+    KEPT = ("trained", "next_at", "best", "latest_row", "best_row", "_marks_left", "_told")
+
     def __init__(self, folder: Path, tracks: list[str], car: str, minutes: float, evaluations: int, exam=None,
-                 step_marks: tuple[int, ...] = (100_000, 250_000, 500_000)):
-        """`exam.measure_file(path)` gives laps and crash rate of a saved model; by default those of a car alone, see evaluate.py."""
+                 step_marks: tuple[int, ...] | None = None):
+        """`exam.measure_file(path)` gives laps and crash rate of a saved model; by default those of a car alone, see evaluate.py.
+        `step_marks`: also evaluates at these steps. By default only cars alone: in races they fall within the first seconds."""
         if not 0 < minutes <= FINAL_MINUTES:
             raise ValueError(f"every algorithm trains for at most {FINAL_MINUTES} minutes")
         self.folder, self.tracks, self.car, self.exam = folder, tracks, car, exam
         self.budget, self.interval = minutes * 60, minutes * 60 / evaluations
         self.trained, self.next_at, self.best = 0.0, 0.0, -np.inf  # seconds, evaluation time excluded
-        self._marks_left = sorted(step_marks)
+        self._marks_left = sorted((() if exam else (100_000, 250_000, 500_000)) if step_marks is None else step_marks)
+        self.average = None     # an Average (average.py), if the mean of the latest versions is to be the driver
         self.latest_row = self.best_row = None
         self._tick, self._told = None, 0.0
         self.on_progress = None  # called with the share of the time that is used up, after every hundredth
@@ -61,7 +73,17 @@ class Budget:
 
     def __getstate__(self) -> dict:
         """What goes into a saved model with its learning-rate schedule: the clock, not the running environment."""
-        return self.__dict__ | {"exam": None, "on_progress": None, "on_best": None}
+        return self.__dict__ | {"exam": None, "on_progress": None, "on_best": None, "average": None}
+
+    def state(self) -> dict:
+        """Where the budget stands, for a run that goes on later."""
+        return {name: getattr(self, name) for name in self.KEPT} | {"average": self.average and self.average.state()}
+
+    def load(self, state: dict) -> None:
+        for name in self.KEPT:
+            setattr(self, name, state[name])
+        if self.average and state["average"]:
+            self.average.load(state["average"])
 
     def decayed(self, rate: float):
         """Learning rate falling linearly over the time budget; steadies a driver that is on the limit."""
@@ -71,6 +93,8 @@ class Budget:
         """Call after every simulation step. False once the time is used up."""
         now = time.perf_counter()
         self.trained += now - (self._tick or now)
+        if self.average:
+            self.average.follow(self.progress)
         hit_time = self.trained >= self.next_at
         hit_mark = bool(self._marks_left and steps >= self._marks_left[0])
         if hit_time or hit_mark:
@@ -91,26 +115,45 @@ class Budget:
         return {"crash_rate": crash_rate(act, self.tracks, car=self.car), "laps": laps}
 
     def _evaluate(self, model, steps: int) -> None:
+        began = time.perf_counter()
+        with self.average.driving() if self.average else nullcontext():
+            row, score, new_best = self._judge(model, steps)
+        if new_best:
+            self.best, self.best_row = score, row
+        self.latest_row = row
+        keep_learner(model, self.folder, "latest", budget=self.state())
+        if new_best:
+            keep_learner(model, self.folder, "best")
+            if self.on_best:
+                self.on_best(self.folder / "best.zip")
+        self.describe(finished=False)
+        laps = row["laps"]
+        print(f"{row['minutes']:6.1f} min {steps:>10,} steps  clean {sum(lap['clean'] for lap in laps)}/{len(laps)}  "
+              f"crash rate {row['crash_rate']:.0%}  pace {_pace(laps):.2f}x pole  "
+              f"exam {time.perf_counter() - began:.0f} s{'  best so far' if new_best else ''}", flush=True)
+
+    def _judge(self, model, steps: int) -> tuple[dict, float, bool]:
+        """Save the driver, examine it, and keep it as the best one if it is. (log row, score, whether it is)
+
+        The best of many noisy marks is partly luck. So a version that seems better races again from other starts, and has
+        to be better by the mean of both."""
         keep_model(model, self.folder, "latest")
         act = lambda obs: model.predict(obs, deterministic=True)[0]
         found = self.exam.measure_file(self.folder / "latest.zip") if self.exam else self._alone(act)
-        laps = found["laps"]
         row = {"minutes": round(self.trained / 60, 2), "steps": steps,
                "updates": getattr(model, "_n_updates", None) or getattr(model, "updates", 0),
                **found}
+        score = score_of(row)
+        if self.exam and score > self.best:
+            again = self.exam.measure_file(self.folder / "latest.zip", AGAIN_SEED)
+            row |= {name: (row[name] + again[name]) / 2 for name in ("crash_rate", "passes", "contacts")}
+            row["starts"] += again["starts"]
+            score = score_of(row)
         with open(self.folder / "progress.jsonl", "a") as log:
             log.write(json.dumps(row) + "\n")
-        pace, score = _pace(laps), score_of(row)
         if score > self.best:
-            self.best, self.best_row = score, row
             keep_model(model, self.folder, "best")
-            if self.on_best:
-                self.on_best(self.folder / "best.zip")
-        self.latest_row = row
-        self.describe(finished=False)
-        clean = sum(lap["clean"] for lap in laps)
-        print(f"{row['minutes']:6.1f} min {steps:>10,} steps  clean {clean}/{len(laps)}  "
-              f"crash rate {row['crash_rate']:.0%}  pace {pace:.2f}x pole", flush=True)
+        return row, score, score > self.best
 
 
 def _simple_reference(track: str) -> float:
@@ -119,14 +162,20 @@ def _simple_reference(track: str) -> float:
 
 
 def _pace(laps: list[dict]) -> float:
-    """Flying laps relative to real pole laps; 3 for a circuit without a clean lap."""
-    return float(np.mean([lap["flying_s"] / lap.get("reference_s", _simple_reference(lap["track"])) if lap["clean"] else 3.0 for lap in laps]))
+    """Flying laps relative to real pole laps; 3 for a circuit without a clean lap, or for each car that did not get round."""
+    def of(lap: dict) -> float:
+        share = lap.get("clean_share", float(lap["clean"]))
+        if not share:
+            return 3.0
+        return share * lap["flying_s"] / (lap.get("reference_s") or _simple_reference(lap["track"])) + (1 - share) * 3.0
+    return float(np.mean([of(lap) for lap in laps]))
 
 
 def score_of(row: dict) -> float:
     """Higher is better: clean circuits first, then reliability, then pace. Picks versions and variants alike.
-    In races, running into others counts too."""
-    return -_pace(row["laps"]) - row["crash_rate"] - CONTACT_SCORE * row.get("contacts", 0.0)
+    In races, running into others counts too, and so does passing them."""
+    return (-_pace(row["laps"]) - row["crash_rate"] - CONTACT_SCORE * row.get("contacts", 0.0)
+            + PASS_SCORE * min(row.get("passes", 0.0), MOST_PASSES))
 
 
 class _BudgetCallback(BaseCallback):
@@ -171,8 +220,17 @@ def parse(arguments=None) -> argparse.Namespace:
     parser.add_argument("--race-focus", action="store_true", help="encourage wheel-to-wheel racing rewards and tighter starts (racing.py)")
     parser.add_argument("--device", choices=["cpu", "cuda"], help="default: the GPU where it helps and is available")
     parser.add_argument("--upgraded", action="store_true", help="the learner upgrades of upgrades.py (after the 2026-12-20 round)")
+    parser.add_argument("--steady", action="store_true", help="for every algorithm: the driver is the mean of its latest versions "
+                        "(average.py) and the learning rate falls to the same share")
+    parser.add_argument("--gamma", type=float, default=GAMMA, help="how much a reward one step later counts")
+    parser.add_argument("--grow", type=float, nargs=2, default=[0.0, 1.0], metavar=("FROM", "TO"),
+                        help="with --racing: the part of the way from driving alone to racing that this run covers")
+    parser.add_argument("--start-from", type=Path, metavar="MODEL", help="best.zip or latest.zip of a run whose learner goes on in this one")
+    parser.add_argument("--resume", metavar="NAME", help="go on with a run that was cut short; it keeps its own settings")
     parser.add_argument("--name", help="run folder name")
     args = parser.parse_args(arguments)
+    if args.resume:
+        return args
     if args.stage and args.minutes is not None:
         parser.error(f"the {args.stage} stage always takes {STAGES[args.stage]} minutes")
     if args.stage and args.cars is not None:
@@ -186,43 +244,90 @@ def parse(arguments=None) -> argparse.Namespace:
         parser.error("--extras belong to --racing")
     if args.race_focus and not args.racing:
         parser.error("--race-focus belongs to --racing")
-    args.decay = args.decay or bool(args.stage)
+    if not 0 <= args.grow[0] <= args.grow[1] <= 1:
+        parser.error("--grow takes two numbers from 0 to 1, the smaller one first")
+    if not 0 < args.gamma < 1:
+        parser.error("--gamma must lie between 0 and 1")
+    args.decay = args.decay or args.steady or bool(args.stage)
     return args
 
 
-def main() -> None:
-    args = parse()
-    name = args.name or f"{args.algo}_{args.tracks[0]}_{args.seed}"
-    folder = Path("runs") / name
+def _settings(args: argparse.Namespace) -> tuple[argparse.Namespace, Path]:
+    """The settings of a new run, whose folder is made here, or those of the one that goes on."""
+    if args.resume:
+        folder = Path("runs") / args.resume
+        if not (folder / "config.json").exists():
+            raise SystemExit(f"there is no run {folder}")
+        if is_finished(folder):
+            raise SystemExit(f"{folder} has used up its time; build on it with --start-from {folder / 'best.zip'}")
+        kept = json.loads((folder / "config.json").read_text())
+        return argparse.Namespace(**(vars(parse([])) | kept | {"resume": args.resume})), folder
+    folder = Path("runs") / (args.name or f"{args.algo}_{args.tracks[0]}_{args.seed}")
     if folder.exists():
-        raise SystemExit(f"{folder} already exists; choose another --name")
-    cars, wants_gpu = ALGORITHMS[args.algo]
-    cars = args.cars or cars
-    args.device = args.device or ("cuda" if wants_gpu and torch.cuda.is_available() else "cpu")
+        raise SystemExit(f"{folder} already exists; choose another --name, or go on with --resume {folder.name}")
+    if args.start_from:
+        _check_same_driver(args)
+    args.cars = args.cars or ALGORITHMS[args.algo][0]
+    args.device = args.device or ("cuda" if ALGORITHMS[args.algo][1] and torch.cuda.is_available() else "cpu")
     folder.mkdir(parents=True)
-    (folder / "config.json").write_text(json.dumps(vars(args), indent=2))
+    (folder / "config.json").write_text(json.dumps(vars(args), indent=2, default=str))
+    return args, folder
+
+
+def _check_same_driver(args: argparse.Namespace) -> None:
+    """A learner only goes on with the network and the inputs it was made for."""
+    before = json.loads((args.start_from.parent / "config.json").read_text())
+    for name in ("algo", "variant", "car", "racing", "extras", "upgraded"):
+        old, new = before.get(name), getattr(args, name)
+        if (set(old or ()) - {"past"} != set(new) - {"past"}) if name == "extras" else old != new:
+            raise SystemExit(f"{args.start_from} was trained with --{name} {old}, this run has {new}")
+
+
+def main() -> None:
+    args, folder = _settings(parse())
+    saved, same_run = None, bool(args.resume)
+    if same_run:
+        saved = read_learner(learner_file(folder, "latest"), args.device)
+    elif args.start_from:
+        saved = read_learner(learner_file(args.start_from.parent, args.start_from.stem), args.device)
 
     torch.set_num_threads(args.threads)
+    if args.device == "cuda":
+        torch.set_float32_matmul_precision("high")   # matrix products with 10 instead of 23 bits after the point
+    # A run that goes on meets other luck, or it would see the start of its circuits a second time.
+    seed = args.seed if not same_run else int(np.random.SeedSequence([args.seed, saved["learner"]["steps"]]).generate_state(1)[0])
     if args.racing:
         from .split import SplitRacingVecEnv
         extras = known(set(args.extras) - {"past"})
-        env = exam = SplitRacingVecEnv(args.tracks, cars, args.car, args.seed, args.processes, extras=extras,
+        env = exam = SplitRacingVecEnv(args.tracks, args.cars, args.car, seed, args.processes, extras=extras,
                                        randomise=args.randomise, **({"race_focus": True} if args.race_focus else {}))
     else:
-        env, exam = F1VecEnv(args.tracks, cars, args.car, args.seed, randomise=args.randomise), None
+        env, exam = F1VecEnv(args.tracks, args.cars, args.car, seed, randomise=args.randomise), None
     budget = Budget(folder, args.tracks, args.car, args.minutes, args.evaluations, exam)
+    model = build(args.algo, env, args.seed, budget.decayed if args.decay else float, args.device, args.variant, args.upgraded,
+                  args.steady, args.gamma)
+    if saved:
+        load_learner(model, saved["learner"], same_run)
+    if args.steady:
+        budget.average = Average(model)
+    if same_run:
+        budget.load(saved["budget"])
     if args.racing:
-        env.grow(0.0)
-        budget.on_progress = env.grow
+        first, last = args.grow
+        budget.on_progress = lambda progress: env.grow(first + (last - first) * progress)
+        budget.on_progress(budget.progress)
     if "past" in args.extras:
         budget.on_best = env.remember
-    model = build(args.algo, env, args.seed, budget.decayed if args.decay else float, args.device, args.variant, args.upgraded)
+        if (folder / "best.zip").exists():
+            env.remember(folder / "best.zip")
     if hasattr(model, "explore"):
         from .parallel import train as train_parallel
         train_parallel(model, env, budget)
     else:
-        model.learn(FOREVER, callback=_callbacks(budget, args.upgraded))
-    keep_model(model, folder, "latest")
+        model.learn(FOREVER, callback=_callbacks(budget, args.upgraded), reset_num_timesteps=False)
+    with budget.average.driving() if budget.average else nullcontext():
+        keep_model(model, folder, "latest")
+    keep_learner(model, folder, "latest", budget=budget.state())
     budget.describe(finished=True)
     env.close()
 
