@@ -110,11 +110,14 @@ class SharpHands:
         return np.where(force >= 0, push, np.maximum(force, -hardest) / (car.brake_force * brakes))
 
 
-def in_this_air(sim):
-    """The car with the drag and downforce that it has in the air of the weather simulated now, thin in Mexico City."""
+def in_this_air(sim, step: float = 0.0):
+    """The car with the drag and downforce that it has in the air of the weather simulated now, thin in Mexico City.
+    `step`: round the density to steps of this share, for what takes minutes to work out again, such as a racing line."""
     from .weather import Sky
     sky = next((e for e in getattr(sim, "effects", ()) if isinstance(e, Sky)), None)
     ratio = 1.0 if sky is None or not sim.car.dynamic else sky.weather.density / AIR_DENSITY
+    if step:
+        ratio = round(ratio / step) * step
     if abs(ratio - 1.0) <= 1e-4:
         return sim.car
     return replace(sim.car, drag_area=sim.car.drag_area * ratio, lift_area=sim.car.lift_area * ratio)
