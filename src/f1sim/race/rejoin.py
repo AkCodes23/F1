@@ -103,7 +103,8 @@ class PitWall:
         """Laps that the safety car is likely to stay out from now on."""
         if not self.queues:
             return 0
-        gone = (self.pits.race.t - self._slow_since) * share / self.pits.model.base
+        since = self.pits.race.t if self._slow_since is None else self._slow_since   # a car may ask in the very step in which it comes out
+        gone = (self.pits.race.t - since) * share / self.pits.model.base
         return max(1, SLOW_LAPS - int(gone))
 
     def costs(self, c: int, usual: float, extra: float, laps_left: int) -> tuple[float, tuple[float, ...]]:

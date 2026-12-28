@@ -8,7 +8,7 @@ from f1sim.car.condition_params import HARD, MEDIUM, SOFT
 from f1sim.race.control import ControlParams, RaceControl
 from f1sim.race.full_race import full_race
 from f1sim.race.realism import Realism
-from f1sim.race.rejoin import held_up, pass_rate, traffic
+from f1sim.race.rejoin import SLOW_LAPS, held_up, pass_rate, traffic
 from f1sim.race.stint_search import MAX_SET_LAPS
 from f1sim.race.strategy import EXTRA_STOP_S, Decision, Situation, StintModel, best_plan, decide
 from f1sim.race.tyre_plans import stint_model
@@ -182,6 +182,12 @@ def test_slow_laps_spare_the_tyres():
     race.pits._fitted_at[0] = 12
     wall.update(np.zeros(2))
     assert wall.spared[0] == 0 and wall.spared[1] > 1
+
+
+def test_a_car_may_ask_in_the_very_step_in_which_the_safety_car_comes_out():
+    wall = lined_up(60.0, cars=2).pits.wall
+    wall.queues = True                      # race control has said so, and the pit wall has not looked at the road since
+    assert not wall.slow and wall.slow_laps(0.6) == SLOW_LAPS
 
 
 def test_race_control_tells_the_pit_wall_when_the_field_queues():
