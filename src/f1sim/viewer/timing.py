@@ -5,6 +5,8 @@ from typing import NamedTuple
 
 import numpy as np
 
+from f1sim.race.penalties import FREE_STRIKES
+
 RACING, PIT, OUT, FINISHED = "racing", "pit", "out", "finished"
 STANDING_MPS, STANDING_AFTER_S = 0.5, 2.0
 RECENT_MESSAGE_S = 8.0     # how long a message stays up once the road is clear
@@ -25,31 +27,35 @@ class Row(NamedTuple):
     helped: bool = False
     detail: str = ""
     detail_right: str = ""
-    ahead: str = ""              # from here on as in TowerRow
-    closing: float = np.nan
+    code: str = ""               # from here on as in TowerRow
+    ahead: str = ""
     last: str = "-"
     best: str = "-"
     age: int = 0
-    gained: int = 0
     fastest: bool = False
-    personal_best: bool = False
     drs: bool = False
+    penalty: str = ""
+    flat: tuple[str, ...] = ()   # punctured tyres: fl, fr, rl, rr
 
 
-BOARD = ("ahead", "closing", "last", "best", "age", "gained", "fastest", "personal_best", "drs")
-COLUMNS = {"gaps": ("AHEAD", "LEADER", "LAST LAP"), "laps": ("AHEAD", "LAST LAP", "BEST LAP"), "short": ("AHEAD",), "grid": ()}
-NEXT_COLUMNS = {"grid": "gaps", "gaps": "laps", "laps": "short", "short": "gaps"}
-_FIELD = {"AHEAD": "ahead", "LEADER": "gap", "LAST LAP": "last", "BEST LAP": "best"}
-WORDS = {PIT: "PIT", OUT: "OUT"}
+BOARD = ("code", "ahead", "last", "best", "age", "fastest", "drs", "penalty", "flat")
+COLUMNS = {"interval": "INTERVAL", "leader": "LEADER", "last": "LAST LAP", "best": "BEST LAP", "stops": "LAPS / STOPS"}   # one at a time
+NEXT_COLUMN = dict(zip(COLUMNS, [*list(COLUMNS)[1:], next(iter(COLUMNS))]))
+WORDS = {PIT: "IN PIT", OUT: "OUT"}
+NUMBERED = "Rules "        # drivers without a name of their own
 
 
-def cells(row: Row, view: str) -> tuple[str, ...]:
-    """What the columns of a view say about a car. The first one tells when it is in the pits or out."""
-    texts = ["" if name == "LEADER" and row.gap == "leader" else getattr(row, _FIELD[name]) for name in COLUMNS[view]]
-    if row.status in WORDS and texts:
-        texts = [WORDS[row.status], *("" if row.status == OUT or _FIELD[name] == "gap" else text
-                                      for name, text in zip(COLUMNS[view][1:], texts[1:]))]
-    return tuple(texts)
+def cell(row: Row, view: str) -> str:
+    """What the column of a view says about a car."""
+    if row.status in WORDS:
+        return WORDS[row.status]
+    return {"interval": row.ahead.capitalize(), "leader": row.gap.removesuffix(" s").capitalize(), "last": row.last, "best": row.best,
+            "stops": f"{row.age} / {row.stops}"}[view]
+
+
+def short_name(row: Row) -> str:
+    """The team for a driver who only has a number, else the name."""
+    return row.code if row.code and row.name.startswith(NUMBERED) else row.name.upper()
 
 
 def clock(seconds) -> str:
@@ -107,18 +113,40 @@ def lap_text(session, followed: int) -> tuple[str, str]:
 
 def announcement(session) -> tuple[str, str]:
     """(kind, text) of what race control has to say: kind is "flag", "penalty" or "" when there is nothing."""
+    control, race = getattr(session, "control", None), getattr(session, "race", None)
+    recent = [] if control is None or race is None else [entry for entry in control.log[-6:] if race.t - entry.time < RECENT_MESSAGE_S]
+    own = [entry for entry in recent if entry.car == getattr(session, "player", None)]
+    if own:         # before anything else: it is your race, and a warning is the last chance to avoid a penalty
+        return ("penalty", f"{own[-1].penalty} PENALTY FOR YOU: {own[-1].reason}") if own[-1].penalty else ("flag", f"WARNING: {own[-1].reason}")
     text = session.message() if hasattr(session, "message") else ""
     if text:
         return "flag", text
-    control, race = getattr(session, "control", None), getattr(session, "race", None)
     if control is None or race is None:
         return "", ""
     if control.messages and race.t - control.messages[-1][0] < RECENT_MESSAGE_S:
         return "green" if control.messages[-1][1] == "GREEN" else "flag", control.messages[-1][1]
-    given = [entry for entry in control.log[-1:] if entry.penalty and race.t - entry.time < RECENT_MESSAGE_S]
+    given = [entry for entry in recent if entry.penalty]
     if given:
-        return "penalty", f"{given[0].penalty} PENALTY  {session.labels[given[0].car]}: {given[0].reason}"
+        return "penalty", f"{given[-1].penalty} PENALTY  {session.labels[given[-1].car]}: {given[-1].reason}"
     return "", ""
+
+
+def stewards_note(session, c: int) -> tuple[str, str]:
+    """(kind, text) of what the stewards hold against car `c` until it is served: "penalty", "warning" or "" for nothing."""
+    control = getattr(session, "control", None)
+    if control is None:
+        return "", ""
+    owed = [entry for entry in control.log if entry.car == c and entry.penalty] if control.time_penalty[c] > 0 else []
+    if owed:
+        return "penalty", f"{penalty_tag(session, c)} penalty: {owed[-1].reason}"
+    left = int(control.warnings[c])
+    return ("warning", f"Track limits: {left} of {FREE_STRIKES} warnings") if 0 < left <= FREE_STRIKES else ("", "")
+
+
+def penalty_tag(session, c: int) -> str:
+    """What car `c` still has to serve, as short as on television: +5s, or DT for a drive-through."""
+    owed = session.control.penalties
+    return " ".join(["DT"] * int(owed.drive_throughs[c]) + ([f"+{owed.seconds[c]:.0f}s"] if owed.seconds[c] > 0 else []))
 
 
 def slipstream_mark(now: dict) -> str:

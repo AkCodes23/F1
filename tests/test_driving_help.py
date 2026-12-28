@@ -1,9 +1,11 @@
 """Help with pedals and steering for a person who drives with keys."""
 from collections import deque
+from copy import deepcopy
 
 import numpy as np
 import pytest
 
+from f1sim.sim.dynamics import FORCE
 from f1sim.viewer.driving_help import EXPERT, LEVELS, RAW, STANDARD, Hands, after
 from f1sim.viewer.grand_prix import RaceSession
 
@@ -38,6 +40,59 @@ def held(alone, kmh, keys, level, seconds=1.5):
 def test_keys_that_stay_down_do_not_spin_the_car_with_help(alone, kmh, pedal):
     assert held(alone, kmh, {"left"} | pedal, STANDARD)[0] < SPIN
     assert held(alone, kmh, {"right"} | pedal, STANDARD)[0] < SPIN
+
+
+@pytest.fixture
+def wide(alone):
+    """The same road with asphalt as far as the eye can see: whoever steers for a second would be on the grass otherwise."""
+    sim, straight = alone
+    before = sim._wr, sim._wl
+    sim._wr, sim._wl = sim._wr + 800, sim._wl + 800
+    yield sim, straight
+    sim._wr, sim._wl = before
+
+
+@pytest.mark.parametrize("kmh", [150, 200, 250, 300])
+def test_the_other_steering_key_turns_the_car_the_other_way_at_once(wide, kmh):
+    sim, straight = wide
+    sim.carry(0, *sim.tracks[0].pose_at(straight, 0.0), kmh / 3.6)
+    hands, grip, waited, slide = Hands(), float(sim.car.grip(kmh / 3.6)), 0.0, 0.0
+    for _ in range(int(0.8 / sim.dt)):
+        sim.step(np.array([hands.drive({"left"}, None, sim, 0, 1.0, STANDARD)]))
+    while sim.force[0, FORCE["ay"]] > -0.6 * grip and waited < 1:
+        sim.step(np.array([hands.drive({"right"}, None, sim, 0, 1.0, STANDARD)]))
+        waited += sim.dt
+        slide = max(slide, abs(float(np.arctan2(sim.vy[0], sim.v[0]))))
+    assert waited < 0.4 and slide < SPIN     # it took 0.55 s while the steering went back as slowly as it is wound on
+
+
+def stopping(wide, keys):
+    """Metres from 310 to 100 km/h, with tyres and discs as they are now."""
+    sim, straight = deepcopy(wide)
+    sim.carry(0, *sim.tracks[0].pose_at(straight, 0.0), 310 / 3.6)
+    hands, metres, steps = Hands(), 0.0, 0
+    while sim.v[0] > 100 / 3.6 and steps < 200:
+        metres, steps = metres + sim.v[0] * sim.dt, steps + 1
+        sim.step(np.array([hands.drive(keys, None, sim, 0, 1.0, STANDARD)]))
+    return metres
+
+
+def test_the_brakes_stay_strong_while_the_car_is_steered(wide):
+    alone_, steered = stopping(wide, {"brake"}), stopping(wide, {"brake", "left"})
+    assert alone_ < 115 and steered < 1.35 * alone_      # with a steering key down it was 1.67 times
+
+
+@pytest.mark.parametrize("level", LEVELS)
+def test_a_finger_left_on_the_throttle_does_not_take_the_brakes_away(alone, level):
+    assert Hands().drive({"throttle", "brake"}, None, alone[0], 0, 1.0, level) == Hands().drive({"brake"}, None, alone[0], 0, 1.0, level)
+
+
+def test_a_tap_steers_less_than_a_held_key(alone):
+    tap, hold = Hands(), Hands()
+    first = tap.drive({"left"}, None, alone[0], 0, 1.0, EXPERT)[0]
+    for _ in range(4):
+        held_ = hold.drive({"left"}, None, alone[0], 0, 1.0, EXPERT)[0]
+    assert 0 < first <= 0.2 and held_ == 1.0
 
 
 def test_without_help_they_do(alone):

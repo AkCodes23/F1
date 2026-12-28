@@ -108,7 +108,7 @@ uv run python -m f1sim.viewer.grand_prix --season seasons/first.json
 
 While you drive, `Tab`, `Q`, `,` and `.` do nothing and `C` changes only between chase and onboard, so that a wrong key cannot cost you the race.
 
-**Driving help.** A key is all or nothing, and full throttle in a bend spins an F1 car. *Standard* keeps pedals and steering within what the tyres hold and catches small slides. *Expert* only presses and turns more gently. *Off* passes the keys on as they are. The help changes what you ask of the car, never the car, and the other drivers do not have it.
+**Driving help.** A key is all or nothing, and full throttle in a bend spins an F1 car. *Standard* keeps pedals and steering within what the tyres hold and catches small slides. *Expert* only presses and turns more gently. *Off* passes the keys on as they are. The brake wins when throttle and brake are held together. The help changes what you ask of the car, never the car, and the other drivers do not have it.
 
 ### Circuit flythrough (`f1sim-view`)
 

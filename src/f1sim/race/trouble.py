@@ -21,11 +21,16 @@ class Trouble:
         self._pressures = next((e for e in sim.effects if isinstance(e, Pressures)), None)
 
     @property
-    def flat(self) -> np.ndarray:
-        """Cars with a punctured tyre, from the moment it starts to lose gas."""
+    def flat_wheels(self) -> np.ndarray:
+        """Which tyres are punctured, (cars, 4) in the order FL, FR, RL, RR, from the moment they start to lose gas."""
         if self.damage is None or self._pressures is None:
-            return np.zeros(self._sim.n_cars, dtype=bool)
-        return self._pressures.punctured.any(axis=1)
+            return np.zeros((self._sim.n_cars, 4), dtype=bool)
+        return self._pressures.punctured
+
+    @property
+    def flat(self) -> np.ndarray:
+        """Cars with a punctured tyre."""
+        return self.flat_wheels.any(axis=1)
 
     @property
     def must_stop(self) -> np.ndarray:

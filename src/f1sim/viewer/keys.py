@@ -22,7 +22,7 @@ class Key(NamedTuple):
     press: Callable | None                 # called with the RaceView and the code; None where the library or the driving takes it
     when: Callable = lambda view: True     # is it of any use in this window now?
     shown: str = ""                        # in place of the names of the codes
-    brief: str = ""                        # for the line that is shown to somebody who begins to drive
+    brief: str = ""                        # for the list beside the picture of somebody who drives
 
     @property
     def name(self) -> str:
@@ -70,16 +70,16 @@ def _next_circuit(view) -> bool:
 
 
 KEYS: tuple[Key, ...] = (
-    Key(HELD["throttle"], "throttle", DRIVING, None, _drives, brief="throttle"),
-    Key(HELD["brake"], "brake", DRIVING, None, _drives, brief="brake"),
-    Key(HELD["left"], "steer left", DRIVING, None, _drives, brief="left"),
-    Key(HELD["right"], "steer right", DRIVING, None, _drives, brief="right"),
+    Key(HELD["throttle"], "throttle", DRIVING, None, _drives),
+    Key(HELD["brake"], "brake", DRIVING, None, _drives),
+    Key(HELD["left"], "steer left", DRIVING, None, _drives),
+    Key(HELD["right"], "steer right", DRIVING, None, _drives),
     Key((STICK,), "steer with a gamepad", DRIVING, None, _pads),
     Key((GAS_PEDAL, BRAKE_PEDAL), "drive and brake", DRIVING, None, _pads, "Triggers"),
-    Key(("g",), "drive the car you follow, or give it back", DRIVING, lambda view, _: view.take_wheel(), _in_race, brief="give back"),
+    Key(("g",), "drive the car you follow, or give it back", DRIVING, lambda view, _: view.take_wheel(), _in_race, brief="give the car back"),
     Key(("b",), "call for new tyres, or take it back", DRIVING, lambda view, _: view.box(), _stops, brief="new tyres"),
-    Key(("e",), "battery: last the race, full power, recharge", DRIVING, lambda view, _: view.next_battery_mode(), _stops, brief="battery"),
-    Key(("j",), "driving help: standard, expert or off", DRIVING, lambda view, _: view.next_help(), _helps, brief="help"),
+    Key(("e",), "battery: last the race, full power, recharge", DRIVING, lambda view, _: view.next_battery_mode(), _stops, brief="battery mode"),
+    Key(("j",), "driving help: standard, expert or off", DRIVING, lambda view, _: view.next_help(), _helps, brief="driving help"),
     Key(("enter",), "pause, or go on", RACE, lambda view, _: view.toggle_pause(), brief="pause"),
     Key(("k",), "show the last pit stop again, then earlier ones", RACE, lambda view, _: view.replay_stop(), _in_race),
     Key(("v",), "choose the weather", RACE, lambda view, _: view.hud.toggle_weather(), _in_race),
@@ -88,7 +88,7 @@ KEYS: tuple[Key, ...] = (
     Key(("+", "="), "faster", RACE, lambda view, _: view.play.faster()),
     Key(("left mouse down",), "on a car or its row: see it from on board", VIEW, lambda view, _: view.click_pointer()),
     Key(("tab",), "next car", VIEW, lambda view, _: view.follow_next(), _hands_free),
-    Key(("c",), "on board, chase, television or helicopter view", VIEW, lambda view, _: view.next_view(), brief="view"),
+    Key(("c",), "on board, chase, television or helicopter view", VIEW, lambda view, _: view.next_view(), brief="change view"),
     Key(("l",), "racing line and braking points", VIEW, lambda view, _: view.toggle_guides()),
     Key(("q",), "picture quality: low, medium or high", VIEW, lambda view, _: view.next_quality(), _hands_free),
     Key(("i",), "steering wheel, or the short panel", SCREENS, lambda view, _: view.hud.swap_instruments()),
@@ -117,9 +117,9 @@ def works(view, code: str) -> bool:
     return _key(view, code) is not None
 
 
-def driving_hint(view) -> str:
-    """The keys that somebody needs first, on one line."""
-    return "     ".join(f"{key.codes[0].upper()} {key.brief}" for key in KEYS if key.brief and key.when(view))
+def driving_keys(view) -> list[tuple[str, str]]:
+    """(key, what it does in a word or two) of what somebody who drives needs, besides the keys that are held."""
+    return [(key.name, key.brief) for key in KEYS if key.brief and key.when(view)]
 
 
 def press(view, code: str) -> bool:

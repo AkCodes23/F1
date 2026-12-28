@@ -7,8 +7,9 @@ import pytest
 
 from f1sim.track.road import load_road
 from f1sim.car.params import CARS
+from f1sim.viewer.car_panel import PARTS, faults
 from f1sim.viewer import driving, keys, track_map
-from f1sim.viewer.cockpit import LIGHTS, SHIFT_RPM, lights_lit, wheel_turn
+from f1sim.viewer.cockpit import LIGHTS, SHIFT_RPM, flag_lamp, lights_lit, wheel_turn
 from f1sim.viewer.key_help import share_out
 from f1sim.viewer.style import SCREEN_H
 
@@ -90,9 +91,25 @@ def test_a_wrong_key_does_no_harm_while_somebody_drives():
 
 def test_the_hint_for_a_driver_names_real_keys():
     view, _ = window(player=0)
-    assert keys.driving_hint(view).split("     ")[:2] == ["W throttle", "S brake"]
-    assert "E battery" in keys.driving_hint(view)
-    assert "B new tyres" in keys.driving_hint(view) and "B new" not in keys.driving_hint(window(player=0, race=False)[0])
+    assert ("E", "battery mode") in keys.driving_keys(view) and ("B", "new tyres") in keys.driving_keys(view)
+    assert "B" not in dict(keys.driving_keys(window(player=0, race=False)[0]))
+
+
+def test_the_car_panel_names_what_is_broken_the_worst_first():
+    damage = SimpleNamespace(nose=np.array([0.0, 0.3]), nose_side=np.array([0.0, 0.25]), floor=np.array([0.02, 0.0]),
+                             suspension=np.array([[1, 1, 1, 1], [1, 1, 1, 0.2]]), failed=np.array([[False] * 4, [False, True, False, False]]))
+    trouble = SimpleNamespace(damage=damage, flat_wheels=np.array([[False] * 4, [False, True, False, False]]))
+    assert faults(trouble, 0) == []
+    assert [fault.words for fault in faults(trouble, 1)] == ["Front right tyre flat", "Gearbox failed", "Rear right suspension 80%",
+                                                             "Front wing left 55%", "Front wing right 5%"]
+    assert {fault.part for fault in faults(trouble, 1)} <= {part for part, _ in PARTS}
+    assert faults(SimpleNamespace(damage=None), 0) == []
+
+
+@pytest.mark.parametrize("now, lamp", [({}, ""), ({"flag": 1.0}, "yellow"), ({"race_control": 3.0}, "yellow"), ({"race_control": 6.0, "flag": 1.0}, "red"),
+                                       ({"blue_flag": 1.0}, "blue"), ({"blue_flag": 1.0, "flag": 2.0}, "yellow")])
+def test_the_flag_lamps_of_the_wheel_show_what_the_marshals_show(now, lamp):
+    assert flag_lamp(now) == lamp
 
 
 def test_the_list_of_keys_is_shared_out_over_two_columns():

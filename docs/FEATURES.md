@@ -564,7 +564,10 @@ They read the simulation and never write to it: the same race with and without t
 | Sound made while you watch, no recordings: engine at three firings a turn (V6 four-stroke [R]), turbo and motor whine, gear changes, tyres, kerbs, gravel, wind, wheel guns, other cars with distance and Doppler at 343 m/s [P] | `viewer/sound_bank.py` (loops), `sound_mix.py` (what is heard), `sound.py` (speakers) | `N`, `[`, `]` | loudness and timbre [E] |
 | Start lights on the gantry before the grid, and as a panel at the top; then the reaction time of the followed car. Times from `race/starts.py` [R], shape of the lamps [E] | `viewer/start_lights.py` | - | - |
 | Track map: cars in team colours, sectors, pit lane, yellow flags, safety car | `viewer/track_map.py` | `O` | - |
-| Steering wheel, rev lights, pedals, ERS, delta, tyres; on board or while you drive | `viewer/cockpit.py` | `I` | wheel turns 10 times as far as the front wheels [E]; lights end at 11,700 rpm, where the car changes up [M] |
+| Timing tower: one column, a click on its heading changes it (interval, leader, last lap, best lap, laps and stops); penalties still to be served in red | `viewer/tower.py`, `timing.py` | click | - |
+| Car damage: top view with every part in green, amber or red, and which tyre is flat | `viewer/car_panel.py` | - | amber and red limits [E] |
+| Your keys, on the right while you drive; a key lights up while it is held | `viewer/key_panel.py` | - | - |
+| Steering wheel: the display stays upright while the wheel turns; rev and flag lights, gear, speed, delta, lap, place, brake balance, battery, mode, DRS; pedals and tyres beside it; on board or while you drive | `viewer/cockpit.py` | `I` | every value is a telemetry channel; wheel turns 10 times as far as the front wheels [E]; lights end at 11,700 rpm, where the car changes up [M] |
 | Season: calendar and both tables, one JSON file, the FIA points of `race/points.py` [R] | `viewer/season_race.py`, `season_panel.py`; `--season [FILE]` | `Y` | - |
 | List of keys, made from the table that handles them | `viewer/keys.py`, `key_help.py` | `H` | - |
 

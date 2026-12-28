@@ -4,9 +4,10 @@ from types import SimpleNamespace as Some
 import numpy as np
 import pytest
 
+from f1sim.race.starts import Starts
 from f1sim.race.time_gaps import TimeGaps
 from f1sim.viewer.grand_prix import RaceSession
-from f1sim.viewer.timing import COLUMNS, NEXT_COLUMNS, cells, rows_of
+from f1sim.viewer.timing import COLUMNS, NEXT_COLUMN, cell, rows_of
 
 DT = 0.05
 
@@ -57,24 +58,32 @@ def test_the_board_tells_the_gap_to_the_car_ahead_laps_tyres_and_places():
     assert rows[0].ahead == "leader" and all(row.ahead.startswith("+") for row in rows[1:])
     leader = sum(float(row.ahead) for row in rows[1:])
     assert float(rows[-1].gap.removesuffix(" s")) == pytest.approx(leader, abs=0.15)
-    assert sum(row.gained for row in rows) == 0 and all(row.age >= 0 for row in rows)
+    assert all(row.age >= 0 and row.penalty == "" and row.flat == () for row in rows)
     assert all(row.last == "-" and not row.fastest for row in rows)
     session.sim.last_lap[:], session.race.best_lap[:] = (70.0, 69.0, 71.0, 72.0), (70.0, 68.5, 71.0, np.nan)
     by_car = {row.car: row for row in session.tower()}
     assert by_car[1].last == "1:09.000" and by_car[1].best == "1:08.500" and by_car[1].fastest
-    assert by_car[0].personal_best and not by_car[1].personal_best and not by_car[0].fastest
+    assert not by_car[0].fastest
 
 
-def test_the_heading_is_clicked_through_three_views_and_every_view_shows_the_car_ahead():
-    seen, view = [], "gaps"
-    for _ in range(3):
+def test_nobody_has_a_gap_before_the_lights_go_out():
+    session = RaceSession("Spielberg", cars=4, laps=3)
+    session.race.starts = Starts(session.race)
+    session.race.starts.begin()
+    assert {(row.gap, row.ahead) for row in session.tower()} == {("-", "-")}
+    while session.race.starts.waiting:
+        session.step()
+    assert "-" not in {row.ahead for row in session.tower()}
+
+
+def test_the_heading_is_clicked_through_every_column():
+    seen, view = [], "interval"
+    for _ in COLUMNS:
         seen.append(view)
-        assert "AHEAD" in COLUMNS[view]
-        view = NEXT_COLUMNS[view]
-    assert sorted(seen) == sorted(set(COLUMNS) - {"grid"}) # that one shows by itself before the start
-    assert view == "gaps"
+        view = NEXT_COLUMN[view]
+    assert sorted(seen) == sorted(COLUMNS) and view == "interval"
     row = rows_of(Some(tower=lambda: [Some(
-        car=0, place=2, number=1, code="AAA", name="A", gap="+9.0 s", tyre="soft", stops=0, status="racing", ahead="+0.812",
-        closing=-0.3, last="1:10.000", best="1:09.000", age=4, gained=1, fastest=False, personal_best=False, drs=True)]))[0]
-    assert cells(row, "gaps") == ("+0.812", "+9.0 s", "1:10.000") and cells(row, "laps") == ("+0.812", "1:10.000", "1:09.000")
-    assert cells(row._replace(status="pit"), "gaps")[0] == "PIT" and cells(row._replace(status="out"), "gaps") == ("OUT", "", "")
+        car=0, place=2, number=1, code="AAA", name="A", gap="+9.0 s", tyre="soft", stops=1, status="racing", ahead="+0.812",
+        last="1:10.000", best="1:09.000", age=4, fastest=False, drs=True)]))[0]
+    assert [cell(row, view) for view in seen] == ["+0.812", "+9.0", "1:10.000", "1:09.000", "4 / 1"]
+    assert cell(row._replace(status="pit"), "interval") == "IN PIT" and cell(row._replace(status="out"), "last") == "OUT"

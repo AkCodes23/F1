@@ -47,7 +47,17 @@ def test_its_driver_keeps_the_car_until_the_first_key_and_then_lets_go_step_by_s
     for _ in range(12):
         session.step({"brake"})
         pedals.append(session.sim.last_pedal[1])
-    assert not session.waits_for_player and before > pedals[0] > pedals[3] > pedals[-1] and pedals[-1] < -0.1
+    assert not session.waits_for_player and before > pedals[0] > pedals[1] > pedals[2] and pedals[2] < -0.3   # brakes cannot wait
+
+
+def test_the_throttle_goes_over_more_slowly_than_the_brakes():
+    session = started()
+    session.take_over(1)
+    before, pedals = session.sim.last_pedal[1], []
+    for _ in range(12):
+        session.step({"left"})
+        pedals.append(session.sim.last_pedal[1])
+    assert before > pedals[0] > pedals[3] > pedals[-1] >= 0
 
 
 def test_a_car_that_stands_is_yours_at_once():

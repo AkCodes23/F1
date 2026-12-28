@@ -7,7 +7,8 @@ import pytest
 from f1sim.viewer import cameras
 from f1sim.viewer.car_mesh import build_car_parts
 from f1sim.viewer.tv_cameras import looking
-from f1sim.viewer.timing import (Row, announcement, lap_text, next_car, rows_of, where_text, slipstream_mark, step_towards)
+from f1sim.viewer.timing import (Row, announcement, lap_text, next_car, penalty_tag, rows_of, short_name, slipstream_mark, step_towards,
+                                 stewards_note, where_text)
 
 LEVEL = (10.0, 20.0, 3.0, 0.7, 0.0, 0.0)  # x, y, height, heading, climb, lean
 
@@ -30,6 +31,10 @@ def test_without_a_race_the_car_that_came_furthest_is_on_top():
     first, second = rows_of(session)
     assert (first.car, first.name, first.gap) == (1, "Expert", "lap 1  18%")
     assert (second.name, second.detail, second.gap) == ("ppo", "1.2M steps", "standing")
+
+
+def test_drivers_without_a_name_go_by_their_team():
+    assert short_name(Row(0, 1, 3, "Rules 1", "", code="RBR")) == "RBR" and short_name(Row(0, 1, 3, "FlashSAC", "", code="RBR")) == "FLASHSAC"
 
 
 def test_tab_goes_down_the_tower_and_back_to_the_top():
@@ -61,6 +66,25 @@ def test_race_control_is_only_shown_when_it_has_something_to_say():
     assert announcement(race(50.0, log=[entry(48.0, "5 s")])) == ("penalty", "5 s PENALTY  B: speeding in the pit lane")
     assert announcement(race(50.0, log=[entry(48.0, "")])) == ("", "")  # only a warning
     assert announcement(race(90.0, log=[entry(48.0, "5 s")])) == ("", "")
+
+
+def test_your_own_penalties_and_warnings_come_before_everything_else():
+    entry = lambda time, car, penalty: Some(time=time, car=car, reason="track limits", penalty=penalty)
+    session = lambda *log: Some(message=lambda: "SAFETY CAR DEPLOYED", labels=["A", "B"], player=1, race=Some(t=50.0), control=Some(messages=[], log=list(log)))
+    assert announcement(session(entry(48.0, 1, "5 s"), entry(49.0, 0, "10 s"))) == ("penalty", "5 s PENALTY FOR YOU: track limits")
+    assert announcement(session(entry(48.0, 1, ""))) == ("flag", "WARNING: track limits")
+    assert announcement(session(entry(30.0, 1, "5 s"))) == ("flag", "SAFETY CAR DEPLOYED")
+
+
+def test_a_penalty_is_noted_until_it_is_served_and_warnings_are_counted():
+    book = Some(seconds=np.array([5.0, 0.0, 0.0]), drive_throughs=np.array([1, 0, 0]))
+    control = Some(penalties=book, time_penalty=np.array([25.0, 0.0, 0.0]), warnings=np.array([4, 2, 0]),
+                   log=[Some(car=0, reason="track limits, 4 times", penalty="5 s"), Some(car=1, reason="speeding", penalty="5 s")])
+    session = Some(control=control)
+    assert penalty_tag(session, 0) == "DT +5s" and penalty_tag(session, 1) == ""
+    assert stewards_note(session, 0) == ("penalty", "DT +5s penalty: track limits, 4 times")
+    assert stewards_note(session, 1) == ("warning", "Track limits: 2 of 3 warnings") and stewards_note(session, 2) == ("", "")
+    assert stewards_note(Some(), 0) == ("", "")
 
 
 @pytest.mark.parametrize("tow, mark", [(0.0, ""), (3.0, ""), (3.1, "-3% drag"), (18.2, "-18% drag")])

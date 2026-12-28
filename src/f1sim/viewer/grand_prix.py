@@ -31,15 +31,15 @@ from f1sim.sim.climate import RoadHeat
 from f1sim.sim.forecast import Forecast
 from f1sim.sim.motor_2026 import Motor2026
 from f1sim.sim.power_unit import PowerUnit
-from f1sim.sim.telemetry import Channel, Telemetry
+from f1sim.sim.telemetry import CORNERS, Channel, Telemetry
 from f1sim.sim.weather import Sky, Weather
 
-from .driving_help import FADE_S, STANDARD, Hands, after
+from .driving_help import BRAKES_FADE_S, FADE_S, STANDARD, Hands, after
 from .field import Entrant, trained_field
 from .liveries import line_up
 from .pages import COMPOUND_NAMES
 from .session import KEEP_SAMPLES, Session
-from .timing import clock
+from .timing import clock, penalty_tag
 
 CAR = CORRECTED         # corrected against real laps; "f1-2025" is the one that drivers were trained with
 
@@ -67,14 +67,13 @@ class TowerRow(NamedTuple):
     stops: int
     status: str  # racing, pit, out or finished
     ahead: str = ""              # time to the car ahead
-    closing: float = np.nan      # s that this time changed over the last kilometre, negative when it shrinks
     last: str = "-"
     best: str = "-"
     age: int = 0                 # laps on these tyres
-    gained: int = 0              # places since the start
     fastest: bool = False        # holds the fastest lap of the race
-    personal_best: bool = False  # the last lap was the car's best
     drs: bool = False            # may open the flap in the next zone
+    penalty: str = ""            # not served yet
+    flat: tuple[str, ...] = ()   # punctured tyres: fl, fr, rl, rr
 
 
 class RaceSession(Session):
@@ -113,7 +112,6 @@ class RaceSession(Session):
         self.forecast = Forecast(sky, sky.weather if any(isinstance(e, RoadHeat) for e in self.race.sim.effects) else None)
         self.sim = self.race.sim
         self.gaps = TimeGaps(self.race.distance, self.laps * self.sim.tracks[0].length)
-        self._started = self.race.order.position.copy()
         self._logged, self._began = 0, datetime.now().strftime("%Y-%m-%d_%H%M%S")
         self.keys, self._mine = Hands(), 1.0
         self.telemetry = Telemetry(self.sim, KEEP_SAMPLES, self.log, self._names,
@@ -185,7 +183,10 @@ class RaceSession(Session):
         self.drivers.boost.leave(me, by_hand=True)
         asked = np.array(self.keys.drive(keys, axes, self.sim, me, float(self.drivers.felt[me]), self.help_level))
         self._mine = min(self._mine + self.sim.dt / FADE_S, 1.0)
-        return asked if self._mine == 1.0 else driver + self._mine * (asked - driver)
+        if self._mine == 1.0:
+            return asked
+        pedal = min(self._mine * FADE_S / BRAKES_FADE_S, 1.0) if asked[1] < 0 else self._mine
+        return driver + np.array([self._mine, pedal]) * (asked - driver)
 
     def next_battery_mode(self) -> str | None:
         """The player's next choice of how to use the battery; None while nobody drives, and in the car of 2026, whose motor has no modes."""
@@ -268,15 +269,18 @@ class RaceSession(Session):
         done = not np.isnan(race.finish_time[c])
         status = "out" if race.out[c] else "finished" if done else "pit" if race.pits.inside[c] else "racing"
         gap = {"out": "out", "pit": "pit"}.get(status) or (self._final_gap(c, first) if done else self._gap(c))
+        if race.starts and race.starts.waiting and status == "racing":
+            gap = "-"          # nobody has a gap in seconds on the grid
         return TowerRow(c, None if race.out[c] else place, badge["number"], badge["code"], "You" if c == self.player else self.labels[c], gap,
                         COMPOUND_NAMES[int(self.sim.condition.state.compound[c])], int(race.pits.stops[c]), status,
-                        gap if c == first or done else self._time_to(c, ahead), self.gaps.change(c, ahead) if c != ahead else np.nan,
-                        age=int(self.sim.condition.state.tyre_laps[c]), gained=0 if race.out[c] else int(self._started[c]) - place,
+                        gap if c == first or done or gap == "-" else self._time_to(c, ahead),
+                        age=int(self.sim.condition.state.tyre_laps[c]), penalty=penalty_tag(self, c),
+                        flat=tuple(corner for corner, flat in zip(CORNERS, race.trouble.flat_wheels[c]) if flat),
                         drs=bool(race.eligible[c].any()), **self._laps_of(c))
 
     def _laps_of(self, c: int) -> dict:
         last, best = self.sim.last_lap[c], self.race.best_lap
-        return {"last": clock(last), "best": clock(best[c]), "personal_best": bool(last == best[c]),
+        return {"last": clock(last), "best": clock(best[c]),
                 "fastest": bool(best[c] == np.nanmin(best)) if not np.isnan(best).all() else False}
 
     def _gap(self, c: int) -> str:

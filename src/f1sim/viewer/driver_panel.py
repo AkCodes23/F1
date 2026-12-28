@@ -79,15 +79,16 @@ class DriverPanel(Panel):
         self.mark_text = Label(self.mark, MARK_W - 14, MARK_H / 2, 17, "", style.DARK_TEXT, "figures", "right")
         self.mark.hide()
 
-    def show(self, row: Row, now: dict, tints, words: str) -> None:
-        """`now`: the latest telemetry of the car. `words`: what drives it and where it is."""
+    def show(self, row: Row, now: dict, tints, words: str, note: tuple[str, str] = ("", "")) -> None:
+        """`now`: the latest telemetry of the car. `words`: what drives it and where it is. `note`: timing.stewards_note, in place of them."""
         if tints != self.colour:
             self.colour = tints
             (body, accent) = tints
             Shape().rect(14, 20, 6, HEIGHT - 40, (*body[:3], 1)).rect(20, 20, 3, HEIGHT - 40, (*accent[:3], 1)).node(self.root)
         self.number.set(str(row.number))
         self.name.set(row.name)
-        self.state.set(words)
+        kind, text = note
+        self.state.set(text or words, {"penalty": style.RED, "warning": style.AMBER}.get(kind, style.MUTED))
         speed = f"{now.get('speed', 0):.0f}".rjust(3)
         for label, digit in zip(self.digits, speed):
             label.set(digit.strip())
@@ -96,7 +97,7 @@ class DriverPanel(Panel):
         self.brake.set(now.get("brake", 0) / 100)
         self._show_revs(now.get("rpm", 0.0))
         self._show_energy(now)
-        self._show_tyres(now)
+        self._show_tyres(now, row.flat)
         mark = slipstream_mark(now)
         self.mark.show() if mark else self.mark.hide()
         if mark:
@@ -122,19 +123,19 @@ class DriverPanel(Panel):
         self.battery.set(0 if charge is None else charge / 100)
         self.battery_text.set("" if charge is None else f"{charge:.0f}%")
 
-    def _show_tyres(self, now: dict) -> None:
+    def _show_tyres(self, now: dict, flat: tuple[str, ...]) -> None:
         heat = [_wheel_value(now, "tyre_temp", corner) for corner, _, _ in WHEELS]
         known = [value for value in heat if value is not None]
-        look = tuple(None if value is None else round(value / 5) for value in heat)
+        look = (*(None if value is None else round(value / 5) for value in heat), flat)
         if look != self._tyre_look:
             self._tyre_look = look
             self.tyre_node.getChildren().detach()
             shape = Shape()
-            for value, (_, across, down) in zip(heat, WHEELS):
-                shape.rect(TYRE_X + 4 + across * 46, 16 + down * 52, 28, 40, heat_colour(value), 6)
+            for value, (corner, across, down) in zip(heat, WHEELS):
+                shape.rect(TYRE_X + 4 + across * 46, 16 + down * 52, 28, 40, style.RED if corner in flat else heat_colour(value), 6)
             shape.node(self.tyre_node)
-        for text, value in zip(self.tyre_texts, heat):
-            text.set(f"{value:.0f}" if known else "")
+        for text, value, (corner, _, _) in zip(self.tyre_texts, heat, WHEELS):
+            text.set("FLAT" if corner in flat else f"{value:.0f}" if known else "")
 
 
 def _wheel_value(now: dict, name: str, corner: str) -> float | None:

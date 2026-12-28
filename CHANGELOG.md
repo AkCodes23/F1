@@ -5,7 +5,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 | Line | About | State |
 | --- | --- | --- |
 | [0.3.x](#03x-reinforcement-learning-planned) | Reinforcement learning: how the drivers learn | Planned, nothing done yet |
-| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.13` |
+| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.14` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every version from `0.2.0` on is a [published release](https://github.com/AkCodes23/F1/releases).
@@ -29,6 +29,26 @@ Still to come in this line:
 
 - More car engineering: aerodynamics, brakes and power unit.
 - The opt-in car physics of `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
+
+### [0.2.14] - 2026-12-28: a car that answers the keyboard, and a clearer race screen
+
+#### Changed
+- Driving with the keys: changing direction at 150 to 300 km/h takes 0.25 to 0.30 s instead of 0.55 s. A test driver that only has keys finished 12 of 14 laps on seven circuits, 8 before. The help still acts on what you ask of the car, never on the car.
+- The timing tower is one narrow column, 264 instead of 648 units wide. A click on its heading changes it: interval, leader, last lap, best lap, laps and stops. While the cars wait for the lights it shows no gaps.
+- The steering wheel turns while its display stays upright. It shows rev and flag lights, gear, speed, time to your best lap, lap, place, brake balance, battery, mode and DRS, all from the telemetry of the car.
+
+#### Added
+- A drawing of the car from above with every part in green, amber or red, and the worst faults in words. A flat tyre is named and marked there and on the tyre display.
+- Penalties: a red mark beside the car on the tower until it is served, a message when you get one, and a line with the reason beside the steering wheel.
+- Your keys on the right side of the screen, only while you drive. A key lights up while you hold it.
+
+#### Fixed
+- Braking from full speed: with a steering key down the brakes were nearly given up. From 310 to 100 km/h it now takes 128 m instead of 182 m; in a straight line it is 109 m, as before.
+- The brake key did little while the throttle key was still held. Now the brake wins.
+- After you take over a car, your brakes work after 0.15 s instead of 0.5 s.
+
+#### Known limits
+- The driver with keys only still failed both of its laps at Suzuka.
 
 ### [0.2.13] - 2026-12-28: a softer tyre is fastest when it is new
 

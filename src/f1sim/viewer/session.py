@@ -25,6 +25,12 @@ REACHED_OVER_S = 1.0             # smoothing of the displayed playback speed
 WATCH_LAPS = 2                   # a round ends when a car has done a standing and a flying lap
 
 
+def asked_by(keys: set[str]) -> tuple[int, float]:
+    """(steering, + to the left; pedal, + throttle) that these keys ask for in full. With both pedals down the brakes win: a finger that is
+    still on the throttle must not take them away."""
+    return ("left" in keys) - ("right" in keys), -1.0 if "brake" in keys else float("throttle" in keys)
+
+
 class KeyboardControl:
     """Turns on/off keys into smooth steering."""
 
@@ -32,10 +38,10 @@ class KeyboardControl:
         self.steer = float(steer)
 
     def update(self, keys: set[str], dt: float) -> tuple[float, float]:
-        want = ("left" in keys) - ("right" in keys)
+        want, pedal = asked_by(keys)
         rate = (STEER_ON if want and want * self.steer >= 0 else STEER_OFF) * dt
         self.steer += float(np.clip(want - self.steer, -rate, rate))
-        return self.steer, float(("throttle" in keys) - ("brake" in keys))
+        return self.steer, pedal
 
 
 class Playback:

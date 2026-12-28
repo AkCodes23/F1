@@ -59,8 +59,6 @@ assert abs(check_projection(np.array([tuple(nose)]))[0, 0]) < 0.01
 # a click on a car in the picture: from behind the followed one, its neighbours are in sight
 view.before = view.now = view._snapshot()
 view.set_view("chase")
-view.hud.tower.change_columns()
-view.hud.tower.change_columns()  # the narrow board covers no car
 view.advance(0.05)
 points = check_projection(np.column_stack([view.now[:, 0], view.now[:, 2] + 0.5, view.now[:, 1]]))
 inside = [c for c in range(8) if points[c, 2] > 1 and abs(points[c, 0]) < 0.4 and abs(points[c, 1]) < 0.3]
@@ -112,7 +110,7 @@ view = RaceView(session, "", "")
 view.ignore = True
 me = session.player
 view.advance(0.05)
-assert view.followed == me and view.view == "chase" and view.hud.hint.visible and "Box" in view.hud.bar.regions
+assert view.followed == me and view.view == "chase" and view.hud.keys.visible and "Box" in view.hud.bar.regions
 assert next(r.name for r in view.hud.rows if r.car == me) == "You"
 while session.race.t < 0:  # the lights are on
     view.advance(0.05)
@@ -131,9 +129,35 @@ view.input("b")
 assert session.player_called
 view.click(*middle(view, view.hud.bar, "Box"))
 assert not session.player_called
-for _ in range(300):
-    view.hud.advance(0.05)
-assert not view.hud.hint.visible
+held_keys["a"] = 1
+view.hud.advance(0.05)
+assert view.hud.keys.held == {"left"} and not view.hud.keys.caps["left"].isHidden() and view.hud.keys.caps["brake"].isHidden()
+held_keys["a"] = 0
+view.input("t")       # the telemetry takes the place of the car and the keys
+view.hud.advance(0.05)
+assert not view.hud.keys.visible and not view.hud.car.visible
+view.input("t")
+
+# damage and penalties are on the screen, and gone once they are served
+damage, book = session.race.trouble, session.control.penalties
+damage.damage.nose[me] = 0.6
+damage._pressures.puncture(me, 2)
+book.give(me, "5 s", "causing a collision")
+view.advance(0.05)
+view.hud.refresh(force=True)
+from f1sim.viewer import style
+hud, row = view.hud, next(r for r in view.hud.rows if r.car == me)
+assert hud.car.lights["tyre_rl"] == hud.car.lights["wing_left"] == style.RED and hud.car.lights["tyre_rr"] == hud.car.lights["floor"] != style.RED
+assert hud.car.lines[0].text == "Rear left tyre flat" and row.flat == ("rl",) and hud.cockpit.tyre_texts[2][0].text == "FLAT"
+assert row.penalty == "+5s" and "causing a collision" in hud.cockpit.note.text and "FOR YOU" in hud.banner._said[1]
+book.seconds[me] = 0
+hud.refresh(force=True)
+assert hud.cockpit.note.text == "" and next(r for r in hud.rows if r.car == me).penalty == ""
+
+# the display of the steering wheel says what the telemetry of the car says
+now = session.telemetry.latest(me)
+assert hud.cockpit.balance.text == f"{now['brake_bias']:.1f}" and hud.cockpit.charge.text == f"{now['ers_charge']:.0f}%"
+assert hud.cockpit.lap.text == f"L {max(int(now['lap']), 1)}/3" and hud.cockpit.place.text == f"P {row.place}"
 """
 TAKE = TOWER + """
 from ursina import held_keys
@@ -159,12 +183,15 @@ held_keys["s"] = 1
 for _ in range(12):
     view.advance(0.05)
 held_keys["s"] = 0
-assert session.sim.last_pedal[3] == -1 and view.hud.hint.visible
+assert session.sim.last_pedal[3] == -1 and not view.hud.hint.visible and view.hud.keys.visible
+view.input("enter")
+view.advance(0.05)   # paused: the hint says so
 view.hud.say("a long answer to a key that somebody pressed just now")
 view.advance(0.05)
 for notice in (view.hud.hint, view.hud.loading):  # beside the standings, and inside the window
     assert notice.x - notice._wide / 2 > view.hud.tower.x + view.hud.tower.size[0]
     assert notice.x + notice._wide / 2 < screen_width()
+view.input("enter")
 assert view.hud._words(next(r for r in view.hud.rows if r.car == 3)).endswith("you are driving, help raw")
 view.input("h")
 assert view.hud.help.visible
@@ -193,7 +220,7 @@ assert session.player == other != 3
 view.click(*middle(view, view.hud.bar, "Drive"))
 assert session.player is None and "Box" not in view.hud.bar.regions
 view.advance(0.05)
-assert not view.hud.hint.visible
+assert not view.hud.hint.visible and view.hud.keys is None
 session.race.out[2] = True
 view.follow(2)
 view.input("g")

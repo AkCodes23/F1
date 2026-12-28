@@ -87,7 +87,7 @@ def test_no_panel_lies_over_the_lamps(shape):
                 where = name, c, shape
                 assert style.SCREEN_H / 2 - up.max() > style.EDGE + BAR_H, where                         # below the buttons
                 assert across.max() < START_ASIDE, where                                                 # left of the panel
-                assert across.min() > style.EDGE + tower.BESIDE - shape * style.SCREEN_H / 2, where      # right of the tower
+                assert across.min() > style.EDGE + tower.WIDTH - shape * style.SCREEN_H / 2, where      # right of the tower
 
 
 WINDOW = """
@@ -102,10 +102,9 @@ while view.session.race.t < 0.3:
     lamps = [e.visible for e in view.stage._reds]
     assert len(lamps) == 5 and lamps == [k < starts.lights for k in range(5)], (view.session.race.t, lamps)
     assert view.hud.start.visible and not view.hud.banner.visible
-    assert (view.hud.tower.view == "grid") == (starts.lights > 0)
+    assert not view.hud.car.visible                       # the lamps hang where it is in a narrow window
     seen.append(sum(lamps))
 assert set(seen) == {0, 1, 2, 3, 4, 5} and seen[-1] == 0
-assert view.hud.tower.view == "gaps"
 while view.session.race.t < 4:
     view.advance(0.05)
 assert not view.hud.start.visible

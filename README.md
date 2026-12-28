@@ -2,7 +2,7 @@
 
 By [AkCodes23](https://github.com/AkCodes23). Copyright © 2026 AkCodes23. No commercial use without permission ([licence](#licences-and-notices)).
 
-> **Version 0.2.13 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism, cloud RL training and the public API are still changing. Expect breaking changes before 1.0. The 0.2.x versions improve the simulator and the car; [version 0.3 will be work on the RL side](#versions-and-roadmap).
+> **Version 0.2.14 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism, cloud RL training and the public API are still changing. Expect breaking changes before 1.0. The 0.2.x versions improve the simulator and the car; [version 0.3 will be work on the RL side](#versions-and-roadmap).
 
 ![An Aston Martin on the kerb and an Alpine beside it at Spielberg in low evening sun, a full grandstand and mountains behind](docs/images/hero-banner.jpg)
 
@@ -22,7 +22,7 @@ A fight for fifth place on the last lap of a simulated race of 16 cars at Monza.
 
 This is the race window itself, which draws in real time:
 
-![Race window at Singapore at night behind a McLaren: timing tower, track map with every car, steering wheel with gear and speed, battery and tyre temperatures](docs/images/race-night.jpg)
+![Race window at Singapore at night behind a McLaren: timing tower, track map with every car, a drawing of the car that shows damage, steering wheel with gear, speed and battery, tyre temperatures](docs/images/race-night.jpg)
 
 | | |
 | --- | --- |
@@ -31,7 +31,7 @@ This is the race window itself, which draws in real time:
 
 ![A McLaren in its box with the whole crew at work](docs/images/race-pit-stop.jpg)
 
-These pictures are frames of the race window; `tools/readme_pictures.py` takes the pictures again. `I` shows the steering wheel, `O` the track map, and `H` lists every key.
+These pictures are frames of the race window; `tools/readme_pictures.py` takes the pictures again. `I` shows the steering wheel, `O` the track map, and `H` lists every key. While you drive, your keys are shown on the right.
 
 ### Gallery
 
@@ -164,7 +164,7 @@ Press `Tab` to switch cars, `T` to toggle telemetry, `P` (or `1` to `0`) to flip
 | Line | About | State |
 | --- | --- | --- |
 | 0.3.x | Reinforcement learning: all six algorithms trained again on today's car, across 12 circuits, with better observations and rewards | Planned, nothing done yet |
-| 0.2.x | Simulator and car: physics, race drivers, race window | Current, `0.2.13` |
+| 0.2.x | Simulator and car: physics, race drivers, race window | Current, `0.2.14` |
 | 0.1.x | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every upgrade has its own number in the [changelog](CHANGELOG.md).
