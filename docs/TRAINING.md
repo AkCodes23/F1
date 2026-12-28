@@ -28,7 +28,19 @@ With `aware`, a driver is told 64 more numbers (`src/f1sim/race/awareness.py`): 
 
 Runs alone then begin in different ways (`src/f1sim/rl/tales.py`): ordinary runs, cold, overheated or worn tyres (150 s, because a tyre needs about that long to change), a practice lap, and starts in trouble, sideways or half off the road. The wind blows at up to 4 m/s, twice the strongest mean of a real race in our data. One day in twenty is wet, but none while the rule driver teaches the Apprentice, because it goes off on some wet days itself.
 
-In races, half of the rule-driven rivals attack (`src/f1sim/rl/attacker.py`): they leave the racing line to pass. The exams have none, so that marks stay comparable.
+In races, half of the rule-driven rivals attack (`src/f1sim/rl/attacker.py`): they leave the racing line to pass. The race exam has none, so that marks stay comparable.
+
+### Planned situations (`--mix race | day | craft`)
+
+Some things are too rare to learn from ordinary races. With a mix, part of the driving time begins in one of 13 planned situations (`src/f1sim/rl/moments.py`), and the rest stays as above:
+
+| Mix | Adds |
+| --- | --- |
+| `race` | traffic, attack, side by side into a corner, a grid start on cold tyres |
+| `day` | leaving the pits, a stopped car, a restart, being lapped, a slow zone, coming back onto the road |
+| `craft` | when to push and when to save, a flying lap, when to fight and when to let a quicker car go |
+
+Each start is built so that a crash is never already certain: a car that has to brake has the room for it. Drivers pay for holding up a leader under blue flags, and wear costs more or less with the order from the pit wall. These prices are estimates. Races in training have five cars; only the grid start of the drills has 16. Traffic that steps aside when lapped and a restart without DRS are not built.
 
 ## Algorithms
 
@@ -56,7 +68,7 @@ The time of the exams is not counted in the budget.
 
 The score is pace against the real pole lap, minus the share of cars that go off, minus `0.1` for each contact per car and minute, plus a little for passes. With `--most-contacts MARK`, any version with fewer contacts than the mark beats any with more. Among those under the mark, the attack drill counts for most.
 
-**Afterwards**, `f1sim-evaluate` uses 2,000 other starts. With `--drills` it puts the driver into eight single moments (`src/f1sim/rl/drills.py`) and shows the rule driver's result from the same starts beside it: worn tyres, attack, side by side into a corner, joining at pit-lane speed, meeting a car that joins, a stopped car, a restart, and a grid start with 16 cars.
+**Afterwards**, `f1sim-evaluate` uses 2,000 other starts. With `--drills` it puts the driver into twelve single moments (`src/f1sim/rl/drills.py`) and shows the rule driver's result from the same starts beside it: worn tyres, attack, side by side into a corner, joining at pit-lane speed, meeting a car that joins, a stopped car, a restart, a grid start with 16 cars, defending against a quicker car, letting a leader past, a slow zone, and coming back onto the road. The last four need `--extras flags aware` to mean anything: without them the driver is not told, and the rival does not attack.
 
 **The health log.** Every exam also writes to `progress.jsonl` how long the gradient is, what the critic expects, how many of its values are near its limit, how much the driver explores, how runs of each kind of start ended, and figures that are only told and never judged: near misses (under 0.5 m without contact in the next 2 s), steering changes, tyre wear, and each circuit by itself. If a weight stops being a number, the run ends with `broken.json` and counts as a failed seed (`src/f1sim/rl/health.py`).
 
@@ -118,6 +130,7 @@ uv run f1sim-evaluate runs/racing_many_ppo/best.zip --drills
 | `--bundle` | The three above in one. Their effect on driving has not been tested yet, so try it against a run without. |
 | `--keep-lessons 1` | Apprentice only: what the rule driver taught goes on counting, less and less until half of the time. Not tested yet. |
 | `--extras weather flags` | Adds weather variation and race-control flag responses inside `Cockpit`. |
+| `--mix race` | Planned situations, see above. |
 | `--extras aware` | 64 more inputs and the kinds of start described above. |
 
 ## Saved run directory layout
