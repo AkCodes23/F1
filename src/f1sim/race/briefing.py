@@ -19,6 +19,7 @@ RATE_AFTER_M = 3000.0   # with less road behind it than this, a car's use of fue
 class Briefing:
     def __init__(self, drivers, awareness: Awareness):
         self._drivers, self._aware, race = drivers, awareness, drivers.race
+        awareness.detection = race.detection
         self._one_race = np.zeros(race.sim.n_cars, dtype=np.int64)
         self._fuel, self._from = race.sim.condition.state.fuel.copy(), race.distance.copy()
         self._stops, self._must_stop = np.full(race.sim.n_cars, -1), np.zeros(race.sim.n_cars)

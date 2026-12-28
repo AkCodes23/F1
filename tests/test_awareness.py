@@ -161,7 +161,7 @@ def test_drs_opens_only_in_a_zone_after_a_second_at_its_line():
         f.sim.place(c, line - back, 0.0, 45.0)
     f.present[:] = True
     opened, eligible = np.zeros(5, dtype=bool), np.zeros(5, dtype=bool)
-    for _ in range(140):
+    for _ in range(300):
         act = np.zeros((4, 4))
         act[:, :2] = f.expert().show()[:4]
         f.step(act)
@@ -250,3 +250,17 @@ def test_the_exam_tells_what_is_no_mark_and_near_misses_need_two_free_seconds():
     for _ in range(round(2.0 / f.sim.dt) + 2):
         seen.look()
     assert seen.count.tolist() == [1, 2, 0, 0, 0]
+
+
+def test_drs_is_measured_at_the_lines_of_the_real_circuit():
+    from f1sim.race.drs_lines import DETECTION_2025
+    f = field()
+    assert f.aware.detection.tolist() == list(DETECTION_2025["Spielberg"]) and f._lines.eligible.shape[1] == 3
+
+
+def test_a_rival_brakes_for_the_air_that_it_has_itself():
+    f = field(0.0, cars=10)
+    from f1sim.sim.dynamics import COND
+    f.sim.cond[:, COND["lift_front"]] = np.linspace(0.5, 1.0, 10)
+    seats = f.rules._few.sim
+    assert np.array_equal(seats.cond, f.sim.cond[f._rivals])

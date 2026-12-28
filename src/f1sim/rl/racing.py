@@ -195,12 +195,17 @@ class RacingEpisodes:
                     self.rules.pace[c] = rng.uniform(*attacker.PACE)
         if self.aware:
             self._tell(c)
+        self._clean_air(c)
         self.cockpit.usual(np.array([c]))
         self.sections.restart(c)
         self._passes.forget(np.array([c]))
         self.steps[c] = self.stalled[c] = self.last_steer[c] = self.last_pedal[c] = 0
         self._placed[c] = self._started[c] = True
         self._wear[c] = self._worn()[c]
+
+    def _clean_air(self, c) -> None:
+        """No downforce lost, until the first step says otherwise: a rule driver would brake for the wake of the run before."""
+        self.sim.cond[c, COND["lift_front"]] = self.sim.cond[c, COND["lift_rear"]] = 1.0
 
     def _state_of_car(self, c: int, kind: int) -> dict:
         """Tyres, battery and brakes at the start of a run; without "aware" they are always warm and full."""
@@ -258,6 +263,7 @@ class RacingEpisodes:
 
     def forget(self) -> None:
         """Nothing remembered of earlier laps, crashes, passes and contacts, for an exam that is always the same."""
+        self._clean_air(slice(None))
         self.sky.resurface()
         self.sky.grip[:], self.sky.depth[:] = 1.0, 0.0       # what the cars felt in their last step
         self.sky.wind[:] = self.sky.headwind[:] = self.sky.crosswind[:] = 0.0

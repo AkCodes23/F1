@@ -8,6 +8,7 @@ from __future__ import annotations
 import numpy as np
 
 from f1sim.race.cockpit import AHEAD_M
+from f1sim.race.drivers import LINE_AIR_STEP
 from f1sim.race.paths import WET_LEVELS, paths_for
 from f1sim.sim.expert import ExpertDriver, plan_for
 from f1sim.sim.hands import in_this_air
@@ -46,7 +47,7 @@ class _Seats:
     """Some cars of a BatchSim, for an ExpertDriver that drives only these: what it reads of each car is cut to them."""
 
     PER_CAR = frozenset(("x", "y", "s", "v", "vy", "heading", "steer", "load", "force", "yaw_rate", "lateral", "near",
-                         "track_id", "last_pedal", "mass"))
+                         "track_id", "last_pedal", "mass", "cond"))
 
     def __init__(self, sim, cars: np.ndarray):
         self._sim, self.cars, self.n_cars = sim, cars, len(cars)
@@ -62,7 +63,7 @@ class _Seats:
 class RuleDriver:
     def __init__(self, field):
         """`field`: a RacingEpisodes (racing.py)."""
-        car, world = in_this_air(field.sim), World.of(field.sim)      # thin air presses the car down less, by 9% at Spielberg
+        car, world = in_this_air(field.sim, LINE_AIR_STEP), World.of(field.sim)      # as in races: thin air presses the car down less
         levels = [[plan_for(field.sim.names[0], car, grip, True, world)] for grip in WET_LEVELS]
         self._field, self._rivals = field, getattr(field, "_rivals", np.zeros(0, dtype=np.int64))
         self._expert = _QuickExpert(field.sim, levels)

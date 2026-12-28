@@ -63,9 +63,12 @@ class Corners:
 
     def __init__(self, sim):
         from f1sim.sim.expert import plan_for     # these load the planners, which a table of names does not need
+        from f1sim.sim.hands import in_this_air
         from f1sim.sim.practice import World
+        from .drivers import LINE_AIR_STEP
 
-        plan, self.length = plan_for(sim.names[0], sim.car, fast=True, world=World.of(sim)), sim.tracks[0].length
+        car = in_this_air(sim, LINE_AIR_STEP)       # the plan that the rule drivers follow, so it is worked out only once
+        plan, self.length = plan_for(sim.names[0], car, fast=True, world=World.of(sim)), sim.tracks[0].length
         n = int(self.length / STEP_M)
         order = np.argsort(plan.line.station_s)
         place = np.arange(n) * self.length / n
@@ -159,6 +162,7 @@ def _near(metres: np.ndarray, reach: float) -> np.ndarray:
 class Awareness:
     def __init__(self, sim):
         from .pitlane import pit_lane
+        from .drs_lines import DETECTION_2025
         from .race import DETECTION_BEFORE_M, _zones as drs_zones
 
         if sim.condition is None or len(sim.tracks) != 1:
@@ -168,7 +172,8 @@ class Awareness:
         self._length = np.full(n, track.length)
         zones = drs_zones(sim.roads[0].drs, track)
         self.zones = np.array(zones, dtype=float).reshape(-1, 2)
-        self.detection = (self.zones[:, 0] - DETECTION_BEFORE_M) % track.length
+        guessed = (self.zones[:, 0] - DETECTION_BEFORE_M) % track.length
+        self.detection = np.array(DETECTION_2025.get(sim.names[0], guessed), dtype=float)      # as full_race sets them
         self.eligible = np.zeros((n, len(zones)), dtype=bool)      # for each zone, as Race.eligible
         self._pit = pit_lane(track).entry_s
         self._kerb = _kerb_heights(sim)
