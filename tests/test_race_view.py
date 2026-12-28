@@ -179,6 +179,8 @@ assert "it is yours" in view.hud.hint._text
 view.input("j")
 view.input("j")
 assert session.help_level == "raw"
+view.input("x")
+assert session.sensitivity == 4 and "4 of 5" in view.hud.loading._text
 held_keys["s"] = 1
 for _ in range(12):
     view.advance(0.05)
@@ -275,6 +277,7 @@ def test_you_can_take_over_the_car_you_follow_and_give_it_back(monkeypatch, tmp_
     monkeypatch.setenv("F1SIM_SETTINGS", str(tmp_path / "viewer.json"))
     run(TAKE)
     assert '"driving_help": "raw"' in (tmp_path / "viewer.json").read_text()
+    assert '"steering_sensitivity": 4' in (tmp_path / "viewer.json").read_text()
 
 
 def test_an_empty_text_has_a_finite_place():

@@ -34,7 +34,7 @@ from f1sim.sim.power_unit import PowerUnit
 from f1sim.sim.telemetry import CORNERS, Channel, Telemetry
 from f1sim.sim.weather import Sky, Weather
 
-from .driving_help import BRAKES_FADE_S, FADE_S, STANDARD, Hands, after
+from .driving_help import BRAKES_FADE_S, FADE_S, SENSITIVITY, STANDARD, USUAL, Hands, after
 from .field import Entrant, trained_field
 from .liveries import line_up
 from .pages import COMPOUND_NAMES
@@ -84,6 +84,7 @@ class RaceSession(Session):
 
     stop_log: Path | None = None    # folder for a table of all pit stops
     help_level = STANDARD           # of driving_help.LEVELS, for the player alone
+    sensitivity = USUAL             # of the steering keys, 1 to 5, for the player alone
 
     def __init__(self, track: str, cars: int = 16, laps: int = 10, weather: Weather | None = None, seed: int = 0,
                  log: Path | None = None, car: str = CAR, field: Sequence[Entrant] | None = None, player: bool = False,
@@ -177,13 +178,17 @@ class RaceSession(Session):
         self.help_level = after(self.help_level)
         return self.help_level
 
+    def change_sensitivity(self, by: int) -> int:
+        self.sensitivity = min(max(self.sensitivity + by, 1), len(SENSITIVITY))
+        return self.sensitivity
+
     def _by_hand(self, me: int, driver: np.ndarray, keys, axes) -> np.ndarray:
         """What the player does with the car, or what is left of its `driver` just after it was taken over."""
         if self._mine == 0.0 and not keys and axes is None:
             self.keys = Hands(driver[0], driver[1])
             return driver
         self.drivers.boost.leave(me, by_hand=True)
-        asked = np.array(self.keys.drive(keys, axes, self.sim, me, float(self.drivers.felt[me]), self.help_level))
+        asked = np.array(self.keys.drive(keys, axes, self.sim, me, float(self.drivers.felt[me]), self.help_level, self.sensitivity))
         self._mine = min(self._mine + self.sim.dt / FADE_S, 1.0)
         if self._mine == 1.0:
             return asked

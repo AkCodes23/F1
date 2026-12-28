@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from f1sim.sim.dynamics import FORCE
-from f1sim.viewer.driving_help import EXPERT, LEVELS, RAW, STANDARD, Hands, after
+from f1sim.viewer.driving_help import EXPERT, LEVELS, RAW, SENSITIVITY, STANDARD, USUAL, Hands, after, sensitivity_from
 from f1sim.viewer.grand_prix import RaceSession
 
 SPIN = np.radians(20)
@@ -24,13 +24,13 @@ def alone():
     return session.sim, float(straight)
 
 
-def held(alone, kmh, keys, level, seconds=1.5):
+def held(alone, kmh, keys, level, seconds=1.5, sensitivity=USUAL):
     """(largest angle between where the car points and goes, pedal of the last step) with these keys down from a straight run."""
     sim, straight = alone
     sim.carry(0, *sim.tracks[0].pose_at(straight, 0.0), kmh / 3.6)
     hands, slide = Hands(), 0.0
     for _ in range(int(seconds / sim.dt)):
-        sim.step(np.array([hands.drive(keys, None, sim, 0, 1.0, level)]))
+        sim.step(np.array([hands.drive(keys, None, sim, 0, 1.0, level, sensitivity)]))
         slide = max(slide, abs(float(np.arctan2(sim.vy[0], max(sim.v[0], 1.0)))))
     return slide, float(sim.last_pedal[0])
 
@@ -104,6 +104,27 @@ def test_a_held_key_turns_the_wheel_bit_by_bit(alone, before, keys):
 
 
 @pytest.mark.parametrize("level", LEVELS)
+def test_a_higher_sensitivity_turns_the_wheel_faster_but_not_further(alone, level):
+    hands = [Hands() for _ in SENSITIVITY]
+    turned = np.array([[h.drive({"left"}, None, alone[0], 0, 1.0, level, k + 1)[0] for k, h in enumerate(hands)] for _ in range(60)])
+    assert (np.diff(turned[1]) > 0).all() and np.ptp(turned[-1]) < 0.01
+    usual = Hands()
+    assert [usual.drive({"left"}, None, alone[0], 0, 1.0, level)[0] for _ in range(60)] == list(turned[:, USUAL - 1])
+
+
+@pytest.mark.parametrize("saved, used", [(1, 1), (5, 5), (0, USUAL), (6, USUAL), (None, USUAL), ("4", USUAL), (True, USUAL)])
+def test_a_saved_sensitivity_that_does_not_exist_is_ignored(saved, used):
+    assert sensitivity_from(saved) == used
+
+
+@pytest.mark.parametrize("sensitivity", [1, len(SENSITIVITY)])
+@pytest.mark.parametrize("kmh", [80, 150, 250, 310])
+def test_no_sensitivity_makes_held_keys_spin_the_car(alone, kmh, sensitivity):
+    for pedal in ({"throttle"}, set(), {"brake"}):
+        assert held(alone, kmh, {"left"} | pedal, STANDARD, sensitivity=sensitivity)[0] < SPIN
+
+
+@pytest.mark.parametrize("level", LEVELS)
 def test_a_finger_left_on_the_throttle_does_not_take_the_brakes_away(alone, level):
     assert Hands().drive({"throttle", "brake"}, None, alone[0], 0, 1.0, level) == Hands().drive({"brake"}, None, alone[0], 0, 1.0, level)
 
@@ -140,7 +161,7 @@ def test_the_levels_go_round_and_others_are_refused(alone):
         Hands().drive(set(), None, alone[0], 0, 1.0, "none")
 
 
-def lap_with_keys(circuit, seed, level):
+def lap_with_keys(circuit, seed, level, sensitivity=USUAL):
     """Share of a lap that a program drives before it spins or leaves the road. It has keys alone, sees everything 0.1 s late and
     keeps 9% more in hand than the drivers of a race."""
     session = RaceSession(circuit, 1, 3, seed=seed)
@@ -161,7 +182,7 @@ def lap_with_keys(circuit, seed, level):
             keys.add("throttle")
         elif pedal < -0.12:
             keys.add("brake")
-        actions[0] = hands.drive(keys, None, sim, 0, float(drivers.felt[0]), level)
+        actions[0] = hands.drive(keys, None, sim, 0, float(drivers.felt[0]), level, sensitivity)
         race.step(drivers.launched(actions, 0))
         session.control.update()
         if race.out[0] or sim.v[0] > 8 and abs(np.arctan2(sim.vy[0], sim.v[0])) > SPIN:
