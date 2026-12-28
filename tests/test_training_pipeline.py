@@ -359,3 +359,10 @@ def test_the_lessons_go_on_counting_and_then_fade():
     model._forgotten(*model._lesson()).backward()
     assert any(p.grad is not None and p.grad.abs().sum() > 0 for p in model.policy.parameters())
     assert model.train() is None
+
+
+def test_recorded_learning_steps_can_be_turned_off(monkeypatch):
+    from f1sim.rl.algorithms import _records
+    assert _records("cuda") and not _records("cpu")
+    monkeypatch.setenv("F1SIM_RECORDED", "0")
+    assert not _records("cuda")

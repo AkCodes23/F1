@@ -163,6 +163,8 @@ On a graphics card every learning step is recorded once and repeated as one piec
 
 More circuits need more processes (`--processes`); there are never more processes than circuits. The processes of the simulation load no learning library, which takes them from about 1,000 to 170 to 216 MB of reserved memory each on Windows. An exam during training takes about 8 s with one circuit in each process.
 
+`F1SIM_RECORDED=0` turns the recorded learning steps on the graphics card off, for a computer on which `speed --check` finds a difference.
+
 ## Remote training on Modal
 
 `tools/cloud_train.py` runs large sweeps off your laptop. One 4-process worker uses roughly 2.2 GB of RAM locally, so cloud nodes handle parallel multi-seed rounds comfortably.

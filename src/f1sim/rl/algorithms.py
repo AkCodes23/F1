@@ -1,6 +1,7 @@
 """The learning algorithms and their settings. Add one here and training, evaluation and viewers know it."""
 from __future__ import annotations
 
+import os
 from dataclasses import replace
 
 import torch
@@ -60,6 +61,11 @@ def model_class(algo: str):
     return AGENTS[algo]
 
 
+def _records(device: str) -> bool:
+    """On a graphics card, learning steps are one piece of work (recorded.py), unless F1SIM_RECORDED=0 turns that off."""
+    return str(device).startswith("cuda") and os.environ.get("F1SIM_RECORDED", "1") != "0"
+
+
 def build(algo: str, env, seed: int, decay, device: str, variant: str = "default", upgraded: bool = False,
           steady: bool = False, gamma: float = GAMMA, least_spread: float = 0.0,
           keep_lessons: float = 0.0):
@@ -81,7 +87,7 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
             settings = replace(settings, value_range=tuple((1 - GAMMA) / (1 - gamma) * v for v in settings.value_range))
         if steady:
             settings = replace(settings, final_rate_share=FINAL_RATE_SHARE)
-        settings = replace(settings, recorded=str(device).startswith("cuda"))
+        settings = replace(settings, recorded=_records(device))
         if algo == "fasttd3" and str(device).startswith("cuda"):    # 9% faster there; FlashSAC gained 2%, no more than the noise
             settings = replace(settings, half=True)
         if "batch" in change:
@@ -104,7 +110,7 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
         model = cls(policy, n_steps=max(ROLLOUT // env.num_envs, SHORTEST), n_epochs=8, gamma=gamma, gae_lambda=0.95, clip_range=0.2, target_kl=0.03,
                    policy_kwargs=dict(activation_fn=torch.nn.ReLU, log_std_init=-0.7, **shape),
                    **{"batch_size": 2048, **change}, **common)
-        model.recorded = str(device).startswith("cuda")
+        model.recorded = _records(device)
         return model
     if algo == "crossq":  # its default critics (1024 wide) managed only 8 updates a second on this computer
         if not change.pop("normalise", True):
