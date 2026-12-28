@@ -311,3 +311,14 @@ def test_a_hit_needs_one_severity_and_one_side_per_car():
     _, damage = make(3)
     with pytest.raises(ValueError):
         damage.hit(np.array([0, 1]), np.array([5.0]), np.array([True, False]))
+
+
+def test_the_racing_line_over_the_kerbs_of_jeddah_does_not_wear_the_corrected_car_out():
+    from f1sim.race.sessions import RealSimulator, field_of, new_entries
+
+    race, control, drivers = RealSimulator(field_of(new_entries(1), 1))._open("Jeddah", [0], 3, 1)
+    wheels = race.damage._wheels
+    while race.laps_done[0] < 2:
+        race.step(drivers.act())
+        control.update()
+    assert wheels.worst[0].max() > 7000 and (race.damage.suspension[0] == 1).all()

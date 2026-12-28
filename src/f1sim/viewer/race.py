@@ -57,8 +57,10 @@ class RaceView(Entity):
         self._pointer = None
         self.paused, self._asked = False, ("", -np.inf)
         if hasattr(session, "next_help"):
-            saved = load_settings().get("driving_help")
+            settings = load_settings()
+            saved = settings.get("driving_help")
             session.help_level = saved if saved in driving_help.LEVELS else session.help_level
+            session.sensitivity = driving_help.sensitivity_from(settings.get("steering_sensitivity"))
         self.sound = Sound(loudspeakers())
         self._build()
         self.guides.enabled = False
@@ -375,6 +377,12 @@ class RaceView(Entity):
         level = self.session.next_help()
         save_settings(driving_help=level)
         self.hud.say(driving_help.SAYS[level])
+
+    def change_sensitivity(self, by: int) -> None:
+        chosen, most = self.session.change_sensitivity(by), len(driving_help.SENSITIVITY)
+        save_settings(steering_sensitivity=chosen)
+        end = ", the calmest" if chosen == 1 else ", the sharpest" if chosen == most else ", the usual one" if chosen == driving_help.USUAL else ""
+        self.hud.say(f"Steering sensitivity: {chosen} of {most}{end}")
 
     def replay_stop(self) -> None:
         if self.crews:

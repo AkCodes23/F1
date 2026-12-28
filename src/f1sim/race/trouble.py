@@ -34,10 +34,10 @@ class Trouble:
 
     @property
     def must_stop(self) -> np.ndarray:
-        """Cars that a pit stop would mend: a flat tyre, or a nose worth replacing."""
+        """Cars that a pit stop would mend: a flat tyre, or a nose that cannot wait."""
         if self.damage is None:
             return np.zeros(self._sim.n_cars, dtype=bool)
-        return self.flat | (self.damage.nose >= max(self.damage.params.nose_worth, 1e-9))
+        return self.flat | self.damage.urgent
 
     @property
     def broken_down(self) -> np.ndarray:
@@ -51,9 +51,10 @@ class Trouble:
         lift = 0.5 * AIR_DENSITY * car.lift_area * JUDGED_AT**2
         weight = car.mass * GRAVITY
         behind = car.cg_to_front / car.wheelbase
-        shares = ((weight * (1 - behind), lift * car.aero_front, d.params.nose_loss * d.nose),
-                  (weight * behind, lift * (1 - car.aero_front), d.params.floor_loss * d.floor))
-        worn = 1 - d.suspension
+        nose, floor, _, _, suspension = d.felt()
+        shares = ((weight * (1 - behind), lift * car.aero_front, d.params.nose_loss * nose),
+                  (weight * behind, lift * (1 - car.aero_front), d.params.floor_loss * floor))
+        worn = 1 - suspension
         left = np.column_stack([(w + a * (1 - lost)) / (w + a) for w, a, lost in shares])
         left *= 1 - d.params.suspension_loss * np.column_stack([worn[:, :2].sum(axis=1), worn[:, 2:].sum(axis=1)]) / 2
         if self._pressures is not None:

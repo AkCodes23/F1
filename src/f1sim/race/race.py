@@ -178,7 +178,10 @@ class Race:
                                np.full(n, car.yaw_inertia), np.full(n, car.length), np.full(n, car.width),
                                self._race, ~self.absent, sim.s, self._lap, sim.dt)
         hit = new.severity > 0
-        if self.damage is not None and hit.any():  # who was slowed down ran into the other with its nose
+        crash = None if self.damage is None else self.damage.crash
+        if crash is not None and hit.any():
+            self.damage.struck(sim, np.flatnonzero(hit), new.touch[hit])
+        elif self.damage is not None and hit.any():  # who was slowed down ran into the other with its nose
             cars = np.flatnonzero(hit)
             front = new.vx[cars] < sim.v[cars]
             side = struck_side(*([a[cars] for a in state] for state in ((sim.v, sim.vy, sim.yaw_rate), new[2:5])), front,
@@ -188,7 +191,7 @@ class Race:
             sim.x[c], sim.y[c], sim.v[c], sim.vy[c], sim.yaw_rate[c] = (a[c] for a in new[:5])
             sim.relocate(c)
         self.hits += hit
-        self._throw_out(new.severity > HARD_HIT)
+        self._throw_out(new.severity > HARD_HIT if crash is None else new.touch[:, 0] > crash.wreck)
 
     def _take_flag(self, before, after) -> None:
         """The leader ends the race; everyone else finishes at their own next crossing of the line."""

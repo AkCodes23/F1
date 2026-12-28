@@ -88,6 +88,7 @@ uv run python -m f1sim.viewer.grand_prix --season seasons/first.json
 | `1` to `0` | Jump directly to a telemetry page tab |
 | `G` | Take over the followed car or hand it back. Its driver keeps a rolling car until your first driving key |
 | `J` | Driving help: standard, expert or off (kept in `~/.f1sim/viewer.json`) |
+| `Z` / `X` | Steering keys calmer or sharper, in five steps (kept in `~/.f1sim/viewer.json`) |
 | `Enter` | Pause, or go on |
 | `V` | Choose the weather |
 | `E` | Cycle battery deployment mode while driving (`race`, `deploy`, `harvest`) |
@@ -109,6 +110,8 @@ uv run python -m f1sim.viewer.grand_prix --season seasons/first.json
 While you drive, `Tab`, `Q`, `,` and `.` do nothing and `C` changes only between chase and onboard, so that a wrong key cannot cost you the race.
 
 **Driving help.** A key is all or nothing, and full throttle in a bend spins an F1 car. *Standard* keeps pedals and steering within what the tyres hold and catches small slides. *Expert* only presses and turns more gently. *Off* passes the keys on as they are. The brake wins when throttle and brake are held together. The help changes what you ask of the car, never the car, and the other drivers do not have it.
+
+**Steering sensitivity.** `Z` and `X` choose how fast the wheel follows the keys, from 1 (calm) to 5 (sharp); 3 is the usual setting. A held key turns the wheel equally far at every setting. A gamepad is not affected.
 
 ### Circuit flythrough (`f1sim-view`)
 

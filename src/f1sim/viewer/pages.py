@@ -15,7 +15,7 @@ WHITE, GREEN, RED, BLUE, AMBER = "white", "green", "red", "blue", "amber"
 COMPOUND_NAMES = ("soft", "medium", "hard", "intermediate", "wet")
 WORDS = {"compound": COMPOUND_NAMES, "pit_call": COMPOUND_NAMES, "engine_mode": ENGINE_MODES, "ers_mode": ERS_MODES,
          "drs": ("shut", "open"), "drs_allowed": ("no", "yes"), "in_pit": ("no", "yes"),
-         "failure": ("none", "engine", "gearbox", "brakes", "hydraulics", "suspension"), "car_stopped": ("no", "yes"),
+         "failure": ("none", "engine", "gearbox", "brakes", "hydraulics", "suspension", "crash damage"), "car_stopped": ("no", "yes"),
          "flag": ("green", "yellow", "double yellow"), "blue_flag": ("no", "yes"),
          "override": ("off", "on"),
          "race_control": ("green", "VSC", "VSC ending", "safety car", "safety car in this lap", "restart", "red flag", "formation lap")}

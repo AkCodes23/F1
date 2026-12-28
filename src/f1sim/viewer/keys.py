@@ -80,6 +80,8 @@ KEYS: tuple[Key, ...] = (
     Key(("b",), "call for new tyres, or take it back", DRIVING, lambda view, _: view.box(), _stops, brief="new tyres"),
     Key(("e",), "battery: last the race, full power, recharge", DRIVING, lambda view, _: view.next_battery_mode(), _stops, brief="battery mode"),
     Key(("j",), "driving help: standard, expert or off", DRIVING, lambda view, _: view.next_help(), _helps, brief="driving help"),
+    Key(("z", "x"), "steering keys: calmer, sharper", DRIVING, lambda view, code: view.change_sensitivity(1 if code == "x" else -1), _helps,
+        shown="Z / X", brief="steering -/+"),
     Key(("enter",), "pause, or go on", RACE, lambda view, _: view.toggle_pause(), brief="pause"),
     Key(("k",), "show the last pit stop again, then earlier ones", RACE, lambda view, _: view.replay_stop(), _in_race),
     Key(("v",), "choose the weather", RACE, lambda view, _: view.hud.toggle_weather(), _in_race),

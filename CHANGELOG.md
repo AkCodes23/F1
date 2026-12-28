@@ -5,7 +5,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 | Line | About | State |
 | --- | --- | --- |
 | [0.3.x](#03x-reinforcement-learning-planned) | Reinforcement learning: how the drivers learn | Planned, nothing done yet |
-| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.19` |
+| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.21` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every version from `0.2.0` on is a [published release](https://github.com/AkCodes23/F1/releases).
@@ -29,6 +29,30 @@ Still to come in this line:
 
 - More car engineering: aerodynamics, brakes and power unit.
 - The opt-in car physics of `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
+
+### [0.2.21] - 2026-12-28: a sensitivity for the steering keys
+
+#### Added
+- `Z` makes the steering keys calmer and `X` sharper, in five steps, also while you drive. Step 3 is the steering of before. The choice is kept for the next race. A full change of direction takes about 0.8 s at step 1, 0.6 s at 2, 0.5 s at 3, 0.4 s at 4 and 0.3 s at 5.
+- Only the speed of the wheel changes: a held key turns it equally far at every step, and the grip limits of the driving help stay. A program that drives with keys alone finished 5, 3, 6, 5 and 8 of 8 laps at steps 1 to 5, on four circuits; so few laps show no clear order, except that the sharpest step did best.
+
+### [0.2.20] - 2026-12-28: car damage that follows the crash
+
+#### Changed
+- A hit on `f1-2025-calibrated` and `f1-2026` breaks the part that was touched: the front wing nose first, the suspension wheel to wheel, the floor between the wheels, the rear wing and diffuser from behind. Before, two cars that rubbed side by side lost a front wing and a floor.
+- How much breaks grows with the energy the car has to absorb. Two cars share it, and a barrier gives way and takes some of it.
+- Small damage costs little: about 0.2 s a lap with 15% of the front wing gone and 0.7 s with 25%. Before, 15% cost about 2 s. Teams reported 0.1 to 0.6 s for real cars that raced on with a damaged wing or floor.
+- A car comes in for a new front wing only if the laps left pay for the stop. A planned stop changes it from 25% on.
+- A contact can cut only the tyre that was touched, not both tyres of that end.
+- The suspension wears out only from strikes harder than one whole 5 cm kerb. In Jeddah the racing line alone broke 7 of 16 cars in a full race.
+
+#### Added
+- A hard hit on a wheel bends its suspension, and a broken one ends the race. So does a lost rear wing. Contact could do neither before.
+
+#### Known limits
+- Nobody publishes at which speed a part breaks, so those speeds are estimates. The energy, the lap times of real damaged cars and what happened to 230 real cars after a collision guided them; they were not fitted.
+- All barriers give way alike, a concrete wall as much as a stack of tyres. There is no debris on the road.
+- Trained drivers have not met this damage: training still runs without any.
 
 ### [0.2.19] - 2026-12-28: tyre temperatures as on a real car
 

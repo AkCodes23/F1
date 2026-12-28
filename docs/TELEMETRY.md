@@ -367,7 +367,7 @@ Recorded on `f1-2025-calibrated` in a full race with all default effects active.
 | --- | --- | --- |
 | `damage_nose` | % | Front wing broken. |
 | `damage_floor` | % | Floor and rear wing broken. |
-| `failure` | - | Last thing that failed: 0 nothing, 1 engine, 2 gearbox, 3 brakes, 4 hydraulics, 5 suspension. |
+| `failure` | - | Last thing that failed: 0 nothing, 1 engine, 2 gearbox, 3 brakes, 4 hydraulics, 5 suspension, 6 crash damage. |
 | `car_stopped` | - | 1 when a failure has stopped the car. |
 | `suspension_fl` | % | Front left suspension left. |
 | `suspension_fr` | % | Front right suspension left. |

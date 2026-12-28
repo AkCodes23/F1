@@ -27,6 +27,14 @@ class ContactResult(NamedTuple):
     vy: np.ndarray        # body frame, left
     yaw_rate: np.ndarray
     severity: np.ndarray  # highest closing speed in m/s at which the car was hit, 0 without a hit
+    touch: np.ndarray     # (cars, 4) of the hardest hit: see TOUCH
+
+
+TOUCH = ("crush", "ahead", "left", "along")
+# crush  m/s: this car alone against a rigid wall at that speed would have as much energy to crush. The energy that the
+#        contact takes out of both cars [P] is shared equally [E]: 4 m/s nose to tail is 2 m/s against a wall for each
+# ahead, left  m from the middle of the car to where it was hit
+# along  0 .. 1: 1 when it was pushed along its own length, 0 when it was pushed sideways
 
 
 def resolve_contacts(x: np.ndarray, y: np.ndarray, heading: np.ndarray, vx: np.ndarray, vy: np.ndarray,
@@ -51,9 +59,9 @@ def resolve_contacts(x: np.ndarray, y: np.ndarray, heading: np.ndarray, vx: np.n
     body[:, 8], body[:, 9] = np.asarray(length) / 2, np.asarray(width) / 2
     body[:, 10], body[:, 11] = np.cos(body[:, 5]), np.sin(body[:, 5])
     lap_length = np.asarray(lap_length, dtype=np.float64)
-    severity = _resolve(body, race, np.asarray(active, dtype=np.bool_), np.asarray(s) % lap_length, lap_length,
+    severity, touch = _resolve(body, race, np.asarray(active, dtype=np.bool_), np.asarray(s) % lap_length, lap_length,
                         dt, restitution, friction)
-    return ContactResult(*(body[:, i].copy() for i in range(5)), severity)
+    return ContactResult(*(body[:, i].copy() for i in range(5)), severity, touch)
 
 
 # Columns of `body`: 0 x, 1 y, 2 vx, 3 vy, 4 yaw rate, 5 heading, 6 1/mass, 7 1/inertia,
@@ -62,7 +70,7 @@ def resolve_contacts(x: np.ndarray, y: np.ndarray, heading: np.ndarray, vx: np.n
 
 @njit(cache=True)
 def _resolve(body, race, active, s, lap_length, dt, restitution, friction):
-    severity = np.zeros(len(race))
+    severity, touch = np.zeros(len(race)), np.zeros((len(race), 4))
     cars, starts = group(race, active)
     biggest = 0
     for r in range(len(starts) - 1):
@@ -73,8 +81,8 @@ def _resolve(body, race, active, s, lap_length, dt, restitution, friction):
         row = cars[starts[r]:starts[r + 1]]
         count = _close_pairs(body, row, s, lap_length, pairs)
         if count:
-            _resolve_race(body, row, pairs[:count], in_world, severity, dt, restitution, friction)
-    return severity
+            _resolve_race(body, row, pairs[:count], in_world, severity, touch, dt, restitution, friction)
+    return severity, touch
 
 
 @njit(cache=True)
@@ -97,7 +105,7 @@ def _close_pairs(body, cars, s, lap_length, pairs):
 
 
 @njit(cache=True)
-def _resolve_race(body, cars, pairs, in_world, severity, dt, restitution, friction):
+def _resolve_race(body, cars, pairs, in_world, severity, touch, dt, restitution, friction):
     for _ in range(PASSES):
         any_hit = False
         for k in range(len(pairs)):
@@ -113,6 +121,7 @@ def _resolve_race(body, cars, pairs, in_world, severity, dt, restitution, fricti
             px, py = _contact_point(body, a, b)
             closing = _collide(body, a, b, nx, ny, px, py, restitution, friction)
             severity[a], severity[b] = max(severity[a], closing), max(severity[b], closing)
+            _note(body, a, b, nx, ny, px, py, closing, restitution, touch)
             _separate(body, a, b, nx, ny, overlap)
         if not any_hit:
             break
@@ -208,6 +217,19 @@ def _collide(body, a, b, nx, ny, px, py, restitution, friction):
     scrape = min(max(scrape, -friction * push), friction * push)
     _apply(body, a, b, arm, -scrape * tx, -scrape * ty)
     return closing
+
+
+@njit(cache=True)
+def _note(body, a, b, nx, ny, px, py, closing, restitution, touch):
+    """Keeps the hardest hit of each car in `touch`."""
+    arm = (px - body[a, 0], py - body[a, 1], px - body[b, 0], py - body[b, 1])
+    taken = closing * closing * (1.0 - restitution * restitution) / _softness(body, a, b, arm, nx, ny) / 2.0  # J, both cars
+    for c in (a, b):
+        crush = np.sqrt(taken * body[c, 6])  # its half of the energy as its own kinetic energy
+        if crush > touch[c, 0]:
+            touch[c, 0] = crush
+            touch[c, 1], touch[c, 2] = _to_body(body, c, px - body[c, 0], py - body[c, 1])
+            touch[c, 3] = abs(nx * body[c, 10] + ny * body[c, 11])
 
 
 @njit(cache=True)

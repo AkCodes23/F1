@@ -136,8 +136,12 @@ class PitStops:
         return (left or tyres)[0]
 
     def _call_for_repair(self, c: int) -> None:
-        left = self.situation(c).laps_left
+        now, damage = self.situation(c), self.race.damage
+        left = now.laps_left
         if left == 0:  # the flag comes before the stop would pay
+            return
+        if damage.crash is not None and not self.race.trouble.flat[c] and not damage.crash.pays(
+                damage.nose[c], left, now.pit_loss + damage.params.nose_change_s):
             return
         self.calls[c] = self._best_tyre(c, left)
         self.log.append((int(c), int(round(self._laps_at_exit(c))), Decision(int(self.calls[c]), 0.0, "damage")))
