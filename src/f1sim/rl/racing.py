@@ -251,7 +251,7 @@ class RacingEpisodes:
 
     def reseed(self, rng) -> None:
         self.rng = rng
-        self.sky._rng, self.sky._gust = np.random.default_rng(int(rng.integers(2**31))), np.zeros(2)     # the same gusts too
+        self.sky._rng, self.sky._gust = rng.spawn(1)[0], np.zeros(2)     # the same gusts too, without a draw from `rng`
         for part in (self.days, self.flags, self.memory if self.aware else None):
             if part:
                 part._rng = rng
@@ -311,8 +311,7 @@ class RacingEpisodes:
             if (np.abs(wrapped(self.sim.s[mates] - s, length)) > CLEAR_M).all():
                 return float(s), mate
         kind = self.kind[self.race[c]]
-        practise = kind in (tales.PRACTICE, tales.TROUBLE) if self.aware and not self.present[c] else rng.random() < PRACTICE
-        if self.crashes.sum() >= 1.0 and practise:
+        if self.crashes.sum() >= 1.0 and (kind in (tales.PRACTICE, tales.TROUBLE) if self.aware and not self.present[c] else rng.random() < PRACTICE):
             there = rng.choice(len(self.crashes), p=self.crashes / self.crashes.sum()) * BIN_M
             return float((there - rng.uniform(*PRACTICE_M)) % length), None
         return float(rng.uniform(0, length)), None

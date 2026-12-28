@@ -120,6 +120,7 @@ def test_a_fluke_is_looked_at_again_and_does_not_replace_the_best(tmp_path):
 def test_a_stage_that_builds_on_another_is_examined_early(tmp_path, monkeypatch):
     budget = train.Budget(tmp_path, ["Spielberg"], CAR, 40, 2, _Marks())
     seen = []
+    monkeypatch.setattr(train, "check", lambda model: None)
     monkeypatch.setattr(budget, "_evaluate", lambda model, steps: seen.append(budget.trained))
     budget.early, budget.next_at = train.EARLY_S, 1200.0
     for budget.trained in (10.0, 61.0, 90.0):

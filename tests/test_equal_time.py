@@ -35,6 +35,7 @@ def test_training_stops_when_the_time_is_used_up(tmp_path, monkeypatch):
     now = [0.0]
     monkeypatch.setattr("f1sim.rl.train.time.perf_counter", lambda: now[0])
     budget = Budget(tmp_path, ["Spielberg"], "f1", 15, 15)
+    monkeypatch.setattr("f1sim.rl.train.check", lambda model: None)
     monkeypatch.setattr(budget, "_evaluate", lambda model, steps: now.__setitem__(0, now[0] + 100))  # not counted
     steps = 0
     while budget(None, steps):

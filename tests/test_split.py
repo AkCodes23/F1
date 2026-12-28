@@ -68,3 +68,23 @@ def test_training_among_others_uses_the_processes_and_judges_the_saved_model(tmp
 def test_a_fault_in_a_process_is_reported():
     with pytest.raises(RuntimeError, match="Atlantis"):
         SplitRacingVecEnv(["Atlantis"], 4, CAR)
+
+
+def test_kinds_of_start_and_circuits_come_back_from_the_processes(tmp_path):
+    from f1sim.race.cockpit import SEEN
+    from f1sim.rl.algorithms import build
+    extras = tuple(sorted(SEEN))
+    env = SplitRacingVecEnv(TRACKS, 24, CAR, seed=1, processes=2, extras=extras, episode_steps=60)
+    build("ppo", env, 0, float, "cpu").save(tmp_path / "best")
+    (tmp_path / "config.json").write_text(json.dumps({"algo": "ppo", "racing": True, "extras": extras}))
+    try:
+        env.reset()
+        ended = sum(env.step(np.zeros((24, 4), np.float32))[2].sum() for _ in range(130))
+        kinds = env.starts()
+        assert sum(kind["ended"] for kind in kinds.values()) == ended > 0 and all(kind["lost"] <= kind["ended"] for kind in kinds.values())
+        assert not any(kind["ended"] for kind in env.starts().values())
+        found = env.measure_file(tmp_path / "best.zip")
+    finally:
+        env.close()
+    assert [row["track"] for row in found["circuits"]] == TRACKS
+    assert all(np.isfinite(found[name]) for name in ("near_misses", "steering", "wear"))

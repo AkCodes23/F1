@@ -22,6 +22,14 @@ Additional racing mechanics:
 - **Overtaking and defense.** Held passes pay `0.5` (`1.5` under `--race-focus`) to the passing car and deduct the same from the overtaken car.
 - **Wear and contact penalties.** Tyres cost `24.0` per full stint life. Off-track running costs `0.1` per step. Contact costs `0.6` for the car that caused the hit and a third of that for the car that was hit.
 
+### What a driver knows (`--extras aware`)
+
+With `aware`, a driver is told 64 more numbers (`src/f1sim/race/awareness.py`): temperature, wear and age of its tyres, brake temperature, downforce lost in dirty air, the next braking point, position and laps left, DRS, the cars around it, kerbs, orders from the pit wall, blue flags, and how it compares with its rivals in the coming corners. For a car alone the numbers about rivals are 0. In a real race `src/f1sim/race/briefing.py` fills them from the race itself.
+
+Runs alone then begin in different ways (`src/f1sim/rl/tales.py`): ordinary runs, cold, overheated or worn tyres (150 s, because a tyre needs about that long to change), a practice lap, and starts in trouble, sideways or half off the road. One day in twenty is wet.
+
+In races, half of the rule-driven rivals attack (`src/f1sim/rl/attacker.py`): they leave the racing line to pass. The exams have none, so that marks stay comparable.
+
 ## Algorithms
 
 | Algorithm | Flag | Role in benchmarks |
@@ -50,6 +58,8 @@ The score is pace against the real pole lap, minus the share of cars that go off
 
 **Afterwards**, `f1sim-evaluate` uses 2,000 other starts. With `--drills` it puts the driver into eight single moments (`src/f1sim/rl/drills.py`) and shows the rule driver's result from the same starts beside it: worn tyres, attack, side by side into a corner, joining at pit-lane speed, meeting a car that joins, a stopped car, a restart, and a grid start with 16 cars.
 
+**The health log.** Every exam also writes to `progress.jsonl` how long the gradient is, what the critic expects, how many of its values are near its limit, how much the driver explores, how runs of each kind of start ended, and figures that are only told and never judged: near misses (under 0.5 m without contact in the next 2 s), steering changes, tyre wear, and each circuit by itself. If a weight stops being a number, the run ends with `broken.json` and counts as a failed seed (`src/f1sim/rl/health.py`).
+
 **Several seeds.** `python -m f1sim.rl.judge STAGE` takes all finished runs of a stage through the same exam and drills. It calls one algorithm better only when each has three seeds and every run of the one is ahead of every run of the other.
 
 ## Common commands
@@ -69,9 +79,13 @@ uv run f1sim-train --resume racing_fasttd3
 uv run f1sim-train --algo fasttd3 --racing --upgraded --car f1-2025-calibrated --tracks Spielberg Monza Sakhir Budapest \
   --start-from runs/racing_fasttd3/best.zip --grow 0.15 1 --name racing_fasttd3_next
 
+# Before the course: is it better to look 10 s ahead than 5 s? Two algorithms, three seeds, 15 minutes a run
+uv run python -m f1sim.rl.course --trial
+
 # The whole course: four algorithms, three seeds, one stage after the other. Start it again after any interruption.
-# It refuses to start until the inputs of the drivers are final (READY in course.py).
+# It refuses to start until the car is final (READY in course.py), and stops when two runs end for the same reason.
 uv run python -m f1sim.rl.course
+uv run python -m f1sim.rl.course --stages drive      # only the first stage
 
 # How fast is this computer? No training
 uv run python -m f1sim.rl.speed --algos ppo fasttd3 --device cpu cuda
@@ -83,6 +97,9 @@ uv run f1sim-evaluate runs/racing_fasttd3/best.zip --tracks Spielberg Monza Silv
 uv run f1sim-tune racing_many --seeds 0 1 2
 uv run python -m f1sim.rl.compare many_circuits realistic_car   # cars alone
 uv run python -m f1sim.rl.judge racing_many                     # races
+uv run python -m f1sim.rl.judge drive --on checking             # on Imola, Jeddah and Lusail, where nobody trained
+uv run python -m f1sim.rl.judge drive --latest                  # the last versions instead of the best ones
+uv run python -m f1sim.rl.judge craft --on unseen               # Silverstone and Suzuka: once, at the very end
 uv run f1sim-evaluate runs/racing_many_ppo/best.zip --drills
 ```
 
@@ -100,6 +117,7 @@ uv run f1sim-evaluate runs/racing_many_ppo/best.zip --drills
 | `--bundle` | The three above in one. Their effect on driving has not been tested yet, so try it against a run without. |
 | `--keep-lessons 1` | Apprentice only: what the rule driver taught goes on counting, less and less until half of the time. Not tested yet. |
 | `--extras weather flags` | Adds weather variation and race-control flag responses inside `Cockpit`. |
+| `--extras aware` | 64 more inputs and the kinds of start described above. |
 
 ## Saved run directory layout
 
@@ -110,6 +128,7 @@ Each run writes one folder under `runs/<name>/`:
 - `latest_learner.pt` and `best_learner.pt` hold what learning goes on from: critics, optimisers and counters. The replay memory is not kept; it fills again within seconds.
 - `latest_driver.npz` and `best_driver.npz` hold the same drivers for the processes that run the exams.
 - `config.json` records algorithm, car model, track list, flags, seed, and hardware settings.
+- `broken.json` exists only if the learner broke, and says why.
 - `manifest.json` records evaluation laps, crash rate, passes, and contacts for `best` and `latest`.
 - `progress.jsonl` appends time-series metrics for live plotting in `f1sim-live`.
 

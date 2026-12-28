@@ -39,7 +39,7 @@ def _length(net) -> float | None:
 @torch.no_grad()
 def health(model) -> dict[str, float | None]:
     if hasattr(model, "policy"):
-        return _of_ppo(model)
+        return _of_ppo(model) if hasattr(model, "rollout_buffer") else {"gradient_policy": _length(model.policy)}
     found = {f"gradient_{name}": _length(net) for name, net in _nets(model).items()}
     if model.replay is None or not model.replay.filled:
         return found
