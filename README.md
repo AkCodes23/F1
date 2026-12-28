@@ -2,7 +2,7 @@
 
 By [AkCodes23](https://github.com/AkCodes23). Copyright © 2026 AkCodes23. No commercial use without permission ([licence](#licences-and-notices)).
 
-> **Version 0.2.19 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism, cloud RL training and the public API are still changing. Expect breaking changes before 1.0. The 0.2.x versions improve the simulator and the car; [version 0.3 will be work on the RL side](#versions-and-roadmap).
+> **Version 0.2.20 (currently under active development).** Core physics, telemetry logging, race control, and the 3D viewer work today, while car realism, cloud RL training and the public API are still changing. Expect breaking changes before 1.0. The 0.2.x versions improve the simulator and the car; [version 0.3 will be work on the RL side](#versions-and-roadmap).
 
 ![An Aston Martin on the kerb and an Alpine beside it at Spielberg in low evening sun, a full grandstand and mountains behind](docs/images/hero-banner.jpg)
 
@@ -74,7 +74,7 @@ The calibrated car (`f1-2025-calibrated`) models a ground-effect Formula 1 car o
 - **Track evolution and weather.** Sessions build up a rubbered-in racing groove with higher grip and deposit loose marbles off line. Rain adds standing water that clears along the driven line, uses Pirelli-fitted wet and intermediate crossover curves, and includes wind direction, gusts, and crosswind side push.
 - **Aerodynamics, DRS, and ride height.** Uses per-circuit wing levels, real-lap DRS activation zones with flap travel lag (`0.15 s` open, `0.10 s` close), yaw aero loss above `3.0 deg`, heave and pitch suspension over FIA kerb profiles and road bumps, gravel that traps slow cars, ground-effect floor sensitivity, plank contact load, and opt-in porpoising.
 - **Power unit, ERS, and fuel.** Combines a combustion engine whose power follows its speed and the FIA fuel-flow line with a `120 kW` MGU-K (`4 MJ` per lap deploy limit, `2 MJ` per lap braking harvest limit) and `54 kW` MGU-H direct turbine-to-motor feed. Models selectable engine and battery modes, turbo spool lag, coolant thermal derating, and `0.31 kg/km` fuel burn that reduces car mass through a race.
-- **Carbon-carbon brakes and damage.** Tracks front and rear disc temperatures with cold and hot fade curves, configurable brake bias (`40%` to `80%`) and migration, brake-by-wire lag and fault modes, front-wing and floor contact damage, kerb suspension wear, and random mechanical failures.
+- **Carbon-carbon brakes and damage.** Tracks front and rear disc temperatures with cold and hot fade curves, configurable brake bias (`40%` to `80%`) and migration, brake-by-wire lag and fault modes, contact damage by crash energy and by the part that was touched (wing, floor, wheel, tyre), kerb suspension wear, and random mechanical failures.
 - **Race craft and race control.** Includes standing starts with reaction and clutch launch modeling, overtaking and defensive lines, pit stops and undercut/overcut strategy, yellow, double-yellow, and blue flags, virtual safety cars, full safety cars, red flags with tyre-set rules, and all-four-wheels-off track limits.
 
 ## What is included
@@ -164,7 +164,7 @@ Press `Tab` to switch cars, `T` to toggle telemetry, `P` (or `1` to `0`) to flip
 | Line | About | State |
 | --- | --- | --- |
 | 0.3.x | Reinforcement learning: all six algorithms trained again on today's car, across 12 circuits, with better observations and rewards | Planned, nothing done yet |
-| 0.2.x | Simulator and car: physics, race drivers, race window | Current, `0.2.19` |
+| 0.2.x | Simulator and car: physics, race drivers, race window | Current, `0.2.20` |
 | 0.1.x | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every upgrade has its own number in the [changelog](CHANGELOG.md).

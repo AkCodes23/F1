@@ -184,12 +184,12 @@ def into_barriers(sim, far_off: float) -> np.ndarray:
     deep = beyond + reach - sim.runoff.barrier[(*at, (side < 0).astype(int))]
     out = np.zeros(sim.n_cars, dtype=bool)
     for c in np.flatnonzero((deep > 0) & ~sim.held):  # few cars, if any
-        out[c] = _stop(sim, c, angle[c], side[c], deep[c]) > WALL_HARD
+        out[c] = _stop(sim, c, angle[c], side[c], deep[c])
     return out
 
 
-def _stop(sim, c: int, angle: float, side: float, deep: float) -> float:
-    """Puts car c back in front of the barrier and stops the part of it that hit. Returns its speed towards it, m/s.
+def _stop(sim, c: int, angle: float, side: float, deep: float) -> bool:
+    """Puts car c back in front of the barrier and stops the part of it that hit. Returns whether that ends its race.
 
     The push acts where the car touches, so it also turns the car along the barrier, as in race/contact.py [P]."""
     car, theta = sim.car, sim._theta[sim.track_id[c], sim.near[c]]
@@ -200,16 +200,21 @@ def _stop(sim, c: int, angle: float, side: float, deep: float) -> float:
     front, flank = 0.5 * car.length * np.clip(ahead / SQUARE, -1, 1), 0.5 * car.width * np.clip(left / SQUARE, -1, 1)
     arm = front * left - flank * ahead
     closing = sim.v[c] * ahead + sim.vy[c] * left + sim.yaw_rate[c] * arm
+    hard = closing > WALL_HARD
     if closing > 0:
         damage = next((e for e in sim.effects if hasattr(e, "hit")), None)
-        if damage is not None:
-            damage.hit(np.array([c]), np.array([closing]), np.array([sim.v[c] * ahead > 0]))
         mass = car.mass + sim.cond[c, COND["extra_mass"]]
         push = closing / (1 / mass + arm**2 / car.yaw_inertia)
+        if damage is not None and damage.crash is not None:
+            crush = np.sqrt((1 - damage.crash.barrier_takes) * push * closing / mass)  # energy left to the car, as in race/contact.py [P]
+            damage.struck(sim, np.array([c]), np.array([[crush, front, flank, abs(ahead)]]), wall=True)
+            hard = crush > damage.crash.wreck
+        elif damage is not None:
+            damage.hit(np.array([c]), np.array([closing]), np.array([sim.v[c] * ahead > 0]))
         along = sim.v[c] * left - sim.vy[c] * ahead
         rub = np.sign(along) * min(abs(along), WALL_FRICTION * push / mass)  # at the centre of mass: turns nothing [E]
         sim.v[c] -= push / mass * ahead + rub * left
         sim.vy[c] -= push / mass * left - rub * ahead
         sim.yaw_rate[c] -= push * arm / car.yaw_inertia
     sim.relocate(c)
-    return max(closing, 0.0)
+    return hard

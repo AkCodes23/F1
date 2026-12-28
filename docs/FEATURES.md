@@ -72,6 +72,8 @@ kerbs wear out the suspension, tyres go flat, and engine, gearbox, brakes or hyd
 A flat tyre or broken nose brings a car in at once. Drivers spare a damaged car and go round a wreck, and a car that has broken down
 coasts to the side. Without those rules one wreck stopped the field and 17 of 22 cars went out, because waiting in the
 queue counted as being stuck. Now 6 of 132 cars went out in 6 races of 6 to 8 laps (Monza, Spielberg, Silverstone, one in rain).
+Since 0.2.20 the corrected cars judge contact by `sim/crash.py`: the part that was touched breaks, with the energy it has to absorb, small damage
+costs little, and a car stops for a new wing only if the laps left pay for it. The older cars keep the first rule.
 The queue rule and the way round a wreck hold without Damage too, so races with a wreck differ from those before that date.
 
 The corrected car (2026-12-20): `"f1-2025-calibrated"`, see CALIBRATION.md. `"f1-2025"` drives bit-identically to before; trained

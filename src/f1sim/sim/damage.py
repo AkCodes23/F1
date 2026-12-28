@@ -2,6 +2,7 @@
 
   * `hit` (called by whoever finds the contact, such as a race): a broken nose loses front downforce, a broken floor or
     rear wing rear downforce, and a hard hit may cut a tyre. Cars that push each other for a while count as one hit;
+    With `crash` (race cars of 2025) `struck` does this instead, by the part that was touched: see crash.py;
   * kerbs: strikes above `strike_from` wear out the suspension of that wheel (needs Wheels);
   * punctures: rare on good tyres, common on worn-out ones. Pressures carries them out; without it they are ignored;
   * failures: engine, gearbox, brakes, hydraulics. Some cost power or braking, some stop the car: `stopped`, `reason`.
@@ -31,6 +32,7 @@ from numba import njit
 from f1sim.car.dynamic import AIR_DENSITY
 
 from .cooling import Cooling
+from .crash import PARTS, CrashParams, parts_hit
 from .dynamics import COND
 from .effects import Effect
 from .pressure import Pressures
@@ -38,9 +40,9 @@ from .telemetry import CORNERS, Channel
 from .wheels import Wheels
 
 MODES = ("engine", "gearbox", "brakes", "hydraulics")
-REASONS = ("", *MODES, "suspension")     # what the numbers in `cause` mean
+REASONS = ("", *MODES, "suspension", "crash damage")     # what the numbers in `cause` mean
 ENGINE, GEARBOX, BRAKES, HYDRAULICS = range(4)
-SUSPENSION = REASONS.index("suspension")
+SUSPENSION, CRASH = REASONS.index("suspension"), REASONS.index("crash damage")
 RISKS = len(MODES) + len(CORNERS)          # columns of the risks: the four systems, then the four tyres
 GRIP_FRONT, GRIP_REAR, POWER, DRAG = COND["grip_front"], COND["grip_rear"], COND["power"], COND["drag"]
 LIFT_FRONT, LIFT_REAR = COND["lift_front"], COND["lift_rear"]
@@ -206,8 +208,8 @@ def wear_suspension(suspension, stopped, cause, strike, driving, dt, strike_from
 class Damage(Effect):
     """Arrays per wheel are (n_cars, 4) in the order FL, FR, RL, RR."""
 
-    def __init__(self, params: DamageParams = DamageParams(), seed: int = 0):
-        self.params, self.seed = params, seed
+    def __init__(self, params: DamageParams = DamageParams(), seed: int = 0, crash: CrashParams | None = None):
+        self.params, self.seed, self.crash = params, seed, crash
 
     def bind(self, sim) -> None:
         n, p = sim.n_cars, self.params
@@ -223,6 +225,7 @@ class Damage(Effect):
         self.cause = np.zeros(n, dtype=np.int64)               # last failure, see REASONS
         self._risk, self._limit = np.zeros((n, RISKS)), np.full((n, RISKS), np.inf)
         self._hardest, self._apart = np.zeros((n, 2)), np.zeros(n)  # m/s of this contact at nose and rear, s since it
+        self._crushed, self._cut = np.zeros((n, PARTS)), np.zeros((n, 4))  # m/s of this contact at each part and tyre; `crash` only
         self._rate = np.array([p.engine, p.gearbox, p.brakes, p.hydraulics])
         self._losses = p.nose_loss, p.floor_loss, p.hit_drag, p.suspension_loss, p.limp_brakes
         self._no_wear, self._even = np.zeros(n), np.zeros((n, 2))  # for simulations without tyre model or Wheels
@@ -231,6 +234,7 @@ class Damage(Effect):
     def renew(self, sim, c: int) -> None:
         self.nose_side[c] = self.floor_side[c] = 0.0
         self.nose[c] = self.floor[c] = self._risk[c] = self._hardest[c] = self._apart[c] = 0.0
+        self._crushed[c] = self._cut[c] = 0.0
         self.suspension[c], self.failed[c], self.stopped[c], self.cause[c] = 1.0, False, False, 0
         self._limit[c] = self._luck[c].exponential(size=RISKS)
 
@@ -263,6 +267,29 @@ class Damage(Effect):
         self._hardest = hardest
         self._apart[cars] = 0.0
 
+    def struck(self, sim, cars: np.ndarray, touch: np.ndarray, wall: bool = False) -> None:
+        """Contact, for `crash`: indices of the cars and a row of race/contact.py TOUCH for each. `wall`: with a barrier."""
+        p, car = self.crash, sim.car
+        broken = np.zeros((len(self.nose), 2))
+        for c, (crush, ahead, left, along) in zip(cars, touch):
+            parts, tyres = parts_hit(p, crush, ahead, left, along, wall, car.cg_to_front, car.cg_to_front - car.wheelbase, car.width / 2)
+            parts, tyres = np.maximum(parts, self._crushed[c]), np.maximum(tyres, self._cut[c])  # one contact counts once, at its hardest
+            new = p.broken(parts) - p.broken(self._crushed[c])
+            self._risk[c, len(MODES):] += p.risk(tyres) - p.risk(self._cut[c])
+            self._crushed[c], self._cut[c], self._apart[c] = parts, tyres, 0.0
+            broken[c] = new[:2]
+            self.nose[c], self.floor[c] = min(self.nose[c] + new[0], 1.0), min(self.floor[c] + new[1], 1.0)
+            self.suspension[c] = np.maximum(self.suspension[c] - new[2:], 0.0)
+            if not self.stopped[c] and (self.suspension[c].min() == 0 or self.floor[c] == 1):
+                self.stopped[c], self.cause[c] = True, CRASH
+        if self.params.sided:
+            self._lean(cars, touch[:, 2] / (car.width / 2), broken)
+
+    @property
+    def urgent(self) -> np.ndarray:
+        """Cars whose nose cannot wait for the next planned stop."""
+        return self.nose >= max(self.params.nose_worth if self.crash is None else self.crash.nose_urgent, 1e-9)
+
     def _lean(self, cars: np.ndarray, side: np.ndarray, broken: np.ndarray) -> None:
         """The side that was hit takes more of what broke, as far as there is anything left to break there."""
         where = np.zeros(len(self.nose))
@@ -291,16 +318,29 @@ class Damage(Effect):
     def before(self, sim, cond: np.ndarray, actions: np.ndarray) -> None:
         if self.params.sided:
             self._pull(sim, cond)
-        weaken(cond, self.nose, self.floor, self.suspension, self.failed, self.stopped, self._limp, self._losses)
+        nose, floor, _, _, suspension = self.felt()
+        weaken(cond, nose, floor, suspension, self.failed, self.stopped, self._limp, self._losses)
+
+    def felt(self) -> tuple:
+        """nose, floor, nose_side, floor_side and suspension as the car feels them. With `crash` a loss grows with the square of what is
+        broken, for each half of a wing and each wheel: scratched ends cost little, see crash.py."""
+        if self.crash is None:
+            return self.nose, self.floor, self.nose_side, self.floor_side, self.suspension
+        return (self.nose**2 + self.nose_side**2, self.floor**2 + self.floor_side**2, 2 * self.nose * self.nose_side,
+                2 * self.floor * self.floor_side, 1 - (1 - self.suspension) ** 2)
 
     def _pull(self, sim, cond: np.ndarray) -> None:
         p, car = self.params, sim.car
-        pull_aside(cond, self._tilt, self.nose_side, self.floor_side, sim.v, car.lift_area, car.aero_front, car.drag_area,
+        _, _, nose_side, floor_side, _ = self.felt()
+        pull_aside(cond, self._tilt, nose_side, floor_side, sim.v, car.lift_area, car.aero_front, car.drag_area,
                    car.track_width, car.cg_to_front, (p.nose_loss, p.floor_loss, p.hit_drag, p.wing_arm, p.floor_arm, p.camber_pull))
 
     def after(self, sim, actions: np.ndarray, active: np.ndarray) -> None:
         driving = active & ~self.stopped
         end_contacts(self._hardest, self._apart, sim.dt)
+        if self.crash is not None:
+            over = self._apart > SAME_CONTACT_S
+            self._crushed[over] = self._cut[over] = 0.0
         due = self._wait(sim, driving)
         if self._wheels is not None:
             wear_suspension(self.suspension, self.stopped, self.cause, self._wheels.strike, driving, sim.dt,
