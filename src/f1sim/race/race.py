@@ -31,7 +31,7 @@ BLOCKED_M = 15.0           # a car this near in front of a standing one is why i
 STRANDED_S = 1.0           # standing this long for no such reason: the others drive round it
 FAR_OFF_M = 12.0           # this far beyond the white line the car is in the barriers or gravel (ESTIMATE)
 CLEARED_AFTER_S = 10.0     # ESTIMATE; a real race would use yellow flags or a safety car
-DETECTION_BEFORE_M = 150.0 # ESTIMATE: from the detection line to the zone; the real places are not in our data
+DETECTION_BEFORE_M = 150.0 # ESTIMATE: from the detection line to the zone, where drs_lines.py has no real place
 LEAST_DRIFT_SPEED = 20.0   # m/s: a wake is not followed for longer than a car at this speed needs [E]
 DRS_FROM_LAP = 1           # completed laps before DRS is allowed
 
@@ -59,8 +59,7 @@ class Race:
         self._race = np.zeros(cars, dtype=np.int64)
         self._lap = np.full(cars, sim.tracks[0].length)
         self.zones = _zones(sim.roads[0].drs, sim.tracks[0])
-        self.detection = np.array([(start - DETECTION_BEFORE_M) % self._lap[0] for start, _ in self.zones])
-        self._lines = DetectionLines(np.tile(self.detection, (cars, 1)), self._lap, min_laps=DRS_FROM_LAP)
+        self.detect_at([(start - DETECTION_BEFORE_M) % self._lap[0] for start, _ in self.zones])
         self.eligible = self._lines.eligible.copy()
         self.t = 0.0
         self.out, self.cleared = np.zeros(cars, dtype=bool), np.zeros(cars, dtype=bool)
@@ -235,6 +234,13 @@ class Race:
     def laps_done(self) -> np.ndarray:
         """Laps completed at the flag, or so far. Driving on after the flag does not count."""
         return np.where(np.isnan(self.finish_time), np.maximum(self.distance // self._lap, 0), self.flag_laps).astype(int)
+
+    def detect_at(self, places) -> None:
+        """Before the race: where the gaps are measured that open DRS, in m from the start line, one place for each zone."""
+        self.detection = np.array(places, dtype=float)
+        if len(self.detection) != len(self.zones):
+            raise ValueError(f"{len(self.zones)} zones need as many detection lines, not {len(self.detection)}")
+        self._lines = DetectionLines(np.tile(self.detection, (self.sim.n_cars, 1)), self._lap, min_laps=DRS_FROM_LAP)
 
     @property
     def fastest_lap(self) -> int | None:

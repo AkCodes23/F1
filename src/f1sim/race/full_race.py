@@ -22,6 +22,7 @@ from f1sim.sim.weather import Sky, Weather
 from f1sim.track.facts import FACTS
 from f1sim.track.road import load_road
 
+from .drs_lines import DETECTION_2025
 from .pit_box import PitBoxes
 from .race import Race
 from .realism import NOTHING, RACE_DAY, Realism
@@ -85,6 +86,8 @@ def full_race(track: str, cars: int, laps: int, car: str = CORRECTED, weather: W
     if race.realism.pit_crew:
         race.pits.boxes = PitBoxes(race)
     if car == CORRECTED:  # that of 2026 has its own motor and plan (sim/motor_2026.py)
+        if track in DETECTION_2025:
+            race.detect_at(DETECTION_2025[track])
         next(e for e in race.sim.effects if isinstance(e, PowerUnit)).set_mode(slice(None), ers="race")
     return race
 
