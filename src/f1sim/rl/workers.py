@@ -125,12 +125,13 @@ class Part:
 
         self._env.remember(read_driver(Path(path)))
 
-    def measure(self, path: str, seed: int | None) -> dict:
+    def measure(self, path: str | None, seed: int | None) -> dict:
+        """`path`: None for the rule driver."""
         from .driver import read_driver
         from .exam import RaceExam
 
         self._exam = self._exam or RaceExam(**self._exam_of)
-        act = read_driver(Path(path))
+        act = read_driver(Path(path)) if path else None
         found = self._exam.measure(act) if seed is None else self._exam.race(act, seed)
         if self._attack:
             from .drills import DrillExam

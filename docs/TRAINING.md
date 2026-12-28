@@ -70,6 +70,7 @@ uv run f1sim-train --algo fasttd3 --racing --upgraded --car f1-2025-calibrated -
   --start-from runs/racing_fasttd3/best.zip --grow 0.15 1 --name racing_fasttd3_next
 
 # The whole course: four algorithms, three seeds, one stage after the other. Start it again after any interruption.
+# It refuses to start until the inputs of the drivers are final (READY in course.py).
 uv run python -m f1sim.rl.course
 
 # How fast is this computer? No training

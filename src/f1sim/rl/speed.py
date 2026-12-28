@@ -102,6 +102,34 @@ def measure(algo: str, tracks: list[str], car: str, device: str, processes: int,
             **{name: spent * each for name, spent in clock.spent.items()}}
 
 
+def exam_times(tracks: list[str], car: str, processes: int) -> dict[str, float]:
+    """Seconds of the exams, with the rule driver, whose laps are complete as those of a good driver. The first use also builds them."""
+    from .drills import Part as Final
+    from .evaluate import RACE_REPORT_STARTS
+    from .workers import Part, Workers, split
+
+    parts, taken = split(tracks, processes), {}
+
+    def ask(workers, name: str, what: str, given: tuple) -> None:
+        began = time.perf_counter()
+        workers.ask(what, [given] * len(parts))
+        taken[name] = time.perf_counter() - began
+
+    cars = 4        # of every circuit; they only wait here
+    workers = Workers(Part, [(first, names, len(tracks), cars, car, 0, True, {}) for first, names in parts])
+    try:
+        for name, seed in (("first one", None), ("each one", None), ("second look", 1)):
+            ask(workers, name, "measure", (None, seed))
+    finally:
+        workers.close()
+    workers = Workers(Final, [(first, names, {"circuits": len(tracks), "car": car}, RACE_REPORT_STARTS) for first, names in parts])
+    try:
+        ask(workers, "final exam with all drills", "both", (None,))
+    finally:
+        workers.close()
+    return taken
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--algos", nargs="+", default=["ppo", "apprentice", "fasttd3", "flashsac"], choices=list(ALGORITHMS))
@@ -114,10 +142,16 @@ def main() -> None:
     parser.add_argument("--seconds", type=float, default=15.0)
     parser.add_argument("--plain", action="store_true", help="full 32-bit arithmetic")
     parser.add_argument("--half", choices=["on", "off"], help="16-bit networks for FastTD3 and FlashSAC, by themselves")
+    parser.add_argument("--exams", action="store_true", help="time the exams instead, with the attack drill in those during training")
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
     gpu = torch.cuda.get_device_name() if torch.cuda.is_available() else "no graphics card"
     print(f"{os.cpu_count()} processors, {gpu}, torch {torch.__version__}, {len(args.tracks)} circuits", flush=True)
+    if args.exams:
+        for processes in args.processes:
+            found = exam_times(args.tracks, args.car, processes)
+            print(f"{processes} processes  " + "  ".join(f"{name} {seconds:.1f} s" for name, seconds in found.items()), flush=True)
+        return
     for algo, processes, cars in itertools.product(args.algos, args.processes, args.cars or [None]):
         usual = "cuda" if ALGORITHMS[algo][1] and torch.cuda.is_available() else "cpu"
         for device in args.device or [usual]:

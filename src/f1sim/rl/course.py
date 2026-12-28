@@ -27,6 +27,7 @@ RUNS = Path("runs")
 ALGOS, SEEDS = ("apprentice", "fasttd3", "flashsac", "ppo"), (0, 1, 2)
 # What a driver sees and does must stay the same through all stages, so the first one has all of it already.
 SAME = ("--racing", "--upgraded", "--randomise", "--car", "f1-2025-calibrated", "--extras", *sorted(SEEN), "--tracks", *RACING_MANY_CIRCUITS)
+READY = False   # drivers do not see their tyres, brakes, dirty air or DRS yet, and with other inputs all would have to start again
 TRIES = 2       # of one run, before the course goes on without it
 
 
@@ -97,6 +98,8 @@ def main(argv=None) -> None:
     if args.list:
         print("\n".join(name_of(known[k], algo, seed) for k, algo, seed in left))
         return
+    if not READY:
+        raise SystemExit("the inputs of the drivers are not final, so the course does not start; see READY in course.py")
     failed = [name for k, algo, seed in left if not run(name := name_of(known[k], algo, seed), lambda: arguments(k, algo, seed, more))]
     if failed:
         raise SystemExit(f"not finished: {', '.join(failed)}")

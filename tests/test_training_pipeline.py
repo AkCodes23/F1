@@ -258,3 +258,10 @@ def test_the_course_goes_on_with_what_was_cut_short_and_leaves_out_what_has_no_b
     assert course.run("drive_ppo", lambda: course.arguments(0, "ppo", 0, []), call=call)
     assert calls == [["--algo", "ppo"], ["--resume", "drive_ppo"]]
     assert not course.run("race_fasttd3", lambda: course.arguments(1, "fasttd3", 0, []), call=call) and len(calls) == 2
+
+
+def test_the_course_does_not_start_before_the_inputs_are_final(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(course, "run", lambda *_: pytest.fail("a run was started"))
+    with pytest.raises(SystemExit, match="not final"):
+        course.main(["--algos", "ppo"])
