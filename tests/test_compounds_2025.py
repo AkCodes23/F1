@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from f1sim.car.compounds import C1, C6, CIRCUITS, SLICKS, compounds_at, for_circuit
+from f1sim.car.condition_kernel import tyre_grip
 from f1sim.car.condition_params import HARD, MEDIUM, SOFT, ConditionParams
 from f1sim.track import catalog_v2
 
@@ -115,3 +116,22 @@ def test_the_fit_of_the_roads_forgives_what_lies_inside_the_measured_range():
     table = {"C3": 0.045 * tool.FACTORS}  # in Baku the C3 lost 0.043 s, range 0.039 to 0.049
     inside, outside = (float(tool.miss("Baku", table, np.log(factor))) for factor in (0.95, 2.0))
     assert inside < 1e-3 and outside == pytest.approx(0.09 - 0.049 + tool.TIE * 0.047, rel=0.1)
+def test_a_new_tyre_has_the_whole_step_and_a_used_one_half_of_it():
+    for name, circuit in CIRCUITS.items():
+        p = for_circuit(name)
+        steps = np.array([SLICKS[n - 1].grip for n in circuit.slicks]) / SLICKS[circuit.slicks[MEDIUM] - 1].grip - 1.0
+        new, used = (_grip(p, wear) for wear in (0.0, 10 * p.fresh_wear))
+        np.testing.assert_allclose(new[:3] / new[MEDIUM] - 1.0, steps, atol=1e-9)
+        np.testing.assert_allclose(used[:3] / used[MEDIUM] - 1.0, 0.5 * steps, atol=1e-5)
+
+
+def test_what_a_tyre_has_only_when_new_can_help_or_cost_but_never_all_its_grip():
+    replace(ConditionParams(), fresh_grip=(0.01, 0.0, -0.01, 0.0, 0.0))
+    with pytest.raises(ValueError, match="fresh_grip"):
+        replace(ConditionParams(), fresh_grip=(0.01, 0.0, -1.0, 0.0, 0.0))
+
+
+def _grip(p, wear: float) -> np.ndarray:
+    """Of each compound at its best temperature."""
+    table = p.record()[0]
+    return np.array([tyre_grip(p.ideal_temp[kind], p.ideal_temp[kind], wear, 0.0, kind, table) for kind in range(5)])

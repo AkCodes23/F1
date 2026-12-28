@@ -5,7 +5,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 | Line | About | State |
 | --- | --- | --- |
 | [0.3.x](#03x-reinforcement-learning-planned) | Reinforcement learning: how the drivers learn | Planned, nothing done yet |
-| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.12` |
+| [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Current, `0.2.13` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
 Every version from `0.2.0` on is a [published release](https://github.com/AkCodes23/F1/releases).
@@ -29,6 +29,17 @@ Still to come in this line:
 
 - More car engineering: aerodynamics, brakes and power unit.
 - The opt-in car physics of `docs/CAR_PHYSICS_ROADMAP_2026-12-21.md`.
+
+### [0.2.13] - 2026-12-28: a softer tyre is fastest when it is new
+
+#### Changed
+- Half of what a softer tyre gains now fades within its first laps, as in real races: there a step softer gains 0.22 s a lap from the third lap on, in practice up to 0.7 s on one lap. Before, both were alike. The gaps between tyres in the race now lie in the measured range for 16 of 22 pairs (12 before).
+- Tyre wear of seven circuits and the pit plans of all were fitted again. The gaps between tyres in the plans are about half as large, so Miami, Austin and Suzuka become one-stop races, as they were in 2025.
+
+#### Known limits
+- On a single practice lap softer tyres now gain less than Pirelli reported (0.21 s off on average, 0.14 before). No setting fits practice and races together ([docs/CALIBRATION.md](docs/CALIBRATION.md)).
+- Imola and Lusail become one-stop races too, though most cars stopped twice there.
+- Checked and left alone: tyres after a pit stop (16 dry races) and rain tyres (lap times at which real teams changed from intermediates to slicks).
 
 ### [0.2.12] - 2026-12-28: Zandvoort banked as it was surveyed
 

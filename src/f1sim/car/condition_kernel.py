@@ -90,7 +90,8 @@ def tyre_grip(surface, core, wear, grain, kind, p):
     ratio = wear / p.cliff_wear
     ratio8 = ((ratio * ratio) ** 2) ** 2
     worn = 1.0 - p.wear_grip_loss * wear - p.cliff_grip_loss * ratio8 / (1.0 + ratio8)
-    return p.compound_grip[kind] * heat * worn * (1.0 - p.grain_grip_loss * grain)
+    fresh = 1.0 + p.fresh_grip[kind] * np.exp(-wear / p.fresh_wear)
+    return p.compound_grip[kind] * fresh * heat * worn * (1.0 - p.grain_grip_loss * grain)
 
 
 @compiled

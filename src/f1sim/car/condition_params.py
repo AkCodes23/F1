@@ -62,6 +62,11 @@ class ConditionParams:
     temp_sharpness: float = 3.6e-4                       # 1/K^2, gives 3% loss at 15 C from ideal [5]
     compound_grip: PerCompound = (1.015, 1.0, 0.985, 0.95, 0.90)  # about 0.5 s a lap per slick step, estimate
 
+    # Grip that only a new tyre has, share of its compound_grip, and the wear that takes away all but 1/e of it. Off while 0;
+    # car/compounds.py has numbers for the 2025 tyres.
+    fresh_grip: PerCompound = (0.0, 0.0, 0.0, 0.0, 0.0)
+    fresh_wear: float = 0.02
+
     # Wear: 0 is new, 1 is the end of a normal stint
     wear_energy: Axles = (31.5e6, 63.0e6)                # J of friction to wear out a medium, tuned (25 laps)
     # Stints of 15, 25, 40 laps; 12 and 6 for the treaded tyres on a dry road, before overheating. Estimate
@@ -141,8 +146,10 @@ class ConditionParams:
         shape = SHAPES.get(f.type, (1,))
         if values.shape != shape or not np.all(np.isfinite(values)):
             raise ValueError(f"{f.name} needs {shape[0]} finite number(s)")
-        if f.name not in ("air_temp", "road_temp") and np.any(values < 0):
+        if f.name not in ("air_temp", "road_temp", "fresh_grip") and np.any(values < 0):
             raise ValueError(f"{f.name} must not be negative")
+        if f.name == "fresh_grip" and np.any(values <= -1):
+            raise ValueError("fresh_grip must leave some grip: above -1")
         if f.name in DIVISORS and np.any(values == 0):
             raise ValueError(f"{f.name} must be above zero")
 
@@ -158,7 +165,7 @@ SHARES = ("tyre_heat_share", "surface_weight", "temp_grip_floor", "mguk_efficien
 DIVISORS = {
     "surface_heat_capacity", "core_heat_capacity", "wear_energy", "hot_wear_width", "cliff_wear",
     "disc_heat_capacity", "cold_brake_width", "hot_brake_width", "fuel_taper", "mguk_efficiency", "ers_taper",
-    "grain_width", "ageing_doubling",
+    "grain_width", "ageing_doubling", "fresh_wear",
 }
 SHAPES = {"Axles": (2,), "PerCompound": (5,)}
 PARAM_DTYPE = np.dtype([(f.name, "f8", SHAPES.get(f.type, ())) for f in fields(ConditionParams)])

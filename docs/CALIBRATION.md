@@ -628,7 +628,26 @@ races: Montreal's C5, Singapore's C3, and mediums that lose twice as much as har
 **Strategy.** The best plan on the simulated tyres (circuit's pit loss, race distance) has as many stops as most cars really made in 14 of 20 races
 [M, OpenF1 stints], 13 before. Mexico City and Sao Paulo became two-stop races, as they were; Miami became one too, which it was not. Wrong:
 Budapest, Miami, Singapore, YasMarina (two for one, by 3 to 4 s), Imola (one for two), Montreal (safety car stops). The plans use the soft, real teams the
-hard: in the race a softer tyre gains 0.22 s a step, ours 0.34 (22 gaps).
+hard: in the race a softer tyre gained 0.22 s a step, ours 0.34 (22 gaps). See "What a softer tyre gains".
+
+**What a softer tyre gains (2026-12-28).** Practice, judged on one lap, gives 0.2 to 0.7 s a step; races, from the third lap of a stint on, 0.22 [M, 22 gaps].
+One grip for every age cannot hold both. So half of each step (`FRESH_SHARE`) now belongs to a new tyre only and fades within a lap or two (`fresh_grip`):
+
+| | one grip | half of it fades | half the step, no fading |
+|---|---|---|---|
+| Race gaps in their 95% range, of 22 | 12 | 16 | 17 |
+| ... mean squared miss, in units of the error of measurement | 13.4 | 4.9 | 3.8 |
+| ... mean difference | +0.25 s | +0.03 s | -0.01 s |
+| Practice gaps, mean miss (10) | 0.14 s | 0.21 s | 0.27 s |
+
+The share was chosen on the race gaps. Left out one race at a time, half stays the best and the miss is 3.8 against 13.4, without fading. The two sets of
+data pull against each other, and the fit pays for the races in practice. How fast it fades is an estimate [E]: a slower fade loses the races again.
+Factors of seven circuits were fitted again: 36 of 42 losses in the range, as before. With one pit loss for all (21.5 s), the best plan has as many stops as
+most cars made in 9 of 19 dry races, 8 before; Miami, Austin and Suzuka became one-stop races, as they were, Imola and Lusail wrongly too.
+
+**Cold tyres after a stop (2026-12-28), nothing changed.** Sectors 2 and 3 of the out lap against laps 4 to 6 of the same stint, 16 dry races [M]:
+real tyres lose about 0.1 s in sector 2 and nothing in sector 3, traffic included. The simulated ones lose more where the lap works them little
+(Singapore 0.8, Mexico City 0.5, Shanghai 0.4 s in sector 2) and nothing at Catalunya, Suzuka and Jeddah. The idea that ours warm up too easily was wrong.
 
 **Grip of the asphalt** (goal: explain the 5% at Sakhir, MexicoCity, SaoPaulo). Pirelli's rating of asphalt grip, 1 to 5 [R, second hand]: Sakhir 3
 (pitpass.com/71965), MexicoCity 2, Austin 3 (coffeecornermotorsport.com), Budapest 3 (blog.f1livepulse.com), SaoPaulo, Monza, Spa, Shanghai 3, Silverstone 4
@@ -649,6 +668,9 @@ changes came late. Ideal laps on eight circuits (Spielberg, Silverstone, Melbour
 
 - **Check with real races, few and rough [M]:** Melbourne 2025, laps on both tyres were equal at 109 to 110% of the best slick lap of the race;
   Silverstone 2025, teams changed at 110 to 111%. The best slick lap of a race is not a dry lap of the same fuel, so 1% either way means nothing.
+- **Checked again (2026-12-28):** intermediates in the last laps before most cars changed, against the best slick lap: 1.09 in Melbourne, 1.11 in
+  Silverstone; ours change at 1.11, so within 2%. Spa cannot be used: its tyres are logged wrongly and it dried within two laps. How wet a lap time
+  gets at a depth of water cannot be checked, because no feed gives the depth.
 - **Races:** 8 wet races with 16 cars each way (Melbourne, Silverstone). Running or finished at the end: 110 of 128 cars now, 107 before. No difference.
 - **Not changed:** how much grip a depth of water takes (`sim/weather.py`), which real data here cannot give, and what the pit wall believes
   (`race/strategy.py`). Its table agrees within 0.5% for treaded tyres up to 1 mm and is up to 3% too kind to slicks on a wet road.
