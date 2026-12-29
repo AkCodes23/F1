@@ -43,10 +43,15 @@ class BatteryUse:
         store = np.array([p.store_capacity for p in condition.car_params])
         charge = condition.state.charge / store
         level = charge if self._motor is None else budget.level / store   # in 2026 the charge swings by half the store in every lap
-        self.fighting = self._closeness() < np.where(self.fighting, APART, 1.0)
+        near, in_front = self._closeness()
+        self.fighting = near < np.where(self.fighting, APART, 1.0)
+        chasing_front = in_front < APART
         self.filling = self.fighting & np.where(self.filling, level < FILLED, level < RESERVE)
         kept = np.where(self.fighting, np.where(self.filling, FILLED + OVERSHOOT, RESERVE - OVERSHOOT), FREE_AIR)
         haste = np.where(self.fighting, np.where(self.filling, FILLING, SPENDING), HASTE)
+        if self._motor is None:     # what the attack spends on the straights (`Boost`) must not be gone before
+            saves = self.fighting & ~self.filling & chasing_front
+            kept, haste = np.where(saves, FILLED, kept), np.where(saves, HASTE, haste)
         if self._motor is not None:
             haste = np.minimum(QUICKER_2026 * haste, 1.0)
         to_go = self._race.laps - self._race.laps_done
@@ -59,11 +64,11 @@ class BatteryUse:
         source = self._motor or self._unit
         return None if source is None or not self._race.sim.wearing else source.budget
 
-    def _closeness(self) -> np.ndarray:
-        """Time to the nearest rival, as a share of the time from which it is a fight. A car of another lap is no rival."""
+    def _closeness(self) -> tuple[np.ndarray, np.ndarray]:
+        """Time to the nearest rival, and to the nearest one in front, as a share of the time from which it is a fight. A car of another lap is no rival."""
         race = self._race
         gap = (race.distance[None, :] - race.distance[:, None]) / np.maximum(race.sim.v, 10.0)[:, None]  # [me, other] s
         apart = np.where(gap > 0, gap / ATTACK_S, -gap / DEFEND_S)
         apart[:, race.absent] = np.inf
         np.fill_diagonal(apart, np.inf)
-        return apart.min(axis=1)
+        return apart.min(axis=1), np.where(gap > 0, apart, np.inf).min(axis=1)

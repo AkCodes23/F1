@@ -17,10 +17,12 @@ import numba as nb
 import numpy as np
 
 from f1sim.car.dynamic import AIR_DENSITY
-from f1sim.sim.dynamics import COND
+from f1sim.sim.dynamics import COND, FORCE
 
 OWN_BRAKES = 0.85          # share of its own braking that a driver counts on to stay behind [E]
 LOOK_PAST_M = 20.0         # m past the end of the braking zone in which the corner's slowest point is looked for
+MOST_TURNING = 0.9         # share of the grip in turning that a driver reckons with at most when he brakes [E]
+UNSURE = 0.025             # share of the braking distance by which a driver misjudges where two cars end up [E]
 HOLD = 2.5                 # 1/s: how firmly a speed above the safe one is taken away [E]
 
 
@@ -49,8 +51,8 @@ class BrakingRoom:
     def __init__(self, race, expert, corners, gap_s: float):
         self._race, self._expert, self._corners, self._gap_s = race, expert, corners, gap_s
 
-    def most(self, c: int, o: int, gap: float, felt: np.ndarray) -> float:
-        """`gap`: metres nose to tail less the distance kept at a standstill. `felt`: grip share each driver counts on."""
+    def most(self, c: int, o: int, gap: float, felt: np.ndarray, drives_on: float | None = None) -> float:
+        """`drives_on`: share of the corner's speed that the car ahead is sure to go on with after it. `gap`: metres nose to tail less the distance kept at a standstill. `felt`: grip share each driver counts on."""
         sim = self._race.sim
         v, v_lead = max(sim.v[c], 0.0), max(sim.v[o], 0.0)
         to_braking, _ = self._corners.ahead_of(sim.s[o])
@@ -59,10 +61,22 @@ class BrakingRoom:
         mean = lambda a: max(0.5 * (a + corner), 1.0)
         theirs = felt[o] * float(sim.car._at("stop", mean(v_lead)))
         mine = OWN_BRAKES * felt[c] * float(sim.car._at("stop", mean(v))) * self._in_wake(c, mean(v))
+        if drives_on is not None:
+            mine *= self.left_by_turning(c, felt[c])
         travels = to_braking + (v_lead**2 - corner**2) / (2 * max(theirs, 1.0))
-        room = gap - self._gap_s * v + travels
-        safe = sqrt(corner**2 + 2 * mine * max(room, 0.0))
+        room = gap - self._gap_s * v + travels - (0.0 if drives_on is None else UNSURE * travels)
+        drives_on = drives_on or 0.0
+        # Braking for longer than the car ahead, it finds the place where that car reached the corner's speed free: it has driven on.
+        takes = to_braking / max(v_lead, 1.0) + (v_lead - corner) / max(theirs, 1.0)
+        held, free = (1 - drives_on) * corner, room - drives_on * corner * takes
+        safe = max(sqrt(corner**2 + 2 * mine * max(room, 0.0)), corner - held + sqrt(held**2 + 2 * mine * max(free, 0.0)))
         return np.inf if v <= safe else HOLD * (safe - v)
+
+    def left_by_turning(self, c: int, felt: float) -> float:
+        """Share of the brakes left by the bend that the car is in: in a long corner that slows it all the way there is little."""
+        sim = self._race.sim
+        used = abs(sim.force[c, FORCE["ay"]]) / max(felt * float(sim.car.grip(max(sim.v[c], 1.0))), 1.0)
+        return sqrt(1.0 - min(used, MOST_TURNING) ** 2)
 
     def _in_wake(self, c: int, v: float) -> float:
         """Share of its braking grip a car keeps with the downforce it has lost in the air of the car ahead [P]."""

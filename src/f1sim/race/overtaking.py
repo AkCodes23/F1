@@ -35,6 +35,8 @@ DEFEND_S = 0.6             # s behind: a car this near may attack [E]
 THREAT_MPS = 1.0           # m/s faster than the defender [E]
 DEFENDS = 0.5              # share of the attacks that a driver sees coming and defends against [E]
 BEFORE_BRAKING_S = (1.0, 3.5)   # when the one move may start: not under braking [R], and not half a straight early [E]
+RUN_UP_M, RUN_BRAKES = 3.0, 5.0     # m nose to tail that a run in the slipstream may come down to, and m/s^2 with which it could still be ended [E]
+OUT_S, LAST_OUT_S = 1.2, 2.4        # s that it takes to be out of the way of the car ahead, and s before the braking point for the last start [E]
 CORNER_M = 120.0           # m of road after a braking point that tell which way the corner goes
 GRID_M = 2.0
 
@@ -107,9 +109,9 @@ class Trail:
 
 
 def follow(trail: Trail, t: float, leader: int, s: float, v: float, car_length: float,
-           seconds: float = FOLLOW_S) -> float | None:
-    """Highest acceleration of a car at `s` that keeps it `seconds` behind; None when the leader was not here lately."""
-    then, its, push = trail.at(leader, s + car_length + FOLLOW_M)
+           seconds: float = FOLLOW_S, metres: float = FOLLOW_M) -> float | None:
+    """Highest acceleration of a car at `s` that keeps it `seconds` and `metres` behind; None when the leader was not here lately."""
+    then, its, push = trail.at(leader, s + car_length + metres)
     behind = t - then
     if not 0 <= behind < RECENT_S:
         return None
@@ -165,6 +167,14 @@ def attack(ahead: float, v: float, closing: float, to_braking: float, car_length
     later = later if pulled_out or in_s < s.late_move_s else 0.0  # until then the slipstream is worth more
     alongside = ahead - max(closing, 0.0) * min(in_s, lasts_s) - later < s.commits_s * v
     return alongside and (pulled_out or ahead < near + PULL_OUT_S * max(closing, 0.0))
+
+
+def slingshot(ahead: float, v: float, closing: float, more: float, to_braking: float, car_length: float, reach_m: float) -> bool:
+    """Whether a driver in the slipstream of the car `ahead` m in front pulls out now: as late as he can, because the slipstream is what
+    makes him faster, and only if he is within `reach_m` of it at the braking point. `more`: m/s^2 that he gains on it out of the slipstream."""
+    in_s = to_braking / max(v, 1.0)
+    due = ahead < car_length + RUN_UP_M + OUT_S * max(closing, 0.0) or in_s < LAST_OUT_S
+    return due and ahead - closing * in_s - 0.5 * more * in_s**2 < reach_m
 
 
 class Boost:

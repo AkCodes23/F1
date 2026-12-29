@@ -42,3 +42,11 @@ def test_drivers_of_the_car_that_trained_drivers_belong_to_are_unchanged():
     race = Race("Spielberg", cars=2, laps=1, car="f1-2025")
     drivers = RaceDrivers(race)
     assert drivers._room is None
+
+
+def test_a_car_that_drives_on_after_the_corner_is_followed_closer_into_the_braking_zone():
+    """Up to 0.2.23 a driver 60 m behind braked as if the car ahead would stop at the corner, and never got near enough to pass."""
+    race, drivers, gap = two_cars(before_braking=20.0, gap=30.0, speeds=(78.0, 88.0))
+    waits = drivers._room.most(1, 0, gap, felt=np.ones(2), drives_on=0.0)
+    follows = drivers._room.most(1, 0, gap, felt=np.ones(2), drives_on=0.6)
+    assert waits < 0 and follows > waits

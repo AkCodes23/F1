@@ -13,6 +13,8 @@ OVERLAP_M = 7.0            # m along the road between the middles of two cars up
 REACH_SHARE = 0.85         # share of the grip that a change of path may ask for, the bend of the new path included [E]
 PAST_M = 0.3               # m past the edge of what a driver uses that a change of path may lead [E]
 SETTLES_S, BRAKES = 0.5, 20.0            # s on the racing line before a car brakes for a bend, and m/s^2 from which that counts as braking [E]
+LIFTS = 8.0                # m/s^2 from which braking keeps a car off its line if its own path is nearly as good [E]
+SIDE_PATH, SEES_S = 0.7, 4.0            # share of the line's speed that makes a path good enough, and s of road that a driver compares [E]
 ALONGSIDE_M, SIDE_ROOM_M = 1.5, 2.7    # sideways from which a car is alongside, and what two cars leave between their middles [E]
 BESIDE_S = np.array([0.0, 0.3, 0.6, 0.9])   # s ahead at which a driver checks that [E]
 
@@ -56,7 +58,8 @@ def within_reach(drivers, c: int, wanted: int, others: np.ndarray) -> int:
     off, push, times = drivers._easing.way(sim.lateral[c] - float(drivers.paths.lateral(wanted, s)), drift, grip)
     plan = drivers.expert.plans[wanted]
     speeds, there, at = _drive_on(drivers, plan, s, v, times)
-    if wanted == LINE and _brakes_soon(drivers, plan, s, v, times[-1] + SETTLES_S):
+    if wanted == LINE and (_brakes_soon(drivers, plan, s, v, times[-1] + SETTLES_S)
+                           or _brakes_soon(drivers, plan, s, v, times[-1] + SETTLES_S, LIFTS) and _good_enough(drivers, now, s, v)):
         return now
     # What braking for the next corner takes is not there for moving over: a car that arrived on its path while it braked spun.
     spare = np.sqrt(np.maximum((REACH_SHARE * grip) ** 2 - np.minimum(plan.accel[at], 0.0) ** 2, 0.0))
@@ -64,11 +67,19 @@ def within_reach(drivers, c: int, wanted: int, others: np.ndarray) -> int:
     return wanted if held and _on_road(drivers, there, drivers.paths.lateral(wanted, there) + off) else now
 
 
-def _brakes_soon(drivers, plan, s: float, v: float, within: float) -> bool:
+def _brakes_soon(drivers, plan, s: float, v: float, within: float, brakes: float = BRAKES) -> bool:
     """Whether a car that goes back to its line would brake for a bend before it has settled there. It then arrives a little wide, a
     wheel drops off the road under braking and it spins (Imola, s 860 and 3540): it takes the bend on the path that it has."""
     _, _, at = _drive_on(drivers, plan, s, v, np.linspace(0.0, within, 9))
-    return bool((plan.accel[at] < -BRAKES).any())
+    return bool((plan.accel[at] < -brakes).any())
+
+
+def _good_enough(drivers, path: int, s: float, v: float) -> bool:
+    """Whether the bends that come next can be driven on this path about as fast as on the racing line. Where they cannot, as in the S
+    bends of Suzuka, a car that is kept from its line crawls, and the queue behind it piles up."""
+    slowest = [plan.speed[(s < at) & (at < s + SEES_S * v)].min(initial=v) for plan in (drivers.expert.plans[path], drivers.expert.plans[LINE])
+               for at in (plan.line.station_s + drivers.paths.length * (plan.line.station_s < s),)]
+    return slowest[0] > SIDE_PATH * slowest[1]
 
 
 def _drive_on(drivers, plan, s: float, v: float, times: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
