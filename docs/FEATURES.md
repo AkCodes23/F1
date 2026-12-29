@@ -278,6 +278,11 @@ Open: a spin on lap 1 at Imola near 1150 m (the edge rule in `RaceDrivers._keep_
 after a change of path) and a weave at Spielberg 2600 to 2800 m from lap 2 on, also with one car alone (the expert's
 steering swings with the rear slip between 2 and 10 degrees).
 
+Close racing (2026-12-29, 0.3.0, `race/drivers.py`, `path_choice.py`, `braking.py`, `battery.py`, `foresight.py`; corrected car and `f1-2026`): the driver behind counts
+on the car ahead going on with `DRIVES_ON` 0.6 of the corner speed [E], unless that one is in a queue, less `UNSURE` 2.5% of the braking distance [E]. Within `SEEN_M` 30 m
+he uses the distance between the cars, not the metres of the centreline. The battery is held at `FILLED` while chasing and spent on the run (`RUN_S` 2.5 s of straight [E]).
+`Foresight` keeps, per car and braking point, what share of the grip a corner cost beyond `USUAL` 4% [E]; new tyres clear it. 20 full races: CHANGELOG, 0.3.0.
+
 ## Realism upgrades and RL tooling (2026-12-21)
 
 New physics features are off by default so `f1`, `f1-2025`, and existing `all_effects(corrected=True)` runs stay bit-identical

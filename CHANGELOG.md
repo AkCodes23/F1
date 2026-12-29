@@ -4,7 +4,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 
 | Line | About | State |
 | --- | --- | --- |
-| [0.3.x](#03x-reinforcement-learning-planned) | Reinforcement learning: how the drivers learn | Planned, nothing done yet |
+| [0.3.x](#03x-drivers-and-reinforcement-learning) | Drivers: the rule-based ones first, then reinforcement learning | `0.3.0`, training planned |
 | [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Car frozen, `0.2.23` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
@@ -12,9 +12,42 @@ Every version from `0.2.0` on is a [published release](https://github.com/AkCode
 
 **Licence, 2026-12-23:** the project moved from the MIT License to the [PolyForm Noncommercial License 1.0.0](LICENSE), so commercial use needs permission from AkCodes23. Copies taken before that, `0.2.0` included, stay under MIT. Copyright notices name AkCodes23, and [CITATION.cff](CITATION.cff) says how to credit the work. Third-party material keeps its own terms ([list](THIRD_PARTY_LICENSES.md)).
 
-## 0.3.x: reinforcement learning (planned)
+## 0.3.x: drivers and reinforcement learning
 
-Version 0.3 will be work on the RL side. Nothing of it is done yet.
+Trained drivers race against the rule-based ones and are measured against them, so those come first.
+
+### [0.3.0] - 2026-12-29: rule-based drivers that overtake
+
+The frozen car, its tyres and the circuits are the same as in 0.2.23. Only the rule-based drivers of `f1-2025-calibrated` and `f1-2026` changed; `f1-2025` drives as before, step for step.
+
+#### Changed
+- Drivers get near enough to pass. Behind another car they braked as if it would stop at the corner; now they count on it driving on. They save the battery for the run at the car ahead, take that run in its slipstream, no longer count on dirty air beside it, and carry an attack on into the braking zone.
+- In a bend the driver behind goes by the distance he sees. The metres along the middle of the road made two cars nose to tail inside a hairpin look 10 m apart, and most touches came from that.
+- A driver on the racing line sees earlier that a car defending on the inside will come back to it, and one that is still coming over from the pits. Where two ways join, the car that is half a length behind lifts.
+
+#### Fixed
+- Drivers no longer run wide lap after lap in long bends. Their front tyres slid, heated up and lost up to a tenth of their grip within the corner, and they had planned with the grip felt on the straight. They now remember which corners cost them grip, and lift when the front slides wide. In Lusail with seed 5 there were 29 track limit warnings and penalties near 850 m before and none now.
+- A driver with a puncture rolls down to a safe speed. He used to brake for it with all he had and could spin on the straight. Of 96 punctures on four circuits 7 ended in a spin and 8 with the car out before, 3 and 6 now.
+- After an attack that failed, a car stays on its path through a mild braking zone too if that path is nearly as fast, instead of cutting back to the line as the bend begins.
+
+#### Checked
+- Whole test suite: 3,363 passed, 2 failed. Both are about scenery at Zandvoort and fail in 0.2.23 too.
+- 20 full races against the same 20 of 0.2.23: twelve that were used while tuning (seeds 2 and 3) and eight with seed 5, which was not.
+
+| Full races | 0.2.23, twelve | 0.3.0, twelve | 0.2.23, seed 5 | 0.3.0, seed 5 |
+| --- | --- | --- | --- | --- |
+| Changes of place on the road per 100 car-laps, median race | 0.56 | 1.26 | 0.06 | 0.60 |
+| Cars out through driving, without breakdowns | 4 | 1 | 4 | 0 |
+| Time steps in contact, all cars | 526 | 238 | 74 | 80 |
+| Cars that touched another one | 39 | 41 | 6 | 18 |
+| Penalties and warnings | 39 | 35 | 76 | 34 |
+
+- **The aim is not reached.** Real races have 2.8 changes of place per 100 car-laps, the aim was 2.1. Passes went up in 14 races, stayed in 4 and fell in 2 (Catalunya and São Paulo with seed 2). With seed 5 more cars touch than before, briefly.
+- **Worse in one place.** At 130R in Suzuka cars were warned or punished for track limits 18 and 24 times in two races, 0 and 19 times in the same races before. Not solved.
+- Not proven: what each change is worth on its own in full races, and any circuit outside these fifteen.
+- `f1-2026` got the same rules, without a proven gain: two short races (8 laps, seed 5) had 23 changes of place against 35 in Monza and 53 against 51 in Sakhir, with as many cars out as before.
+
+### Planned
 
 - Fix the practice step of the rule-based driver (see the known gaps of 0.2.0) and measure every circuit again.
 - Train all six active algorithms again. Their models learned an older car, and those from before 0.2.1 also learned stronger brakes.
