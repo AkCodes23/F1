@@ -1,0 +1,85 @@
+"""The leaner SAC and TQC: the same sums as the originals of Stable-Baselines3, and two plain faults that stay repaired."""
+import numpy as np
+import pytest
+
+torch = pytest.importorskip("torch")
+pytest.importorskip("sb3_contrib")
+
+from sb3_contrib import TQC
+from sb3_contrib.common.utils import quantile_huber_loss
+from stable_baselines3 import SAC
+from stable_baselines3.common.buffers import NStepReplayBuffer
+
+from f1sim.rl.algorithms import build
+from f1sim.rl.env import F1VecEnv
+from f1sim.rl.quick_sac import QuickMemory, QuickSAC, QuickTQC, quantile_pull
+from f1sim.rl.resume import learner_state, load_learner
+
+
+@pytest.mark.parametrize("original, quick", [(SAC, QuickSAC), (TQC, QuickTQC)])
+def test_the_leaner_learners_learn_what_the_originals_learn(original, quick):
+    torch.set_num_threads(1)
+    ends = []
+    for kind, memory in ((original, NStepReplayBuffer), (quick, QuickMemory)):
+        model = kind("MlpPolicy", F1VecEnv(["Spielberg"], 8, seed=3), learning_starts=100, batch_size=64, gradient_steps=2, train_freq=1,
+                     replay_buffer_class=memory, replay_buffer_kwargs={"n_steps": 3, "gamma": 0.99}, buffer_size=400, seed=5, device="cpu")
+        start = torch.cat([p.detach().flatten().clone() for p in model.policy.parameters()])
+        model.learn(600)        # the memory is full before the end
+        ends.append((torch.cat([p.detach().flatten() for p in model.policy.parameters()]), model.log_ent_coef.item(), model._n_updates))
+    assert (ends[0][0] - start).abs().mean() > 1e-4 and ends[0][2] == ends[1][2]
+    assert (ends[0][0] - ends[1][0]).abs().mean() < 1e-2 * (ends[0][0] - start).abs().mean()
+    assert ends[0][1] == pytest.approx(ends[1][1], rel=1e-4)
+
+
+@pytest.mark.parametrize("full", [False, True])
+def test_the_memory_gives_the_samples_of_the_original(full):
+    env, rng, found = F1VecEnv(["Spielberg"], 6), np.random.default_rng(0), []
+    kept = [kind(120, env.observation_space, env.action_space, "cpu", 6, n_steps=3, gamma=0.9) for kind in (NStepReplayBuffer, QuickMemory)]
+    for _ in range(33 if full else 15):
+        done = rng.random(6) < 0.3
+        infos = [{"TimeLimit.truncated": bool(d and rng.random() < 0.5)} for d in done]
+        step = [rng.normal(size=size).astype(np.float32) for size in ((6, 28), (6, 28), (6, 2), 6)]
+        for memory in kept:
+            memory.add(*step, done, infos)
+    for memory in kept:
+        np.random.seed(1)
+        found.append(memory.sample(3000))
+    assert kept[0].full == full
+    for name in ("observations", "actions", "next_observations", "dones", "rewards", "discounts"):
+        one, other = (getattr(batch, name) for batch in found)
+        assert one.shape == other.shape and torch.allclose(one, other, atol=1e-6), name
+
+
+def test_the_pull_of_the_targets_is_the_gradient_of_the_loss_of_tqc():
+    torch.manual_seed(0)
+    quantiles = (torch.randn(300, 2, 25) * 2).requires_grad_()
+    target = (torch.randn(300, 46) * 2 + 20 * torch.randn(300, 1)).sort(1)[0]
+    target[:20] = target[:20, :1]                # after a crash all targets are the same
+    quantiles.data[20:40, 0] = target[20:40, :25]      # and some are met exactly
+    quantile_huber_loss(quantiles, target[:, None], sum_over_quantiles=False).backward()
+    assert torch.allclose(quantile_pull(quantiles.detach(), target), quantiles.grad, atol=1e-5 * float(quantiles.grad.abs().max()))
+
+
+@pytest.mark.parametrize("algo", ["sac", "tqc"])
+def test_a_learner_that_goes_on_fills_its_memory_by_driving_itself(algo, monkeypatch):
+    env = F1VecEnv(["Spielberg"], 4, seed=1)
+    first, second = (build(algo, env, seed, float, "cpu", upgraded=True) for seed in (0, 1))
+    first._n_updates = 7
+    load_learner(second, learner_state(first), same_run=False)
+    asked = []
+    monkeypatch.setattr(second, "predict", lambda obs, **_: (asked.append(len(obs)), (np.zeros((4, 2), np.float32), None))[1])
+    second._last_obs = env.reset()
+    second._sample_action(second.learning_starts, n_envs=4)
+    fresh = build(algo, env, 0, float, "cpu", upgraded=True)
+    fresh._last_obs = second._last_obs
+    assert second.num_timesteps < second.learning_starts and asked == [4]
+    assert np.abs(fresh._sample_action(fresh.learning_starts, n_envs=4)[0]).max() > 0.1      # random, as it knows nothing yet
+
+
+@pytest.mark.parametrize("algo", ["sac", "tqc"])
+def test_exploring_is_not_worth_more_than_driving_and_processors_learn_in_small_batches(algo):
+    env = F1VecEnv(["Spielberg"], 4, seed=1)
+    plain, upgraded, eager = (build(algo, env, 0, float, "cpu", variant, upgraded=u) for variant, u in (("default", False), ("default", True), ("eager", True)))
+    assert upgraded.log_ent_coef.exp().item() == pytest.approx(0.01) and plain.log_ent_coef.exp().item() == pytest.approx(1.0)
+    assert (plain.batch_size, plain.gradient_steps) == (4096, 2) and (upgraded.batch_size, upgraded.gradient_steps) == (1024, 4)
+    assert eager.gradient_steps == 8 and upgraded.replay_buffer.gamma == upgraded.gamma

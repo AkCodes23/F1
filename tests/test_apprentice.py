@@ -35,6 +35,33 @@ def test_returns_stop_at_the_end_of_an_episode():
     assert returns_of(reward, done, np.array([10.0]), 0.5)[:, 0].tolist() == [1.5, 1.0, 6.0]
 
 
+def test_a_run_that_only_ran_out_of_time_was_worth_more_than_a_crash():
+    model = build("apprentice", F1VecEnv(["Spielberg"], 2, "f1", 0), 0, lambda rate: rate, "cpu", gamma=0.5)
+    model.policy.predict_values = lambda obs: 8 * obs[:, :1]
+    seen, shown, both = np.ones((2, 3), dtype=np.float32), np.zeros((2, 2)), np.array([True, True])
+    steps = [(seen, shown, np.ones(2, dtype=np.float32), done) for done in (both, ~both)]
+    _, _, returns = model._prepare(steps, seen, [(0, 1, 2 * seen[0])])     # car 0 crashed in the first step, the time of car 1 was up
+    assert returns.tolist() == [1.0, 9.0, 5.0, 5.0]
+
+
+def test_lessons_hand_over_what_was_seen_last_when_time_runs_out(monkeypatch):
+    env = F1VecEnv(["Spielberg"], 4, "f1", 0)
+    env.episodes.episode_steps = 50
+    model, found = build("apprentice", env, 0, lambda rate: rate, "cpu"), []
+    prepare = model._prepare
+    monkeypatch.setattr(model, "_prepare", lambda block, last, cut: found.append((block, cut)) or prepare(block, last, cut))
+    model.teach(_Steps(1000))
+    block, cut = found[0]
+    assert cut and all(block[step][3][car] for step, car, _ in cut)
+    assert all(np.abs(seen - block[step][0][car]).max() < 1 for step, car, seen in cut)
+
+
+def test_lessons_may_take_half_of_the_time_and_still_count():
+    model = build("apprentice", F1VecEnv(["Spielberg"], 4), 0, float, "cpu", keep_lessons=1.0)
+    model.lesson_share, model._blocks, model._budget = 0.5, [(torch.zeros(1), torch.zeros(1), None)], type("Clock", (), {"progress": 0.6})
+    assert model._lesson() == ()
+
+
 def test_lessons_bring_it_close_to_the_expert(tmp_path):
     torch.set_num_threads(2)
     env = F1VecEnv(["Spielberg"], 64, "f1", 0)

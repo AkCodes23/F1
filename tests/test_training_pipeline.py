@@ -48,6 +48,23 @@ def test_the_leaner_ppo_learns_exactly_what_the_original_learns():
     assert torch.equal(ends[0][0], ends[1][0]) and ends[0][1] == ends[1][1]
 
 
+def test_ppo_learns_nearly_the_same_in_16_bits_and_keeps_its_weights_in_32():
+    torch.set_num_threads(1)
+    slopes = []
+    for half in (False, True):
+        model = build("ppo", F1VecEnv(["Spielberg"], 8, seed=3), 5, float, "cpu", upgraded=True)
+        model.half, rng = half, np.random.default_rng(0)
+        draw = lambda *size: torch.as_tensor(rng.normal(size=size), dtype=torch.float32)
+        seen, acts = model.observation_space.shape[0], model.action_space.shape[0]
+        columns = draw(512, seen), draw(512, acts), draw(512) - 3, draw(512), draw(512)
+        model._judge(torch.tensor(0.2), *columns)
+        slopes.append(torch.cat([p.grad.flatten() for p in model.policy.parameters()]))
+        assert all(p.dtype == p.grad.dtype == torch.float32 for p in model.policy.parameters())
+    assert not torch.equal(*slopes)
+    assert torch.cosine_similarity(*slopes, dim=0) > 0.995
+    assert float((slopes[0] - slopes[1]).norm() / slopes[0].norm()) < 0.1
+
+
 @pytest.mark.parametrize("algo", ["ppo", "apprentice", "fasttd3", "flashsac"])
 def test_a_learner_goes_on_where_it_was_kept(algo, tmp_path):
     env = F1VecEnv(["Spielberg"], 4, seed=1)
@@ -461,3 +478,30 @@ def test_the_quicker_variance_on_a_processor_is_the_same():
     out = norm(x, True)
     var, mean = torch.var_mean(x, dim=1, correction=0, keepdim=True)
     assert torch.allclose(out, (x - mean) * torch.rsqrt(var + 1e-5), atol=1e-4)
+
+
+def test_flashsac_heads_one_after_the_other_give_the_same_numbers():
+    """The quick path of processors (_Norm.of_head) is the written-out normalisation, in values, gradients and memory."""
+    from f1sim.rl.parallel import _Norm
+
+    torch.manual_seed(0)
+    plain = _Norm(2, 7).double()
+    with torch.no_grad():
+        plain.scale.uniform_(0.5, 2.0)
+        plain.shift.normal_()
+    quick = copy.deepcopy(plain)
+    x = torch.randn(2, 64, 7, dtype=torch.float64) * 3 + 1
+    weight = torch.randn_like(x)
+    for training in (True, False):
+        ours, theirs = x.clone().requires_grad_(), x.clone().requires_grad_()
+        a = plain(ours, training)
+        b = torch.stack([quick.of_head(theirs[head], head, training) for head in range(2)])
+        torch.testing.assert_close(a, b)
+        for net, out in ((plain, a), (quick, b)):
+            net.zero_grad()
+            (out * weight).sum().backward()
+        torch.testing.assert_close(ours.grad, theirs.grad)
+        for name in ("scale", "shift"):
+            torch.testing.assert_close(getattr(plain, name).grad, getattr(quick, name).grad)
+        for name in ("mean", "var"):
+            torch.testing.assert_close(getattr(plain, name), getattr(quick, name))

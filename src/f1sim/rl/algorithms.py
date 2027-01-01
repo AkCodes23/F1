@@ -15,11 +15,21 @@ ROLLOUT, SHORTEST = 16_384, 32   # steps of all cars together between two rounds
 SHARED = dict(buffer_size=400_000, batch_size=256, learning_starts=5_000, train_freq=1, gradient_steps=16, gamma=GAMMA)
 # SAC and TQC: a graphics card learns from 4096 samples about as fast as from 256, so more cars can keep it busy.
 ON_GPU = {**SHARED, "batch_size": 4096, "gradient_steps": 2}
+# A processor takes three times as long for them. There, a quarter of the samples and twice the updates learned at least as much from the same steps.
+ON_PROCESSOR = {**SHARED, "batch_size": 1024, "gradient_steps": 4}
+
+# CrossQ: many cars, few but large updates. Its temperature starts low: from the usual 1.0 the reward for being random outweighs
+# that of driving until thousands of updates have passed.
+CROSSQ = {**SHARED, "batch_size": 2048, "gradient_steps": 2, "ent_coef": "auto_0.01"}
 
 # cars simulated together, and whether a GPU is worth using for networks this size. PPO learns twice as fast on one since
-# quick_ppo.py (RTX 5050 Laptop: 31,300 instead of 14,800 steps a second); CrossQ was never timed there.
-ALGORITHMS = {"ppo": (512, True), "sac": (512, True), "tqc": (512, True), "crossq": (64, False),
+# quick_ppo.py (RTX 5050 Laptop: 31,300 instead of 14,800 steps a second); CrossQ was never timed there, only on processors.
+ALGORITHMS = {"ppo": (512, True), "sac": (512, True), "tqc": (512, True), "crossq": (512, False),
               "flashsac": (1024, True), "fasttd3": (1024, True), "apprentice": (512, True)}
+
+# What exploring is worth to SAC and TQC at the start; they adjust it, but slowly. The usual 1 made it worth far more than all driving
+# (rewards are about 0.01 a step) for millions of steps. FlashSAC starts with the same.
+TEMPERATURE = 0.01
 
 
 # What the tuning round tries: five variants of every algorithm, so that none gets more tuning than another.
@@ -46,11 +56,11 @@ def model_class(algo: str):
         from .quick_ppo import QuickPPO
         return QuickPPO
     if algo == "sac":
-        from stable_baselines3 import SAC
-        return SAC
+        from .quick_sac import QuickSAC
+        return QuickSAC
     if algo == "tqc":
-        from sb3_contrib import TQC
-        return TQC
+        from .quick_sac import QuickTQC
+        return QuickTQC
     if algo == "crossq":
         from .crossq import NormalisedCrossQ
         return NormalisedCrossQ
@@ -123,6 +133,7 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
                    policy_kwargs=dict(activation_fn=torch.nn.ReLU, log_std_init=-0.7, **shape),
                    **{"batch_size": 2048, **change}, **common)
         model.recorded = _records(device)
+        model.half = str(device) == "cpu" and _has_matrix_units()
         if upgraded:
             model.switch_log_std = SWITCH_LOG_STD
             with torch.no_grad():
@@ -131,5 +142,14 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
     if algo == "crossq":  # its default critics (1024 wide) managed only 8 updates a second on this computer
         if not change.pop("normalise", True):
             from sb3_contrib import CrossQ as cls
-        return cls(policy, policy_kwargs=shape, **{**SHARED, "gamma": gamma, **change}, **common)
-    return cls(policy, tau=0.005, policy_kwargs=shape, **{**ON_GPU, "gamma": gamma, **change}, **common)
+        model = cls(policy, policy_kwargs=shape, **{**CROSSQ, "gamma": gamma, **change}, **common)
+        model.half = str(device) == "cpu" and _has_matrix_units()
+        return model
+    usual = ON_GPU
+    if upgraded:
+        common["ent_coef"] = f"auto_{TEMPERATURE}"
+        if str(device) == "cpu":
+            usual = ON_PROCESSOR
+            if "gradient_steps" in change:      # the variant that learns twice as often as usual
+                change["gradient_steps"] *= 2
+    return cls(policy, tau=0.005, policy_kwargs=shape, **{**usual, "gamma": gamma, **change}, **common)

@@ -220,6 +220,9 @@ class _UnitLinear(nn.Module):
     def forward(self, x: Tensor) -> Tensor:  # (heads, batch, inputs)
         return torch.bmm(x, self.weight.transpose(1, 2)).float()  # what follows is normalised, which 16 bits are too few for
 
+    def of_head(self, x: Tensor, head: int) -> Tensor:  # (batch, inputs)
+        return F.linear(x, self.weight[head]).float()
+
     def normalise(self) -> None:
         self.weight.copy_(F.normalize(self.weight, dim=-1, eps=1e-8))
 
@@ -252,6 +255,11 @@ class _Norm(nn.Module):
                 self.var.lerp_(var * x.shape[1] / (x.shape[1] - 1), self.momentum)
         return (x - mean) * torch.rsqrt(torch.maximum(var, self.least_var) + 1e-5) * self.scale + self.shift
 
+    def of_head(self, x: Tensor, head: int, training: bool) -> Tensor:
+        """The same for one head (batch, size) and no least spread, as one operation: on a processor six times as fast."""
+        return F.batch_norm(x, self.mean[head, 0], self.var[head, 0], self.scale[head, 0], self.shift[head, 0],
+                            training, self.momentum, 1e-5)
+
     def normalise(self) -> None:
         size = torch.sqrt((self.scale**2 + self.shift**2).sum(-1, keepdim=True) / self.scale.shape[-1] + 1e-8)
         self.scale.div_(size)
@@ -275,10 +283,20 @@ class _FlashNet(nn.Module):
 
     def forward(self, x: Tensor, training: bool) -> Tensor:
         x = self.embed(self.input_norm(x.expand(self.heads, -1, -1), training))
+        if x.device.type == "cpu":
+            x = torch.stack([self._head_blocks(x[head], head, training) for head in range(self.heads)])
+            return self.out(x) + self.bias
         for widen, norm1, narrow, norm2 in self.blocks:
             x = x + F.relu(norm2(narrow(F.relu(norm1(widen(x), training))), training))
         x = x * torch.rsqrt((x * x).mean(-1, keepdim=True) + 1e-6) * self.rms_scale
         return self.out(x) + self.bias
+
+    def _head_blocks(self, x: Tensor, head: int, training: bool) -> Tensor:
+        """The blocks and the RMS norm of one head. One after the other, a head's numbers stay close to the processor."""
+        for widen, norm1, narrow, norm2 in self.blocks:
+            y = F.relu(norm1.of_head(widen.of_head(x, head), head, training), inplace=True)
+            x = x + F.relu(norm2.of_head(narrow.of_head(y, head), head, training), inplace=True)
+        return x * torch.rsqrt((x * x).mean(-1, keepdim=True) + 1e-6) * self.rms_scale[head]
 
     @torch.no_grad()
     def normalise(self) -> None:
@@ -289,7 +307,8 @@ class _FlashNet(nn.Module):
 
 
 class FlashSAC(ParallelAgent):
-    defaults = Settings()
+    # Half the authors' batch: a processor needs two thirds of the time for it, and in the same time a driver got further (short runs).
+    defaults = replace(Settings(), batch=1024)
     LOG_STD = (-10.0, 2.0)
     TARGET_STD = 0.15          # exploration the temperature aims for, per action
     SWITCH_STD = 0.235         # ...and for each switch: 14% of its tries leave the middle, as with FastTD3 (algorithms.py)
@@ -400,10 +419,22 @@ class FlashSAC(ParallelAgent):
 
 # ---------------------------------------------------------------- FastTD3
 
+class _LayerNorm(nn.LayerNorm):
+    """Layer normalisation whose scale and shift learn correctly from 16-bit floats on the processor.
+
+    There the built-in one adds up their gradients over the batch in 16 bits, which loses up to a third of them with 8192 samples.
+    As an operation of their own they are added up in 32 bits, for a tenth more time. Weights have the names of nn.LayerNorm."""
+
+    def forward(self, x: Tensor) -> Tensor:
+        if x.dtype != torch.bfloat16 or x.device.type != "cpu":
+            return super().forward(x)
+        return torch.addcmul(self.bias.to(x.dtype), F.layer_norm(x, self.normalized_shape, eps=self.eps), self.weight.to(x.dtype))
+
+
 def _mlp(inputs: int, sizes: tuple[int, ...], outputs: int, norm: bool = False) -> nn.Sequential:
     layers = []
     for a, b in zip((inputs, *sizes), sizes):
-        layers += [nn.Linear(a, b), *([nn.LayerNorm(b)] if norm else []), nn.ReLU()]
+        layers += [nn.Linear(a, b), *([_LayerNorm(b)] if norm else []), nn.ReLU()]
     return nn.Sequential(*layers, nn.Linear(sizes[-1], outputs))
 
 
@@ -440,10 +471,11 @@ class _Actor(nn.Module):
 
 
 class FastTD3(ParallelAgent):
-    # Batch is a quarter of the paper's 32,768 to suit a laptop GPU. Returns here are at most about 8.
-    defaults = replace(Settings(), batch=8192, tau=0.1, final_rate_share=1.0, value_range=(-10.0, 10.0))
+    # The paper's batch is 32,768. On a processor 4096 taught more than 8192 in the same time (3 seeds). Returns here are at most about 8.
+    defaults = replace(Settings(), batch=4096, tau=0.1, final_rate_share=1.0, value_range=(-10.0, 10.0))
     NOISE = (0.001, 0.4)
     TARGET_NOISE, TARGET_CLIP = 0.001, 0.5
+    FREE, PULL = 3.0, 0.1      # before tanh, an output may grow to FREE (99.5% of full travel); beyond it, it is pulled back
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -456,10 +488,13 @@ class FastTD3(ParallelAgent):
         critic = nn.ModuleList(_mlp(self.obs_size + self.action_size, sizes, ATOMS, norm) for _ in range(2))
         return _Actor(self.obs_size, self.action_size, self.settings.least_spread), critic
 
-    def _mean_action(self, obs: Tensor) -> Tensor:
+    def _raw_action(self, obs: Tensor) -> Tensor:
         with self._halved():
             raw = self.actor.net(self.actor.scaled(obs))
-        return torch.tanh(raw.float())
+        return raw.float()
+
+    def _mean_action(self, obs: Tensor) -> Tensor:
+        return torch.tanh(self._raw_action(obs))
 
     def expected(self, obs: Tensor, action: Tensor) -> Tensor:
         return (self._values(self.critic, obs, action).exp() @ self.support).amin(0)
@@ -501,8 +536,11 @@ class FastTD3(ParallelAgent):
 
     def _teach_actor(self, obs) -> None:
         self.critic.requires_grad_(False)
-        value = (self._values(self.critic, obs, self._mean_action(obs)).exp() @ self.support).amin(0)
-        self._step(self.optimisers[0], -value.mean())
+        raw = self._raw_action(obs)
+        value = (self._values(self.critic, obs, torch.tanh(raw)).exp() @ self.support).amin(0)
+        # Far out, tanh is flat and the critic can no longer move the action: a driver whose first guess is full lock would keep it.
+        beyond = (raw.abs() - self.FREE).clamp(min=0.0)
+        self._step(self.optimisers[0], self.PULL * beyond.square().mean() - value.mean())
         self.critic.requires_grad_(True)
 
 

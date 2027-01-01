@@ -51,17 +51,18 @@ class Apprentice(QuickPPO):
         study = Recorded(lambda *batch: self._study_batch(optimiser, *batch), on)
         while budget.progress < self.lesson_share:
             own = rng.random(env.num_envs) < OWN_STEERING * budget.progress / self.lesson_share
-            block = []
+            block, cut = [], []     # the second: runs that only ran out of time, and what those cars saw last
             for _ in range(BLOCK_STEPS):
                 if not budget(self, self.num_timesteps):
                     return False
                 shown = teacher()
                 action = np.where(own[:, None], self.predict(obs, deterministic=True)[0], shown)
-                fresh, reward, done, _ = env.step(np.clip(action + rng.normal(0, WOBBLE, action.shape), -1, 1))
+                fresh, reward, done, infos = env.step(np.clip(action + rng.normal(0, WOBBLE, action.shape), -1, 1))
                 track_inputs(self.policy, fresh)  # only where the inputs are normalised (--upgraded)
+                cut += [(len(block), c, infos[c]["terminal_observation"]) for c in np.flatnonzero(done) if infos[c].get("TimeLimit.truncated")]
                 block.append((obs, shown, reward, done))
                 obs, self.num_timesteps = fresh, self.num_timesteps + env.num_envs
-            blocks = (blocks + [self._prepare(block, obs)])[-REMEMBERED_BLOCKS:]
+            blocks = (blocks + [self._prepare(block, obs, cut)])[-REMEMBERED_BLOCKS:]
             self._study(blocks, study, rng)
         with torch.no_grad():
             self.policy.log_std[:2] = self.log_std      # explore close to what it was taught
@@ -77,7 +78,7 @@ class Apprentice(QuickPPO):
     def _lesson(self) -> tuple[torch.Tensor, ...]:
         if not self._blocks or self._budget is None:
             return ()
-        weight = self.keep_lessons * max(1 - (self._budget.progress - self.lesson_share) / (0.5 - self.lesson_share), 0.0)
+        weight = self.keep_lessons * max(1 - (self._budget.progress - self.lesson_share) / max(0.5 - self.lesson_share, 1e-9), 0.0)
         if not weight:
             self._blocks = []
             return ()
@@ -88,10 +89,15 @@ class Apprentice(QuickPPO):
     def _forgotten(self, obs, shown, weight) -> torch.Tensor:
         return weight * (self.policy.get_distribution(obs).distribution.mean - shown).square().mean()
 
-    def _prepare(self, block, last_obs) -> tuple[torch.Tensor, ...]:
+    def _prepare(self, block, last_obs, cut) -> tuple[torch.Tensor, ...]:
+        """`cut`: (step, car, what it saw last) of runs that only ran out of time. They would have gone on, a crash would not."""
         obs, shown, reward, done = (np.array(a) for a in zip(*block))
+        ends = np.array([*last_obs, *(seen for _, _, seen in cut)], dtype=np.float32)
         with torch.no_grad():
-            beyond = self.policy.predict_values(torch.as_tensor(last_obs, device=self.device)).cpu().numpy()[:, 0]
+            worth = self.policy.predict_values(torch.as_tensor(ends, device=self.device)).cpu().numpy()[:, 0]
+        beyond, later = np.split(worth, [len(last_obs)])
+        for (step, car, _), value in zip(cut, later):
+            reward[step, car] += self.gamma * value
         returns = returns_of(reward, done, beyond, self.gamma)
         return tuple(torch.as_tensor(a.reshape(-1, *a.shape[2:]), dtype=torch.float32, device=self.device)
                      for a in (obs, shown, returns))

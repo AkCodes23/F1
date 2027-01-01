@@ -17,7 +17,6 @@ import gymnasium as gym
 import numpy as np
 import torch
 from sb3_contrib.tqc.policies import TQCPolicy
-from stable_baselines3.common.buffers import NStepReplayBuffer
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.torch_layers import BaseFeaturesExtractor
 from stable_baselines3.sac.policies import SACPolicy
@@ -117,7 +116,8 @@ def stable_baselines_changes(algo: str, gamma: float, least_spread: float = 0.0)
     change: dict = {"policy": POLICIES.get(algo, "MlpPolicy"), "features_extractor_class": RunningNorm,
                     "features_extractor_kwargs": {"least_spread": least_spread}}
     if algo in (*POLICIES, "crossq"):    # whose critics are normalised already, as FlashSAC's
-        change |= {"replay_buffer_class": NStepReplayBuffer, "replay_buffer_kwargs": {"n_steps": N_STEP, "gamma": gamma}}
+        from .quick_sac import QuickMemory
+        change |= {"replay_buffer_class": QuickMemory, "replay_buffer_kwargs": {"n_steps": N_STEP, "gamma": gamma}}
     return change
 
 
