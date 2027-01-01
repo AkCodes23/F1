@@ -10,6 +10,9 @@ Reward: metres of progress, as in env.py, and on top of it
 - places won in a pass that was held (passing.py), taken from the car that lost them, so that both attacking and defending pay,
 - a price for wear: what the lost rubber will cost over the rest of the stint, which is too far away to be learned,
 - a small price for being away from the racing line with nobody near,
+- with a mix of situations (moments.py), prices for what is paid only after a run has ended: fuel where there is too little, charge,
+  broken parts, strikes and penalties (stewards.py), a second move to defend, coming back onto the road in front of somebody, and
+  holding up a team-mate that is to be let by,
 - prices for running with all four tyres off the road, for contact (more for who ran into the other) and for a crash.
 How much of this counts, and how many cars drive alone at first, grows during training: stages.py.
 
@@ -29,12 +32,13 @@ from f1sim.race.grid import starting_grid
 from f1sim.race.order import DetectionLines
 from f1sim.race.sections import Sections
 from f1sim.race.sights import look, sight_size
+from f1sim.race.trouble import Trouble
 from f1sim.race.wake import ERAS, TOW, axles, wake_effect
 from f1sim.sim.dynamics import COND
 from f1sim.sim.limits import lost
 from f1sim.sim.weather import Sky
 
-from . import attacker, moments, tales
+from . import attacker, damaged, moments, tales
 from .blame import SHARED, Blame
 from .episodes import CRASH_PENALTY, EPISODE_STEPS, PROGRESS_REWARD, STALL_METRES, STALL_STEPS, STEER_CHANGE_COST
 from .extras import Days, Flags
@@ -43,6 +47,7 @@ from .passing import Passes
 from .racing_sim import line_offsets, race_sim, wrapped
 from .rules import RuleDriver
 from .stages import racing_rewards, solo_share
+from .stewards import Stewards
 
 RACERS = 5                  # cars in one race, one of them driven by the rules
 PASS_REWARD = 0.5           # about as much as 25 m of progress
@@ -81,6 +86,12 @@ BATTLE_OVERLAP_M = 6.0
 PEDAL_CHANGE_COST = 0.004
 RACE_FOCUS_FROM_GRID = 0.30
 RACE_FOCUS_NEAR_M = (8.0, 28.0)
+FUEL_COST = 10.0            # a kg, for a car told that it is FUEL_MARGIN (briefing.py) short: lifting early costs 3 to 7 s a kg at Monza and Spielberg [M]
+CHARGE_WORTH = 3.0          # a full battery: 2.4 s at Monaco, less where it is full most of the time [M]
+WEAVE_COST = 0.5            # a move to defend that the rules forbid: as much as the place [E]
+REJOIN_S, REJOIN_BRAKES, REJOIN_COST = 4.0, 6.0, 0.05    # s after being off in which it pays, a step, for a car behind that has to brake harder than this [E]
+MATES_SHARE, HOLDS_SHARE, MATE_HIT = 0.4, 0.5, 2.0       # of the races with two cars of a team; of those where the one behind stays there; times the price of contact [E]
+AGGRESSION, CARE = 0.5, 1.5 # how much more a place is worth to the most aggressive driver; times the price of wear for the most careful one [E]
 CHARGE, DISC_C = (0.2, 1.0), (300.0, 800.0)   # share of a full battery, and brakes, at the start of a run with "aware"
 STINT_LAPS, LAP_MPS = 20.0, 60.0    # for tyres that are worn at the start: how old they are then
 STAKE_PRICE = (0.5, 2.0)    # times the price of contact and of a crash, with nothing to lose and with a title at stake
@@ -135,6 +146,12 @@ class RacingEpisodes:
         self._by_past, self._version = np.zeros(n_cars, dtype=bool), np.zeros(n_cars, dtype=np.int64)
         self.rules = RuleDriver(self) if rivals or full_grid else None
         self.mix, self._planned = moments.Mix(mix, self) if mix else None, {}
+        self.trouble = Trouble(sim)
+        self._store = np.array([p.store_capacity for p in sim.condition.car_params])
+        self._fuel, self._charge, self._broken = sim.condition.state.fuel.copy(), np.zeros(n_cars), np.zeros(n_cars)
+        self._lets_by, self._asked_for, self._holds = np.full(n_cars, -1), np.zeros(n_cars), np.zeros(n_cars // racers, dtype=bool)
+        self._back_since, self._wrong = np.full(n_cars, np.inf), np.zeros(n_cars, dtype=bool)
+        self.stewards = Stewards(self) if mix else None
         self.mistakes = Mistakes(self, self._rivals) if mix and rivals else None
         self._lapped_by, self._blue_for, self._wear_price = np.full(n_cars, -1), np.zeros(n_cars), np.ones(n_cars)
 
@@ -151,6 +168,20 @@ class RacingEpisodes:
         self._lines = DetectionLines(np.tile(self.aware.detection, (n, 1)), self._length, min_laps=-1)   # the first lap of a run counts from below 0
         self._lines.eligible = self.aware.eligible           # what the driver is shown is what counts
 
+    @property
+    def breaks(self) -> bool:
+        """Whether contact breaks cars: with a mix, but not in exams and drills, whose marks must stay comparable."""
+        return bool(self.mix) and self.attacks and self.trouble.damage is not None
+
+    @property
+    def broken(self) -> np.ndarray:
+        """What each car has lost in all, 0 for a whole one."""
+        d = self.trouble.damage
+        if d is None:
+            return np.zeros(self.sim.n_cars)
+        nose, floor, _, _, wheels = d.felt()
+        return nose + floor + (1 - wheels).max(axis=1) + self.trouble.flat + d.failed.any(axis=1)
+
     def expert(self) -> RuleDriver:
         """The rules, also where no rival needs them."""
         self._expert = self.rules or getattr(self, "_expert", None) or RuleDriver(self)
@@ -163,7 +194,7 @@ class RacingEpisodes:
         return actions
 
     def observe(self, cars=None) -> np.ndarray:
-        seen = look(self.sim, self.race, self.present, self.sections, cars)
+        seen = look(self.sim, self.race, self.present, self.sections, cars, self.aware.reaction.seen() if self.aware else None)
         if not self.cockpit.extras:
             return seen
         free = np.full(self.sim.n_cars, np.inf)
@@ -213,6 +244,8 @@ class RacingEpisodes:
                 self.rules.attacker.begin(int(np.searchsorted(self._rivals, c)), attacks)
                 if attacks:
                     self.rules.pace[c] = rng.uniform(*attacker.PACE)
+                elif planned and planned.keeps and not self._by_past[c]:
+                    self.rules.attacker.keep(int(np.searchsorted(self._rivals, c)), planned.keeps)
             if planned and planned.slower:
                 self.rules.pace[c] = moments.grip_pace(planned.slower)
         if self.aware:
@@ -226,6 +259,10 @@ class RacingEpisodes:
         self.steps[c] = self.stalled[c] = self.last_steer[c] = self.last_pedal[c] = 0
         self._placed[c] = self._started[c] = True
         self._wear[c] = self._worn()[c]
+        if self.breaks and not standing and not sim.held[c] and rng.random() < damaged.SHARE:
+            damaged.draw(self.trouble, c, rng)
+        self._fuel[c], self._charge[c], self._broken[c] = sim.condition.state.fuel[c], sim.condition.state.charge[c] / self._store[c], self.broken[c]
+        self._back_since[c] = np.inf
 
     def set_grip(self, c, share: float) -> None:
         """Of what its tyres and the road would give. The teacher knows it, a driver has to feel it."""
@@ -251,11 +288,13 @@ class RacingEpisodes:
         self._lapped_by[c], self._blue_for[c], told.blue[c] = planned.lapped_by + self.race[c] * self.racers if planned and planned.lapped_by >= 0 else -1, 0.0, 0.0
         if planned and planned.must_stop is not None:
             told.must_stop[c] = planned.must_stop
+        self._lets_by[c], self._asked_for[c], told.let_by[c] = planned.lets_by + self.race[c] * self.racers if planned and planned.lets_by >= 0 else -1, 0.0, 0.0
+        self.stewards.begin(c)
         if kind == moments.PUSH:
             told.push[c] = self.rng.choice([-1.0, 1.0])
         elif kind == moments.FLYING:
             told.push[c], told.must_stop[c] = 1.0, 0.0
-        self._wear_price[c] = moments.WEAR_PRICE ** -told.push[c] if self.mix.craft else 1.0
+        self._wear_price[c] = moments.WEAR_PRICE ** -told.push[c] * CARE ** told.style[c, 3]
 
     def _state_of_car(self, c: int, kind: int, planned=None) -> dict:
         """Tyres, battery and brakes at the start of a run; without "aware" they are always warm and full."""
@@ -372,6 +411,9 @@ class RacingEpisodes:
     def _plan(self, r: int, cars: np.ndarray) -> None:
         """What this race begins with, from the mix."""
         rng, kind = self.rng, self.mix.draw(self.rng, self.solo_share)
+        self.aware.told.mate[cars], self._holds[r] = -1, rng.random() < HOLDS_SHARE
+        if rng.random() < MATES_SHARE:
+            self._pair(*rng.choice(cars, 2, replace=False))
         moment = moments.MOMENTS[kind - moments.FIRST] if kind is not None else None
         self.kind[r] = tales.draw_kind(rng) if kind is None else kind
         self.present[cars] = moment is not None and not moment.alone
@@ -381,11 +423,18 @@ class RacingEpisodes:
         self.flags.lift(r)
         starts = self.mix.starts(kind, rng) if moment else None
         self._planned.update(zip(map(int, cars), starts or []))
+        for car, start in zip(cars, starts or []):
+            if start.lets_by >= 0:
+                self._pair(car, cars[start.lets_by])
         if starts and kind == moments.STOPPED:
             wreck, near = starts[-1].s, min(wrapped(starts[-1].s - car.s, self._length[0]) for car in starts[:-1])
             self.flags.warn(r, wreck, 0.0 if near > moments.SEEN_EARLY_M else rng.uniform(*moments.MARSHALS_S), self._lasts[r] * self.sim.dt)
         if starts and kind == moments.SLOW_ZONE:
             self.flags.show(r, max(starts, key=lambda car: wrapped(car.s - starts[0].s, self._length[0])).s + rng.uniform(150, 300))
+
+    def _pair(self, a: int, b: int) -> None:
+        """Two cars of one team."""
+        self.aware.told.mate[a], self.aware.told.mate[b] = b, a
 
     def _free_place(self, c: int) -> tuple[float, int | None]:
         """Shortly ahead of or behind another car of the race, and which; or anywhere if it has none yet or is too crowded."""
@@ -409,7 +458,7 @@ class RacingEpisodes:
     def charge(self) -> np.ndarray:
         """Share of the battery that is full."""
         condition = self.sim.condition
-        return condition.state.charge / np.array([p.store_capacity for p in condition.car_params])
+        return condition.state.charge / self._store
 
     def _worn(self) -> np.ndarray:
         state = self.sim.condition.state
@@ -436,7 +485,7 @@ class RacingEpisodes:
         self._surround(gaps)
         before, beside = sim.start + sim.travelled, sim.lateral.copy()
         gained = sim.step(actions)
-        severity, blame = self._touch(beside)
+        severity, blame, wrecked = self._touch(beside)
         touch = severity > 0
         self.steps += 1
         self.clock += 1
@@ -444,12 +493,14 @@ class RacingEpisodes:
         after = self._gaps()
         if self.aware:
             self._live(before)
-        terminated = lost(sim) | (self.stalled >= STALL_STEPS) | (severity > HARD_HIT)
+        terminated = lost(sim) | (self.stalled >= STALL_STEPS) | (severity > HARD_HIT) | wrecked
         over = self.clock >= self._lasts
         if self.days and (self._day_over() if self.aware else over[0]):  # the weather changes for all of them, so nobody is left on the wrong tyres
             over[:] = True
         truncated = over[self.race] & ~terminated
         price = 1.0 if not self.aware else 1 + self.rewards_share * (STAKE_PRICE[0] * (STAKE_PRICE[1] / STAKE_PRICE[0]) ** self.aware.told.stake - 1)
+        if self.mix:
+            price = price * self._for_mates(touch)
         reward = (PROGRESS_REWARD * gained - price * CRASH_PENALTY * terminated - OFF_COST * sim.off
                   - STEER_CHANGE_COST * np.abs(actions[:, 0] - self.last_steer)
                   - price * CONTACT_COST * touch * np.where(self._touching, STILL_TOUCHING, 1.0) * (1 + 2 * blame) / 3
@@ -460,7 +511,7 @@ class RacingEpisodes:
         if self.flags:
             reward -= self.flags.cost()
         if self.mix:
-            reward -= self.rewards_share * self._for_blue_flags()
+            reward += self.rewards_share * (self._for_later(terminated, blame) - self._for_yielding() - WEAVE_COST * self._wrong - self._for_rejoining(after))
         self.last_steer = actions[:, 0].astype(float)
         self.last_pedal = actions[:, 1].astype(float)
         self.hits += touch & ~self._touching
@@ -481,7 +532,7 @@ class RacingEpisodes:
         """What changes for `aware` in a step: DRS lines, corners, places and laps."""
         sim = self.sim
         self._now, self._day = self._now + sim.dt, self._day + 1
-        self.aware.feel.update()
+        self._wrong = self.aware.live()
         if len(self.aware.detection):
             self._lines.update(before, sim.start + sim.travelled, np.full(sim.n_cars, self._now), sim.dt, self.race, self.present)
         pace = np.where(self._who == tales.RULES, self.rules.pace if self.rules else 1.0, 1.0)
@@ -518,8 +569,8 @@ class RacingEpisodes:
         reach = DRS_S * np.maximum(sim.v, 1.0).reshape(-1, self.racers, 1)
         sim.drs_allowed[:] = ((gaps > 0) & (gaps < reach)).any(axis=2).ravel() | ~self.present
 
-    def _touch(self, beside: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Closing speed of each car's contact, and its share of the blame (blame.py). `beside`: where the cars were a step ago."""
+    def _touch(self, beside: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Closing speed of each car's contact, its share of the blame (blame.py), and who cannot go on. `beside`: where the cars were a step ago."""
         sim, car, n = self.sim, self.sim.car, self.sim.n_cars
         new = resolve_contacts(sim.x, sim.y, sim.heading, sim.v, sim.vy, sim.yaw_rate, sim.mass, np.full(n, car.yaw_inertia),
                                np.full(n, car.length), np.full(n, car.width), self.race, self.present, sim.s, self._length, sim.dt)
@@ -528,7 +579,13 @@ class RacingEpisodes:
         for c in np.flatnonzero(new.severity > 0):
             sim.x[c], sim.y[c], sim.v[c], sim.vy[c], sim.yaw_rate[c] = (a[c] for a in new[:5])
             sim.relocate(c)
-        return new.severity, self._blamed.max(axis=2).ravel()
+        wrecked = np.zeros(n, dtype=bool)
+        if self.breaks:
+            damage, hit = self.trouble.damage, np.flatnonzero(new.severity > 0)
+            if len(hit):
+                damage.struck(sim, hit, new.touch[hit])
+            wrecked = damage.stopped | (new.touch[:, 0] > damage.crash.wreck)
+        return new.severity, self._blamed.max(axis=2).ravel(), wrecked
 
     def _to_blame(self, touch: np.ndarray, beside: np.ndarray) -> np.ndarray:
         """(races, me, other): my share of the blame for touching the other. Of several cars that touch in one race, those beside each
@@ -557,7 +614,7 @@ class RacingEpisodes:
         self.passes += np.maximum(settled, 0)
         if self.mix:
             won, given = self._worth()
-            settled = ((due * won).sum(axis=2) - (due * given).sum(axis=1)).ravel()
+            settled = ((due * won).sum(axis=2) - (due * given).sum(axis=1)).ravel() * (1 + AGGRESSION * self.aware.told.aggression)
         if self.flags and (slow := self.flags.no_passing).any():
             made = Passes.made(*seen) & ~self.sim.held.reshape(shape)[:, None, :]       # going round a car that stands there is allowed
             settled = np.where(slow, -made.sum(axis=2).ravel(), settled)
@@ -573,25 +630,74 @@ class RacingEpisodes:
         if self.mix.craft:                          # a place that changes by itself when one of the two has stopped
             stops = self.aware.told.must_stop.reshape(shape) > 0
             won[stops[:, :, None] != stops[:, None, :]] = moments.FREE_PLACE
+        won[self.stewards.places_that_change()] = moments.FREE_PLACE
         won[np.broadcast_to(self.sim.held.reshape(shape)[:, None, :], won.shape)] = 0.0
         lost_ = won.copy()
-        for c in np.flatnonzero(self._lapped_by >= 0):      # letting it by costs nothing, and going past it again brings nothing
-            r, me, other = self.race[c], c % self.racers, self._lapped_by[c] % self.racers
-            lost_[r, other, me] = won[r, me, other] = 0.0
+        for by in (self._lapped_by, self._lets_by):
+            for c in np.flatnonzero(by >= 0):       # letting it by costs nothing, and going past it again brings nothing
+                r, me, other = self.race[c], c % self.racers, by[c] % self.racers
+                lost_[r, other, me] = won[r, me, other] = 0.0
+        for c in np.flatnonzero(self.aware.told.let_by < 0):        # a team-mate that is not to be passed
+            r, me, other = self.race[c], c % self.racers, self.aware.told.mate[c] % self.racers
+            won[r, me, other] = lost_[r, me, other] = 0.0
         return won, lost_
 
-    def _for_blue_flags(self) -> np.ndarray:
-        """Shows the flag to a car that is being lapped, and charges it for holding the other one up."""
-        cost, told, sim = np.zeros(self.sim.n_cars), self.aware.told, self.sim
-        told.blue[:] = 0.0
-        for c in np.flatnonzero(self._lapped_by >= 0):
-            behind = wrapped(sim.s[c] - sim.s[self._lapped_by[c]], self._length[c])
-            if behind < -sim.car.length or self.steps[self._lapped_by[c]] < self.steps[c]:     # it is past, or went out and came back
-                self._lapped_by[c] = -1
-            elif behind < moments.BLUE_S * max(sim.v[self._lapped_by[c]], 10.0):
-                told.blue[c], self._blue_for[c] = 1.0, self._blue_for[c] + sim.dt
-                cost[c] = moments.HELD_UP_COST * (self._blue_for[c] > moments.BLUE_FREE_S)
-        return cost
+    def _for_yielding(self) -> np.ndarray:
+        """Shows the blue flag to a car that is being lapped and the order to one whose team-mate is quicker, and charges both for
+        holding the other one up. Tells who is behind a team-mate that he may not pass."""
+        told = self.aware.told
+        told.blue[:], cost = self._held_up(self._lapped_by, self._blue_for, moments.BLUE_S, moments.BLUE_FREE_S)
+        told.let_by[:], more = self._held_up(self._lets_by, self._asked_for, moments.ORDER_S, moments.ORDER_FREE_S)
+        if (told.mate >= 0).any():
+            ahead = np.where(self._gaps() > 0, self._gaps(), np.inf)
+            ahead[~np.broadcast_to(self.present.reshape(-1, 1, self.racers), ahead.shape)] = np.inf
+            first = ahead.argmin(axis=2).ravel() + self.race * self.racers
+            near = ahead.min(axis=2).ravel() < moments.ORDER_S * np.maximum(self.sim.v, 10.0)
+            stays = self._holds[self.race] & near & (first == told.mate) & (self._lets_by[told.mate] < 0) & (told.let_by == 0)
+            told.let_by[stays] = -1.0
+        return cost + more
+
+    def _held_up(self, by: np.ndarray, seconds: np.ndarray, near_s: float, free_s: float) -> tuple[np.ndarray, np.ndarray]:
+        """(told, cost) of every car that has to let the car `by` go. `seconds`: for how long it has been asked."""
+        sim = self.sim
+        asked, cost = np.zeros((2, sim.n_cars))
+        for c in np.flatnonzero(by >= 0):
+            behind = wrapped(sim.s[c] - sim.s[by[c]], self._length[c])
+            if behind < -sim.car.length or self.steps[by[c]] < self.steps[c]:     # it is past, or went out and came back
+                by[c] = -1
+            elif behind < near_s * max(sim.v[by[c]], 10.0):
+                asked[c], seconds[c] = 1.0, seconds[c] + sim.dt
+                cost[c] = moments.HELD_UP_COST * (seconds[c] > free_s)
+        return asked, cost
+
+    def _for_mates(self, touch: np.ndarray) -> np.ndarray:
+        """Times the price of contact: nothing is worse for a team than its two cars touching."""
+        mate = self.aware.told.mate
+        return np.where(touch & (mate >= 0) & touch[mate], MATE_HIT, 1.0)
+
+    def _for_later(self, terminated: np.ndarray, blame: np.ndarray) -> np.ndarray:
+        """What is paid only long after a run: fuel, charge, broken parts, strikes and penalties."""
+        state, told = self.sim.condition.state, self.aware.told
+        fuel, charge, broken = state.fuel.copy(), self.charge(), self.broken
+        burnt, charged, harm = self._fuel - fuel, charge - self._charge, np.maximum(broken - self._broken, 0.0)
+        self._fuel, self._charge, self._broken = fuel, charge, broken
+        strikes = self.stewards.judge(self._blamed, (harm > damaged.HARMED) | terminated)
+        return (CHARGE_WORTH * charged - FUEL_COST * np.maximum(-told.fuel, 0.0) * burnt
+                - damaged.COST * harm * ~terminated * (1 + 2 * blame) / 3 - strikes)
+
+    def _for_rejoining(self, gaps: np.ndarray) -> np.ndarray:
+        """A car that comes back onto the road pays for one behind it that has to brake hard."""
+        sim, shape = self.sim, (-1, self.racers)
+        self._back_since = np.where(sim.off, 0.0, self._back_since + sim.dt)
+        back = self._back_since < REJOIN_S
+        if not back.any():
+            return np.zeros(sim.n_cars)
+        lateral, v = sim.lateral.reshape(shape), sim.v.reshape(shape)
+        behind = (gaps < 0) & self.present.reshape(shape)[:, None, :]
+        in_way = np.abs(lateral[:, None, :] - lateral[:, :, None]) < sim.car.width + TOUCH_M
+        closing = np.maximum(v[:, None, :] - v[:, :, None], 0.0)
+        brakes = closing**2 / (2 * np.maximum(-gaps - sim.car.length, 1.0))
+        return REJOIN_COST * (back & (behind & in_way & (brakes > REJOIN_BRAKES)).any(axis=2).ravel())
 
     def _for_racing(self, gaps: np.ndarray, touch: np.ndarray) -> np.ndarray:
         """Clean slipstream/drafting and wheel-to-wheel battle bonuses on track without contact."""

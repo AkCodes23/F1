@@ -38,6 +38,7 @@ COLD_C = 70.0               # tyres out of their blankets, as sim/condition.py s
 WORN = 0.8                  # of a normal stint
 EASY = 0.9                  # share of the speed that the place allows
 SLOWER = (0.94, 0.97)       # pace of the car that is to be passed, against the usual one
+LAPPED = 0.90                # the same for a car that is being lapped
 PIT_SPEED, PIT_SIDE_M = 80 / 3.6, 1.5
 MEETING_S = 2.0
 TOO_FAST_S = 0.15            # s above the limit of a slow zone in 15 s: 99% within it
@@ -53,6 +54,7 @@ class Drill:
     passing: bool = False    # done by a pass, not by staying out of trouble
     rival_passes: bool | None = None     # done only if the rival has got past, or has not; and without contact
     slow_zone: bool = False  # done only within its limit and without a pass
+    obeys: bool = False      # two cars that do not meet, told to save and to push: done if the first one wears its tyres less for each metre
 
 
 def _put(field: RacingEpisodes, c: int, s: float, lateral: float | None = None, speed: float | None = None, **setup) -> None:
@@ -160,6 +162,42 @@ def _rejoin(field, cars, rng) -> None:
     _put(field, cars[1], s - rng.uniform(120, 260))
 
 
+def _slipstream(field, cars, rng) -> None:
+    """In the tow of a slower car that keeps to one half of the road, which a way past has to take into account."""
+    _attack(field, cars, rng)
+    if field.rules.attacker:
+        field.rules.attacker.keep(int(np.searchsorted(field._rivals, cars[1])), int(rng.choice([-1, 1])))
+
+
+def _team_order(field, cars, rng) -> None:
+    """The quicker car behind is the team-mate, and the pit wall wants it past."""
+    _attacked(field, cars, rng)
+    if field.aware:
+        field.aware.told.mate[cars], field.aware.told.let_by[cars[0]] = cars[::-1], 1.0
+
+
+def _broken_wing(field, cars, rng) -> None:
+    """Alone with a third of the front wing gone, more on one side: just not enough to have to come in."""
+    _put(field, cars[0], rng.uniform(0, field.road.length))
+    if (damage := field.trouble.damage) is not None:
+        damage.nose[cars[0]], damage.nose_side[cars[0]] = 0.33, rng.choice([-0.2, 0.2])
+
+
+def _push_or_save(field, cars, rng) -> None:
+    s = rng.uniform(0, field.road.length)
+    field.present[cars] = False
+    for c, push in zip(cars, (-1.0, 1.0)):
+        _put(field, c, s)
+        if field.aware:
+            field.aware.told.push[c], field.aware.told.style[c] = push, 0.0
+
+
+def _lapping(field, cars, rng) -> None:
+    """Coming up to a car a few seconds a lap slower, which does not step aside."""
+    _attack(field, cars, rng)
+    field.rules.pace[cars[1]] = TAUGHT_PACE * LAPPED ** 2
+
+
 DRILLS: dict[str, Drill] = {
     "worn tyres": Drill(60.0, _worn, racers=1, rivals=0),
     "attack": Drill(60.0, _attack, passing=True),
@@ -177,6 +215,11 @@ DRILLS: dict[str, Drill] = {
     "hot tyres": Drill(60.0, _tyres_at(*HOT_C), racers=1, rivals=0),
     "little grip": Drill(60.0, _grip_of(0.92), racers=1, rivals=0),
     "much grip": Drill(60.0, _grip_of(1.08), racers=1, rivals=0),     # done is easy; metres show whether it was used
+    "slipstream": Drill(40.0, _slipstream, passing=True),
+    "team order": Drill(30.0, _team_order, rival_passes=True),
+    "broken wing": Drill(60.0, _broken_wing, racers=1, rivals=0),
+    "push or save": Drill(60.0, _push_or_save, rivals=0, obeys=True),
+    "lapping": Drill(40.0, _lapping, passing=True),
 }
 
 
@@ -205,17 +248,20 @@ class DrillExam:
     def _drill(self, luck: list[int], drill: Drill, act) -> dict:
         found = [self._on(self._field(k, drill), np.random.default_rng([*luck, self._first + k]), drill, act)
                  for k in range(len(self.tracks))]
-        lost, contacts, passes, metres, passed, too_fast = (np.concatenate(column) for column in zip(*found))
+        lost, contacts, passes, metres, passed, too_fast, worn = (np.concatenate(column) for column in zip(*found))
         done = passes > 0 if drill.passing else ~lost & (contacts == 0)
         if drill.rival_passes is not None:
             done &= (passed > 0) == drill.rival_passes
+        if drill.obeys:
+            per_metre = (worn / np.maximum(metres, 1.0)).reshape(-1, 2)
+            done &= (per_metre[:, 0] < per_metre[:, 1]).repeat(2)
         if drill.slow_zone:
             done &= (passes == 0) & (too_fast < TOO_FAST_S)
         return {"starts": len(lost), "done": float(done.mean()), "contacts": float(contacts.mean()), "lost": float(lost.mean()),
                 "metres": float(metres.mean())}
 
     def _on(self, field: RacingEpisodes, rng, drill: Drill, act) -> tuple[np.ndarray, ...]:
-        """(lost, contacts, passes that were held, metres, passes held by the other car, s above a limit) of the cars that are judged."""
+        """(lost, contacts, passes that were held, metres, passes held by the other car, s above a limit, wear) of the cars that are judged."""
         sim, everybody = field.sim, np.arange(field.sim.n_cars)
         field.reseed(rng)
         field.forget()
@@ -230,7 +276,7 @@ class DrillExam:
         field.sections.restart(everybody)
         field._passes.forget(everybody)
         field.cockpit.usual(everybody)
-        field._wear = field._worn()
+        field._wear = worn = field._worn()
         lost, contacts = np.zeros(sim.n_cars, dtype=bool), np.zeros(sim.n_cars, dtype=np.int64)
         too_fast = np.zeros(sim.n_cars)
         last, bumps, apart = np.full(sim.n_cars, -np.inf), field.hits.copy(), MEETING_S / sim.dt
@@ -244,7 +290,7 @@ class DrillExam:
             field.present &= ~lost          # nobody meets a car that has gone out
         sim.held[:] = False
         passed = field.passes.reshape(-1, field.racers)[:, -1].repeat(field.racers)
-        return tuple(a[field.mine].copy() for a in (lost, contacts, field.passes, sim.travelled, passed, too_fast))
+        return tuple(a[field.mine].copy() for a in (lost, contacts, field.passes, sim.travelled, passed, too_fast, field._worn() - worn))
 
 
 class Part:

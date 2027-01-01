@@ -10,7 +10,7 @@ from f1sim.car.race_car import CORRECTED
 from f1sim.rl import course, moments, tales, train
 from f1sim.rl.drills import DrillExam
 from f1sim.rl.extras import WRECK_M, WRECK_SHARE
-from f1sim.rl.racing import RACERS, RacingEpisodes, RacingFields, wrapped
+from f1sim.rl.racing import CARE, RACERS, RacingEpisodes, RacingFields, wrapped
 from f1sim.rl.racing_env import RacingVecEnv
 
 ALL = ("weather", "controls", "flags", "aware")
@@ -79,6 +79,7 @@ def test_a_stopped_car_stays_and_is_no_place_to_win():
     wrecks = f._rivals
     there = f.sim.s[wrecks].copy()
     assert f.sim.held[wrecks].all() and not f.sim.held[f.mine].any()
+    f.aware.told.penalty[:], f.aware.told.let_by[:] = 0.0, 0.0
     won, _ = f._worth()
     assert (won[:, :4, 4] == 0).all() and (won[:, :4, :4] == 1).all()
     for _ in range(100):
@@ -96,13 +97,14 @@ def test_a_blue_flag_is_shown_costs_who_ignores_it_and_makes_the_place_free():
     assert f._lapped_by.tolist() == [-1, 0, -1, 2, -1]
     f.sim.v[:] = 50.0
     f.sim.s[lapper] = f.sim.s[lapped] - 20.0
+    f.aware.told.penalty[:] = 0.0
     won, given = f._worth()
     assert won[0, lapper, lapped] == 1 and given[0, lapper, lapped] == 0 and won[0, lapped, lapper] == 0
-    costs = [f._for_blue_flags()[lapped] for _ in range(100)]
+    costs = [f._for_yielding()[lapped] for _ in range(100)]
     assert f.aware.told.blue[lapped] == 1 and costs[0] == 0 and costs[-1] == moments.HELD_UP_COST
     assert sum(cost == 0 for cost in costs) == pytest.approx(moments.BLUE_FREE_S / f.sim.dt, abs=2)
     f.sim.s[lapper] = f.sim.s[lapped] + 20.0
-    assert f._for_blue_flags()[lapped] == 0 and f._lapped_by[lapped] == -1 and f.aware.told.blue[lapped] == 0
+    assert f._for_yielding()[lapped] == 0 and f._lapped_by[lapped] == -1 and f.aware.told.blue[lapped] == 0
 
 
 def test_a_slow_zone_lies_just_ahead():
@@ -112,16 +114,17 @@ def test_a_slow_zone_lies_just_ahead():
     assert ((ahead >= 149) & (ahead <= 301)).all() and (f.flags._left > 0).all()
 
 
-def test_orders_change_the_price_of_wear_only_in_the_last_stage():
+def test_orders_and_care_change_the_price_of_wear():
     f = begin(field("craft"), "push or save")
     told = f.aware.told.push
     assert set(told) <= {-1.0, 1.0} and not f.present.any()
-    assert np.allclose(f._wear_price, np.where(told < 0, moments.WEAR_PRICE, 1 / moments.WEAR_PRICE))
-    assert (begin(field("race"), "attack")._wear_price == 1).all()
+    care = CARE ** f.aware.told.style[:, 3]
+    assert np.allclose(f._wear_price, care * np.where(told < 0, moments.WEAR_PRICE, 1 / moments.WEAR_PRICE))
 
 
 def test_a_place_against_a_car_that_still_has_to_stop_is_worth_little():
     f = begin(field("craft", cars=20), "when to fight")
+    f.aware.told.penalty[:] = 0.0
     won, given = f._worth()
     assert (won[:, 0, 4] == moments.FREE_PLACE).all() and (given[:, 4, 0] == moments.FREE_PLACE).all() and (won[:, 1, 2] == moments.FREE_PLACE).all()
 

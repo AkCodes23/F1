@@ -1,6 +1,7 @@
 """What a driver knows beyond the road and the cars around (sights.py): its tyres and brakes in detail, dirty air, where to brake,
 the state of the race, DRS, more about the four nearest cars, kerbs, what the team says, what kind of driver it is, the grip it felt
-so far, the temperatures of the day, and how long its switches stay as they are.
+so far, the temperatures of the day, how long its switches stay as they are, what is broken, penalties, its team-mate, and whether the one
+move that defends is used up. Other cars are seen as late as people see them (reaction.py).
 
     aware = Awareness(sim); aware.meet(race, present); aware.update(cars); aware.look()     (cars, SIZE) numbers of about -1..1
 
@@ -16,15 +17,19 @@ from __future__ import annotations
 import numpy as np
 from numba import njit
 
+from f1sim.sim.damage import BRAKES
 from f1sim.sim.dynamics import COND, FORCE
 
 from .groups import check_race, group
+from .moves import Moves
 from .neighbours import _pick
+from .reaction import Reaction
 
 NEAREST, SIGHT_M = 2, 120.0             # the same cars as in sights.py
 GROUPS = (("own tyres", 12), ("brakes", 2), ("dirty air", 2), ("braking point", 2), ("race", 4), ("drs", 2), ("cars around", 12),
           ("kerbs", 4), ("team", 4), ("blue flag and pit entry", 2), ("traits", 2), ("detection line", 1), ("corners", 6),
-          ("last straight", 2), ("must stop", 2), ("stake", 1), ("style", 4), ("felt grip", 2), ("day", 2), ("switch", 1))
+          ("last straight", 2), ("must stop", 2), ("stake", 1), ("style", 4), ("felt grip", 2), ("day", 2), ("switch", 1),
+          ("damage", 7), ("penalties", 4), ("team-mate", 2), ("moves", 1))
 SIZE = sum(n for _, n in GROUPS)
 KINDS = 5                               # of tyres: soft, medium, hard, intermediate, wet
 OF_KIND = np.array([1.0, 0.67, 0.33, -0.5, -1.0])   # one number for the tyres of another car, 0 without one
@@ -39,6 +44,8 @@ MOST = 1.5
 FELT_FROM, FELT_ALL, FEEL_S = 0.6, 0.9, 0.5      # share of its grip from which a tyre tells something, and everything; how long that takes
 FELT = 10.0                             # times the share of grip more or less than usual: 10% is 1
 AIR_C, ROAD_C = (25.0, 10.0), (40.0, 15.0)      # the usual temperature, and what more counts as 1
+STRIKES, PENALTY_S = 4.0, 10.0          # times off the road, and seconds still to serve, that count as 1
+BROKEN, POWER_LOST, BRAKES_LOST = 2.0, 5.0, 2.5     # times the share that is broken; of the power; of the brakes
 STEP_M = 5.0                            # of the tables along the road
 BRAKING, LEAST_DROP, BIG_DROP = -5.0, 5.0, 25.0   # m/s^2 in the plan; m/s that a corner takes off; the same after a long straight
 JOIN_M, EXIT_M = 30.0, 150.0            # braking zones nearer than this are one; a corner is timed until so far after its slowest point
@@ -52,7 +59,7 @@ class Told:
         self.position = np.full(n, 8.0)       # 1 is the leader
         self.laps_left = np.full(n, 20.0)
         self.push = np.zeros(n)               # -1 save the car, 1 push
-        self.let_by = np.zeros(n)             # 1: let the car behind by
+        self.let_by = np.zeros(n)             # 1: let the team-mate behind by; -1: stay behind the one ahead
         self.stop = np.zeros(n)               # 1: come in on this lap
         self.fuel = np.zeros(n)               # below 0: too little to finish at this rate; 1 is 5% of what is needed
         self.blue = np.zeros(n)               # 1: a car that laps this one is close behind
@@ -60,6 +67,9 @@ class Told:
         self.must_stop = np.zeros(n)          # 1: has to stop for tyres before the end
         self.stake = np.full(n, 0.5)          # 0 nothing to lose, 1 a title
         self.style = np.zeros((n, 4))         # throttle build-up, coasting, turn-in, care for the tyres
+        self.strikes = np.zeros(n)            # times over the track limits so far; the fourth costs 5 s, and so does each one after it
+        self.penalty = np.zeros(n)            # s of penalties that are not served yet
+        self.mate = np.full(n, -1)            # the other car of the team, -1 without one
 
 
 class Feel:
@@ -95,6 +105,7 @@ class Corners:
         n = int(self.length / STEP_M)
         order = np.argsort(plan.line.station_s)
         place = np.arange(n) * self.length / n
+        self.line = np.interp(sim.tracks[0].s, plan.line.station_s[order], plan.line.offset[order], period=self.length)    # m left of the middle
         speed = np.interp(place, plan.line.station_s[order], np.asarray(plan.speed)[order], period=self.length)
         self.start, self.slowest, self.end, self.speed, drop = _zones(speed, self.length / n)
         ahead = (self.start[None, :] - place[:, None]) % self.length
@@ -187,12 +198,16 @@ class Awareness:
         from .pitlane import pit_lane
         from .drs_lines import DETECTION_2025
         from .race import DETECTION_BEFORE_M, _zones as drs_zones
+        from f1sim.sim.damage import Damage
+        from f1sim.sim.pressure import Pressures
         from f1sim.sim.weather import Sky
 
         if sim.condition is None or len(sim.tracks) != 1:
             raise ValueError("this needs one circuit and a simulation with wearing=True")
         self._sim, n, track = sim, sim.n_cars, sim.tracks[0]
         self.told, self.corners, self.feel = Told(n), Corners(sim), Feel(sim)
+        self.reaction, self.moves = Reaction(sim), Moves(sim, self.corners)
+        self.damage, self._pressures = (next((e for e in sim.effects if isinstance(e, kind)), None) for kind in (Damage, Pressures))
         self.switch_wait = np.zeros(n)     # share of the time for which the switches stay as they are; cockpit.py sets it
         self._sky = next((e for e in sim.effects if isinstance(e, Sky)), None)
         self._length = np.full(n, track.length)
@@ -217,6 +232,14 @@ class Awareness:
         s = self._sim.s % self._length
         return _nearest_cars(s, self._length, check_race(self.race), np.asarray(self.present, dtype=np.bool_), NEAREST, SIGHT_M)
 
+    def live(self) -> np.ndarray:
+        """Once per step, after it: what a driver feels, sees and has done. Returns who moved to defend where the rules forbid it."""
+        self.feel.update()
+        self.reaction.note()
+        s = self._sim.s % self._length
+        near = _nearest_cars(s, self._length, check_race(self.race), np.asarray(self.present, dtype=np.bool_), 1, SIGHT_M)[:, 1]
+        return self.moves.update(np.where(near >= 0, (s - s[near]) % self._length, np.inf))
+
     def look(self) -> np.ndarray:
         sim, told, rows = self._sim, self.told, np.arange(self._sim.n_cars)
         others = self.nearest()
@@ -228,7 +251,9 @@ class Awareness:
                    np.column_stack([told.blue, _near((self._pit - sim.s) % self._length, PIT_M)]),
                    np.column_stack([told.aggression, told.consistency]), self._to_detection(),
                    *self._history(rows, first, there), told.must_stop[first] * there, told.stake, told.style,
-                   FELT * (self.feel.grip - 1), self._day(), self.switch_wait]
+                   FELT * (self.feel.grip - 1), self._day(), self.switch_wait,
+                   self._broken(), told.strikes / STRIKES, told.penalty / PENALTY_S, told.penalty[first] * there / PENALTY_S,
+                   (told.mate[:, None] == first) * there, self.moves.used]
         return np.clip(np.column_stack(columns), -MOST, MOST).astype(np.float32)
 
     def _tyres(self) -> np.ndarray:
@@ -243,6 +268,21 @@ class Awareness:
         if self._sky:
             w = self._sky.weather
             out[:] = (w.air_temp - AIR_C[0]) / AIR_C[1], (w.road_temp - ROAD_C[0]) / ROAD_C[1]
+        return out
+
+    def _broken(self) -> np.ndarray:
+        """Downforce lost in front and behind, the side that it is broken on (1 left), the worst wheel, a flat tyre (1 left, -1 right),
+        and what is gone of the power and the brakes."""
+        out, d = np.zeros((self._sim.n_cars, 7)), self.damage
+        if d is None:
+            return out
+        nose, floor, nose_side, floor_side, wheels = d.felt()
+        out[:, 0], out[:, 1], out[:, 2], out[:, 3] = BROKEN * nose, BROKEN * floor, BROKEN * (nose_side + floor_side), 1 - wheels.min(axis=1)
+        if self._pressures is not None:
+            flat = self._pressures.punctured
+            out[:, 4] = np.where(flat[:, [0, 2]].any(axis=1), 1.0, -1.0 * flat[:, [1, 3]].any(axis=1))
+        out[:, 5] = POWER_LOST * (1 - np.where(d.failed, d._limp, 1.0).prod(axis=1))
+        out[:, 6] = BRAKES_LOST * (1 - d.params.limp_brakes) * d.failed[:, BRAKES]
         return out
 
     def _braking(self) -> np.ndarray:

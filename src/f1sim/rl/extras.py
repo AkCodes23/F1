@@ -9,6 +9,7 @@ import numpy as np
 from f1sim.sim.batch import cached_profile
 
 from f1sim.race.cockpit import AHEAD_M
+from f1sim.race.reaction import REACTION_S
 
 RAIN_CHANCE = 0.05                      # share of the days with a wet road; training for rain waits
 WATER_MM, RAIN_MM_H = (0.1, 2.0), (0.0, 8.0)
@@ -62,16 +63,17 @@ class Flags:
         self._ideal, self._length = cached_profile(sim.names[0], sim.car), sim.tracks[0].length
         n = race.max() + 1
         self._from, self._long, self._share, self._left = np.zeros(n), np.zeros(n), np.ones(n), np.zeros(n)
+        self._lit = np.zeros(n)      # s for which it has been out: for the first REACTION_S nobody knows of it, and it costs nothing
         self._wreck, self._due, self._stays = np.full(n, np.nan), np.zeros(n), np.zeros(n)      # where a car stands, until its flag comes, and for how long
         self.clear()
 
     def clear(self) -> None:
-        self._left[:], self._wreck[:] = 0.0, np.nan
+        self._left[:], self._lit[:], self._wreck[:] = 0.0, 0.0, np.nan
         n = self._sim.n_cars
         self.limit, self.ahead, self.no_passing = np.full(n, np.inf), np.full(n, np.inf), np.zeros(n, dtype=bool)
 
     def lift(self, r: int) -> None:
-        self._left[r], self._wreck[r] = 0.0, np.nan
+        self._left[r], self._lit[r], self._wreck[r] = 0.0, 0.0, np.nan
 
     def warn(self, r: int, s: float, after: float, seconds: float) -> None:
         """Double yellow for a car that stands at s, from `after` seconds on."""
@@ -95,12 +97,13 @@ class Flags:
             self._left[r], self._from[r] = rng.uniform(*FLAG_S), rng.uniform(0, self._length)
             self._long[r] = self._length if whole else rng.uniform(*ZONE_M)
             self._share[r] = LAP_SHARE if whole else rng.uniform(*ZONE_SHARE)
+        self._lit = np.where(self._left > 0, self._lit + self._sim.dt, 0.0)
         self.limit, self.ahead = self._limit_at(0.0), self._limit_at(AHEAD_M)
         self.no_passing = np.isfinite(self.limit)
 
     def _limit_at(self, metres: float) -> np.ndarray:
         s, r = (self._sim.s + metres) % self._length, self._race
-        inside = (self._left[r] > 0) & ((s - self._from[r]) % self._length < self._long[r])
+        inside = (self._lit[r] > REACTION_S) & (self._left[r] > 0) & ((s - self._from[r]) % self._length < self._long[r])
         ideal = self._ideal[(s / self._length * len(self._ideal)).astype(int) % len(self._ideal)]
         return np.where(inside, self._share[r] * ideal, np.inf)
 

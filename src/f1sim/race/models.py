@@ -27,6 +27,7 @@ from .cockpit import AHEAD_M, Cockpit
 from .conduct import RacingDrivers
 from .control import GREEN, VSC, VSC_ENDING, RaceControl
 from .race import Race
+from .reaction import REACTION_S
 from .sections import Sections
 from .sights import look
 
@@ -56,6 +57,7 @@ class ModelDrivers(RacingDrivers):
         self._cockpit = self._shared_cockpit()
         self._briefing = Briefing(self, self._cockpit.awareness) if self._cockpit.awareness else None
         self._sections = Sections(race.sim.n_cars, [self.paths.length], race.sim.n_cars)
+        self._flags_then, self._late = [], round(REACTION_S / race.sim.dt)
         self.helped = np.zeros(race.sim.n_cars, dtype=bool)
         self._help_left = np.zeros(race.sim.n_cars)
         self._driven, self._assisted = np.zeros(race.sim.n_cars), np.zeros(race.sim.n_cars)
@@ -83,7 +85,8 @@ class ModelDrivers(RacingDrivers):
         if self._briefing:
             self._briefing.update()
         if len(cars):
-            seen = look(sim, np.zeros(sim.n_cars, dtype=np.int64), ~race.absent, self._sections, cars)
+            seen = look(sim, np.zeros(sim.n_cars, dtype=np.int64), ~race.absent, self._sections, cars,
+                        self._cockpit.awareness.reaction.seen() if self._cockpit.awareness else None)
             further = self._cockpit.look(*self._limits())[cars]
             wanted = np.array([self.policies[c](row[None])[0] for c, row in zip(cars, np.column_stack([seen, further]))])
             actions[cars] = wanted[:, :2]
@@ -101,11 +104,15 @@ class ModelDrivers(RacingDrivers):
     def _limits(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Speed allowed here and a little ahead, and where passing is forbidden."""
         control, sim = self.control, self.race.sim
+        self._flags_then = [*self._flags_then, (control.flags.copy(), control.state)][-1 - self._late:]
+        flags, state = self._flags_then[0]
+        new = (control.flags > 0) & (flags == 0) | (control.state != GREEN and state == GREEN)     # nobody has seen it yet
         s = (sim.s + AHEAD_M) % self.paths.length
         sector = np.minimum((s / self.paths.length * len(control.flags)).astype(int), len(control.flags) - 1)
-        share = np.minimum(control.neutral_share, control.yellow_share[control.flags[sector]])
+        share = np.where(new[sector], np.inf, np.minimum(control.neutral_share, control.yellow_share[control.flags[sector]]))
         ideal = control.ideal[(s / self.paths.length * len(control.ideal)).astype(int) % len(control.ideal)]
-        return control.speed_limit, share * ideal, control.no_passing
+        unseen = new[control.sector]
+        return np.where(unseen, np.inf, control.speed_limit), share * ideal, control.no_passing & ~unseen
 
     def _held_back(self) -> np.ndarray:
         """By race control, in a way that the model of the car does not know."""

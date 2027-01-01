@@ -19,6 +19,8 @@ LAST_LAPS = 2
 class TeamOrders:
     """`mate`: the other car of the team, -1 for none. `asked`: cars told to let it by."""
 
+    holds = True        # who is behind his team-mate stays there unless the other one is asked to let him by
+
     def __init__(self, drivers):
         n = drivers.race.sim.n_cars
         self._drivers = drivers

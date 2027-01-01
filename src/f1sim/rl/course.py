@@ -52,7 +52,7 @@ class Stage:
 FULL_GRIDS = ("--full-grids", "Monza", "Budapest")   # 2 of 12 circuits: a long run to the first corner, and a narrow road
 OLDER = ("--extras", *sorted(SEEN), "past")      # half of the rivals are older versions of the learner
 RACE_SKILLS = ("attack", "side by side", "defend")
-DAY_SKILLS = (*RACE_SKILLS, "meeting a joiner", "stopped car", "being lapped", "slow zone", "rejoining")
+DAY_SKILLS = (*RACE_SKILLS, "meeting a joiner", "stopped car", "being lapped", "slow zone", "rejoining", "team order", "broken wing")
 # What the Apprentice learned from its teacher goes on counting for a while, or it forgets half of its circuits (apprentice.py) [E].
 OF_ALGO = {"apprentice": ("--keep-lessons", "1")}
 # The first stage has a few races as well: racing pays nothing yet, but nobody meets other cars for the first time later.

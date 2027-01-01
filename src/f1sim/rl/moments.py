@@ -4,8 +4,8 @@ A minute somewhere in the traffic holds few of the moments that decide races, so
 just before one. The drills (drills.py) examine the same skills, but with starts of their own: here everything is drawn wider, and tyres,
 fuel and battery are those of any other run. A car that goes out in the middle joins its race again in the ordinary way.
 
-    MIXES["race"]    attacking and being attacked, side by side, starts on cold tyres
-    MIXES["day"]     and pit exits, a stopped car, restarts, blue flags, slow zones, coming back onto the road
+    MIXES["race"]    attacking and being attacked, side by side, passing out of the slipstream, starts on cold tyres
+    MIXES["day"]     and pit exits, a stopped car, restarts, blue flags, team orders, slow zones, coming back onto the road
     MIXES["craft"]   and saving or using up the tyres, a flying lap, and fighting a car that still has to stop
 
 All shares, distances and prices are estimates [E] of the training plan. A race has five cars, so a full grid is not among them.
@@ -31,6 +31,7 @@ STOPS_BY, ROOM_M = 25.0, 2.8         # m/s^2 that a car surely brakes with; side
 BESIDE_M, OVERLAP_M = 2.3, 7.0      # two cars nearer than both are in each other's way
 SEEN_EARLY_M, MARSHALS_S = 400.0, (1.0, 4.0)     # all cars further away than this from a stopped one; until the flag is out for nearer ones
 BLUE_S, BLUE_FREE_S = 1.2, 3.0      # a car that laps another shows it a blue flag from here; from then on it may take so long
+ORDER_S, ORDER_FREE_S = 3.0, 10.0   # the same for a team-mate that is to be let by: the pit wall leaves the driver the choice of the place
 HELD_UP_COST = 0.02                 # per step after that: 0.4 a second
 FREE_PLACE = 0.2                    # what a place is worth when only one of the two still has to stop: it comes or goes by itself
 WEAR_PRICE = 3.0                    # wear counts this many times as much when told to save, and as little when told to push
@@ -48,6 +49,8 @@ class Start(NamedTuple):
     attacks: bool = False           # a rival
     lapped_by: int = -1             # place in the race of the car that laps this one
     must_stop: float | None = None
+    lets_by: int = -1               # place in the race of its team-mate behind, which it is told to let by
+    keeps: int = 0                  # a rival: it stays on the left (1) or the right (-1) half of the road instead of the racing line
 
 
 class Moment(NamedTuple):
@@ -179,22 +182,38 @@ def _fight(road, rng):
     return cars
 
 
+def _slipstream(road, rng):
+    """In the tow of a slower rival on a straight, which keeps to one side of the road; two learners follow each other in the same way."""
+    s, side = rng.choice(road.braking) - rng.uniform(350, 700), int(rng.choice([-1, 1]))
+    speed = rng.uniform(*EASY) * road.allows(s)
+    mine = Start(s, None, speed)
+    rival = Start(s + road.sim.car.length + rng.uniform(0.15, 0.6) * speed, None, speed, slower=rng.uniform(*SLOWER), keeps=side)
+    return [mine, *_chase(road, rng), Start(rng.uniform(0, road.length)), rival]
+
+
+def _team_order(road, rng):
+    """Two learners are told to let the car behind by, which is their team-mate."""
+    pairs = [_chase(road, rng), _chase(road, rng)]
+    return [pairs[0][0], pairs[0][1]._replace(lets_by=0), pairs[1][0], pairs[1][1]._replace(lets_by=2), Start(rng.uniform(0, road.length))]
+
+
 MOMENTS = (Moment("traffic", RUN_S, None), Moment("attack", 40.0, _attack), Moment("side by side", 20.0, _side_by_side),
            Moment("cold grid", RUN_S, None), Moment("pit exit", 20.0, _pit_exit), Moment("stopped car", 20.0, _stopped_car),
            Moment("restart", RUN_S, _restart), Moment("lapping", 30.0, _lapping), Moment("slow zone", 30.0, _slow_zone),
            Moment("rejoining", 20.0, _rejoin), Moment("push or save", TYRE_RUN_S, None, alone=True),
-           Moment("flying lap", 120.0, None, alone=True), Moment("when to fight", 40.0, _fight))
+           Moment("flying lap", 120.0, None, alone=True), Moment("when to fight", 40.0, _fight),
+           Moment("slipstream", 30.0, _slipstream), Moment("team order", 30.0, _team_order))     # new ones go last, as in drills.py
 NAMES = tuple(moment.name for moment in MOMENTS)
 FIRST = len(ALONE)                  # their numbers as a kind of start go on where those of tales.py end
 GRID, STOPPED, SLOW_ZONE, PUSH, FLYING = (FIRST + NAMES.index(name) for name in ("cold grid", "stopped car", "slow zone", "push or save", "flying lap"))
 ALONE_S = 1 / sum(kind.share / kind.seconds for kind in ALONE)     # how long a run alone lasts, by driving time
 
-RACING = {"traffic": 0.20, "attack": 0.10, "side by side": 0.10, "cold grid": 0.10}
-DAY = {"pit exit": 0.12, "stopped car": 0.10, "restart": 0.10, "lapping": 0.10, "slow zone": 0.05, "rejoining": 0.03}
+RACING = {"traffic": 0.15, "slipstream": 0.05, "attack": 0.10, "side by side": 0.10, "cold grid": 0.10}
+DAY = {"pit exit": 0.12, "stopped car": 0.10, "restart": 0.10, "lapping": 0.07, "team order": 0.03, "slow zone": 0.05, "rejoining": 0.03}
 CRAFT = {"push or save": 0.20, "flying lap": 0.10, "when to fight": 0.10}
 _part = lambda shares, of: {name: share * of / sum(shares.values()) for name, share in shares.items()}
 # Shares of the driving time; what is missing to 1 is driving alone as in the first stage. The 10% of runs with varied traits in the
-# plan's last stage are not here: what a trait should be paid for is not decided.
+# plan's last stage are not here: only aggression and care for the tyres change what is paid (racing.py).
 MIXES: dict[str, dict[str, float]] = {
     "race": RACING,
     "day": _part(RACING, 0.25) | DAY,
@@ -206,7 +225,7 @@ class Mix:
     def __init__(self, name: str, field):
         if name not in MIXES:
             raise ValueError(f"no mix {name!r}; there are {', '.join(MIXES)}")
-        self.shares, self.craft = MIXES[name], name == "craft"      # whether "push", "save" and stops change what is paid
+        self.shares, self.craft = MIXES[name], name == "craft"      # whether stops still to make change what a place is worth
         self._field, self._road = field, None
 
     def draw(self, rng, least_alone: float) -> int | None:

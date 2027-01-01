@@ -42,9 +42,9 @@ def field(solo=0.0, cars=20, seed=0, **options):
     return made
 
 
-def test_there_are_sixty_nine_numbers_all_within_reach(aware):
+def test_there_are_eighty_three_numbers_all_within_reach(aware):
     seen = aware.look()
-    assert SIZE == 69 and seen.shape == (4, SIZE) and np.isfinite(seen).all() and np.abs(seen).max() <= 1.5
+    assert SIZE == 83 and seen.shape == (4, SIZE) and np.isfinite(seen).all() and np.abs(seen).max() <= 1.5
 
 
 def test_the_driver_sees_which_tyres_it_has_and_how_far_they_are_from_their_best(sim, aware):
@@ -296,7 +296,7 @@ def test_days_differ_in_temperature_and_the_driver_is_told():
 
 def test_a_switch_shows_how_long_it_stays():
     f = field(1.0, cars=5)
-    wait = lambda: float(f.observe(np.array([0]))[0, -1])
+    wait = lambda: float(f.observe(np.array([0]))[0, -15])
     assert wait() == 0
     f.step(np.zeros((4, 4)))
     assert wait() == pytest.approx(1.0, abs=0.06)

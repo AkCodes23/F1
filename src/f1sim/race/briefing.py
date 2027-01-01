@@ -22,6 +22,8 @@ class Briefing:
     def __init__(self, drivers, awareness: Awareness):
         self._drivers, self._aware, race = drivers, awareness, drivers.race
         awareness.detection = race.detection
+        if drivers.orders:
+            awareness.told.mate[:] = drivers.orders.mate
         self._one_race = np.zeros(race.sim.n_cars, dtype=np.int64)
         self._fuel, self._from = race.sim.condition.state.fuel.copy(), race.distance.copy()
         self.stake = awareness.told.stake.copy()       # of each driver, before its place in the race counts
@@ -34,7 +36,7 @@ class Briefing:
         told.stake[:] = np.clip(self.stake + np.interp(told.position, *AT_STAKE), 0.0, 1.0)
         told.laps_left[:] = np.maximum(race.laps - race.laps_done, 0)
         told.push[:] = -np.maximum(saving.fuel, saving.tyres) if saving else 0.0
-        told.let_by[:] = orders.asked if orders else 0.0
+        told.strikes[:], told.penalty[:] = getattr(drivers.control, "warnings", 0.0), getattr(drivers.control, "time_penalty", 0.0)
         told.blue[:] = drivers.control.blue
         told.fuel[:] = self._fuel_to_spare()
         if pits:
@@ -42,8 +44,17 @@ class Briefing:
             told.must_stop[:] = self._has_to_stop()
         aware.eligible = race.eligible
         aware.meet(self._one_race, ~race.absent)
-        aware.feel.update()
+        told.let_by[:] = self._orders() if orders else 0.0
+        aware.live()
         aware.corners.update(race.t, race.sim.s, race.sim.v)
+
+    def _orders(self) -> np.ndarray:
+        """1: let the team-mate by. -1: he is the next car ahead, and nobody told him to do that, so stay behind him."""
+        orders, first = self._drivers.orders, self._aware.nearest()[:, 0]
+        if not getattr(orders, "holds", False):
+            return orders.asked * 1.0
+        behind = (self._aware.told.mate >= 0) & (first == self._aware.told.mate)
+        return np.where(orders.asked, 1.0, -1.0 * (behind & ~orders.asked[orders.mate]))
 
     def _fuel_to_spare(self) -> np.ndarray:
         race, fuel = self._drivers.race, self._drivers.race.sim.condition.state.fuel

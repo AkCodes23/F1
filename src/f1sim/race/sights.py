@@ -34,11 +34,12 @@ def sized(around: np.ndarray) -> np.ndarray:
     return out
 
 
-def look(sim, race: np.ndarray, present: np.ndarray, sections: Sections, cars: np.ndarray | None = None) -> np.ndarray:
-    """float32 (cars, sight_size). `race`: which race each car is in. `present`: cars that the others can meet."""
+def look(sim, race: np.ndarray, present: np.ndarray, sections: Sections, cars: np.ndarray | None = None, seen=None) -> np.ndarray:
+    """float32 (cars, sight_size). `race`: which race each car is in. `present`: cars that the others can meet.
+    `seen`: the cars as others see them, from reaction.py; None: as they are."""
     cars = np.arange(sim.n_cars) if cars is None else cars
     around = nearest_cars(sim.x, sim.y, sim.heading, sim.v, sim.vy, sim.s, race, present, sim._length[sim.track_id],
-                          NEAREST, SIGHT_M)[cars]
+                          NEAREST, SIGHT_M, seen)[cars]
     delta = np.clip(DELTA_SCALE * np.column_stack([sections.to_best, sections.to_last])[cars], -MOST_SEEN, MOST_SEEN)
     extra = np.column_stack([sized(around).reshape(len(cars), OTHERS), delta, _own_state(sim)[cars]])
     return np.column_stack([sim.observe(cars), np.clip(extra, -5, 5)]).astype(np.float32)

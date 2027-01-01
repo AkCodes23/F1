@@ -45,6 +45,13 @@ class Attacker:
         self.on[k], self._target[k], self._expert.path[k] = on, -1, LINE
         self._easing.start(np.arange(len(self.on)) == k, *np.zeros((2, len(self.on))), np.full(len(self.on), 10.0))
 
+    def keep(self, k: int, side: int) -> None:
+        """Car cars[k], which does not attack, drives this run on the left (1) or the right (-1) half of the road, from where that path is."""
+        c, sim = self._cars[k], self._field.sim
+        path = self._expert.path[k] = LEFT if side > 0 else RIGHT
+        beside = float(self._paths.lateral(path, sim.s[c:c + 1])[0])
+        sim.place(c, sim.s[c], beside, sim.v[c])
+
     def plan(self) -> None:
         """Once per step: the path of every attacker, and how it gets there."""
         field, sim, expert = self._field, self._field.sim, self._expert
