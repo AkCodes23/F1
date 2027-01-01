@@ -474,7 +474,10 @@ class FastTD3(ParallelAgent):
     # The paper's batch is 32,768. On a processor 4096 taught more than 8192 in the same time (3 seeds). Returns here are at most about 8.
     defaults = replace(Settings(), batch=4096, tau=0.1, final_rate_share=1.0, value_range=(-10.0, 10.0))
     NOISE = (0.001, 0.4)
-    TARGET_NOISE, TARGET_CLIP = 0.001, 0.5
+    TARGET_NOISE, TARGET_CLIP = 0.2, 0.5
+    # A driver without random actions is free to swing the steering fully left and right at every step where the critic sees little difference.
+    # So it pays for the change from one step to the next: steering, pedals, and the switches nothing (Mysore et al. 2021, arXiv 2012.06644).
+    JUMPS = (0.5, 0.05)
     FREE, PULL = 3.0, 0.1      # before tanh, an output may grow to FREE (99.5% of full travel); beyond it, it is pulled back
 
     def __init__(self, *args, **kwargs):
@@ -524,7 +527,7 @@ class FastTD3(ParallelAgent):
     def _update(self, batch, update_policy: bool) -> None:
         self._do(self._teach_critic, *batch)
         if update_policy:
-            self._do(self._teach_actor, batch[0])
+            self._do(self._teach_actor, batch[0], batch[3])
         self._do(self._follow)
 
     def _teach_critic(self, obs, action, reward, next_obs, discount) -> None:
@@ -534,13 +537,16 @@ class FastTD3(ParallelAgent):
             goal = project_returns(_of_lower_critic(ahead, self.support), reward, discount, self.support)
         self._step(self.optimisers[1], -(goal * self._values(self.critic, obs, action)).sum(-1).sum(0).mean())
 
-    def _teach_actor(self, obs) -> None:
+    def _teach_actor(self, obs, next_obs) -> None:
         self.critic.requires_grad_(False)
-        raw = self._raw_action(obs)
-        value = (self._values(self.critic, obs, torch.tanh(raw)).exp() @ self.support).amin(0)
+        raw = self._raw_action(torch.cat([obs, next_obs]))
+        action, later = torch.tanh(raw).chunk(2)
+        value = (self._values(self.critic, obs, action).exp() @ self.support).amin(0)
+        price = action.new_tensor(self.JUMPS)
+        jumps = ((action - later)[:, :len(price)].square() @ price).mean()
         # Far out, tanh is flat and the critic can no longer move the action: a driver whose first guess is full lock would keep it.
         beyond = (raw.abs() - self.FREE).clamp(min=0.0)
-        self._step(self.optimisers[0], self.PULL * beyond.square().mean() - value.mean())
+        self._step(self.optimisers[0], self.PULL * beyond.square().mean() + jumps - value.mean())
         self.critic.requires_grad_(True)
 
 

@@ -94,5 +94,19 @@ def test_a_fasttd3_driver_stuck_at_full_travel_comes_back():
         agent.actor.net[-1].bias.copy_(torch.tensor([12.0, -12.0]))
     obs = torch.randn(256, 3)
     for _ in range(300):
-        agent._teach_actor(obs)
+        agent._teach_actor(obs, obs)
     assert agent._raw_action(obs).abs().max() < agent.FREE + 1.5
+
+
+def test_a_fasttd3_driver_that_swings_the_steering_calms_down():
+    """In the trial of 1 January 2027 it went fully left and right from step to step, because nothing in its loss spoke against it."""
+    from f1sim.rl.parallel import FastTD3
+    torch.manual_seed(0)
+    agent = FastTD3(3, 4, settings=replace(FastTD3.defaults, rate=1e-3))
+    obs, later = 4 * torch.randn(256, 3), 4 * torch.randn(256, 3)
+    with torch.no_grad():
+        agent.actor.net[-1].weight.normal_(std=3.0)      # answers that differ widely from one sight to the next
+    for _ in range(300):
+        agent._teach_actor(obs, later)
+    steering, pedals = (agent._mean_action(obs) - agent._mean_action(later)).abs().mean(0)[:2]
+    assert steering < 0.1 and pedals < 0.2      # 0.87 and 0.80 without the price
