@@ -2,7 +2,8 @@
 
     briefing = Briefing(drivers, awareness); briefing.update()   # once per step, before the drivers look
 
-The style, the character and what is at stake stay as whoever sets up the race wrote them into `awareness.told`: 0 is an average driver.
+The style and the character stay as whoever sets up the race wrote them into `awareness.told`: 0 is an average driver. What is at stake
+begins with what `awareness.told` says when the race is set up, 0.5 as made, and moves with the place: more in the points, less behind.
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from .saving import FUEL_RESERVE_KG
 from .stint_search import form_of, legal
 
 FUEL_MARGIN = 0.05      # share of the fuel still needed that is shown as 1, as in training
+AT_STAKE = (1, 10, 11, 16), (0.25, 0.1, -0.1, -0.25)    # by place: a lead and points can be lost, a place behind them costs nothing [E]
 RATE_AFTER_M = 3000.0   # with less road behind it than this, a car's use of fuel says nothing yet
 
 
@@ -22,12 +24,14 @@ class Briefing:
         awareness.detection = race.detection
         self._one_race = np.zeros(race.sim.n_cars, dtype=np.int64)
         self._fuel, self._from = race.sim.condition.state.fuel.copy(), race.distance.copy()
+        self.stake = awareness.told.stake.copy()       # of each driver, before its place in the race counts
         self._stops, self._must_stop = np.full(race.sim.n_cars, -1), np.zeros(race.sim.n_cars)
 
     def update(self) -> None:
         drivers, race, aware, told = self._drivers, self._drivers.race, self._aware, self._aware.told
         saving, orders, pits = drivers.saving, drivers.orders, race.pits
         told.position[:] = np.where(race.order.position > 0, race.order.position, race.sim.n_cars)
+        told.stake[:] = np.clip(self.stake + np.interp(told.position, *AT_STAKE), 0.0, 1.0)
         told.laps_left[:] = np.maximum(race.laps - race.laps_done, 0)
         told.push[:] = -np.maximum(saving.fuel, saving.tyres) if saving else 0.0
         told.let_by[:] = orders.asked if orders else 0.0
@@ -38,6 +42,7 @@ class Briefing:
             told.must_stop[:] = self._has_to_stop()
         aware.eligible = race.eligible
         aware.meet(self._one_race, ~race.absent)
+        aware.feel.update()
         aware.corners.update(race.t, race.sim.s, race.sim.v)
 
     def _fuel_to_spare(self) -> np.ndarray:

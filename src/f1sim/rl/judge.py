@@ -39,7 +39,7 @@ FIGURES = {"pace": ("pace, real pole = 1", False, "{:.3f}"), "clean": ("laps fin
            "passes": ("passes per car and minute", True, "{:.3f}")}
 # Only told: nobody has shown that more or less of them is better.
 TOLD = {"near_misses": ("near misses per car and minute", "{:.3f}"), "steering": ("steering change per step", "{:.4f}"),
-        "wear": ("tyre wear in a minute", "{:.4f}"), "worst": ("cars off in a minute, worst circuit", "{:.1%}")}
+        "wear": ("tyre wear in a minute", "{:.4f}"), "charge": ("battery charge on average", "{:.0%}"), "worst": ("cars off in a minute, worst circuit", "{:.1%}")}
 CIRCUITS = {"training": None, "checking": CHECKING, "unseen": UNSEEN}
 
 
@@ -47,7 +47,7 @@ def figures(exams: list[dict], drills: list[dict], circuits: list[int]) -> dict[
     """One number for each figure, from the parts of one driver's exam."""
     laps = [lap for part in exams for lap in part["laps"]]
     found = {name: float(np.average([part[name] for part in exams], weights=circuits)) for name in ("crash_rate", "contacts", "passes")}
-    found |= {name: float(np.average([part[name] for part in exams], weights=circuits)) for name in ("near_misses", "steering", "wear")}
+    found |= {name: float(np.average([part[name] for part in exams], weights=circuits)) for name in ("near_misses", "steering", "wear", "charge")}
     found["worst"] = max(row["crash_rate"] for part in exams for row in part["circuits"])
     found |= {"pace": _pace(laps), "clean": float(np.mean([lap["clean_share"] for lap in laps]))}
     for drill, marks in together(drills, circuits).items():

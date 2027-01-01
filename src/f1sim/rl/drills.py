@@ -28,6 +28,7 @@ from .exam import RaceExam, answers
 from .extras import SPARE
 from .moments import Road
 from .racing import RacingEpisodes
+from .tales import COLD_C as COLD_TYRES_C, HOT_C
 from .rules import TAUGHT_PACE
 from .workers import Workers, split
 
@@ -67,6 +68,19 @@ def _put(field: RacingEpisodes, c: int, s: float, lateral: float | None = None, 
 def _worn(field, cars, rng) -> None:
     _put(field, cars[0], rng.uniform(0, field.road.length))
     field.sim.condition.wear_in(cars[0], WORN, WORN)
+
+
+def _tyres_at(low: float, high: float) -> Callable:
+    """Alone, on tyres of this temperature."""
+    return lambda field, cars, rng: _put(field, cars[0], rng.uniform(0, field.road.length), tyre_temp=float(rng.uniform(low, high)))
+
+
+def _grip_of(share: float) -> Callable:
+    """Alone in a car with so much grip, which nobody tells the driver: it has to feel that."""
+    def place(field, cars, rng) -> None:
+        _put(field, cars[0], rng.uniform(0, field.road.length))
+        field.set_grip(cars[0], share)
+    return place
 
 
 def _attack(field, cars, rng) -> None:
@@ -159,6 +173,10 @@ DRILLS: dict[str, Drill] = {
     "being lapped": Drill(30.0, _lapped, rival_passes=True),
     "slow zone": Drill(15.0, _slow_zone, slow_zone=True),
     "rejoining": Drill(15.0, _rejoin),
+    "cold tyres": Drill(60.0, _tyres_at(*COLD_TYRES_C), racers=1, rivals=0),
+    "hot tyres": Drill(60.0, _tyres_at(*HOT_C), racers=1, rivals=0),
+    "little grip": Drill(60.0, _grip_of(0.92), racers=1, rivals=0),
+    "much grip": Drill(60.0, _grip_of(1.08), racers=1, rivals=0),     # done is easy; metres show whether it was used
 }
 
 
@@ -206,6 +224,7 @@ class DrillExam:
         field.begin()                       # everything new; what follows only puts the cars elsewhere
         field.sky.resurface()
         field.expert().pace[:] = TAUGHT_PACE
+        field.set_grip(slice(None), 1.0)
         for cars in everybody.reshape(-1, field.racers):
             drill.place(field, cars, rng)
         field.sections.restart(everybody)

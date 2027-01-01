@@ -23,7 +23,7 @@ from pathlib import Path
 from f1sim.race.cockpit import SEEN
 
 from .resume import learner_file
-from .store import is_finished, why_broken
+from .store import is_finished, read_manifest, why_broken
 from .train import BUNDLE_GAMMA, FINAL_MINUTES, TUNING_MINUTES
 from .tune import FINAL_EVALUATIONS, RACING_MANY_CIRCUITS
 from .upgrades import LEAST_SPREAD
@@ -47,11 +47,16 @@ class Stage:
 
 
 FULL_GRIDS = ("--full-grids", "Monza", "Budapest")   # 2 of 12 circuits: a long run to the first corner, and a narrow road
+RACE_SKILLS = ("attack", "side by side", "defend")
+DAY_SKILLS = (*RACE_SKILLS, "meeting a joiner", "stopped car", "being lapped", "slow zone", "rejoining")
+# What the Apprentice learned from its teacher goes on counting for a while, or it forgets half of its circuits (apprentice.py) [E].
+OF_ALGO = {"apprentice": ("--keep-lessons", "1")}
+# The first stage has a few races as well: racing pays nothing yet, but nobody meets other cars for the first time later.
 # --grow: 0 is driving alone and 0.45 is where the racing of stages.py has fully grown.
-STAGES = (Stage("drive", ("--grow", "0", "0")),
-          Stage("race", ("--grow", "0.15", "1", "--mix", "race", *FULL_GRIDS, "--most-contacts", "0.2")),
-          Stage("day", ("--grow", "0.45", "1", "--mix", "day", *FULL_GRIDS, "--most-contacts", "0.2")),
-          Stage("craft", ("--grow", "0.45", "1", "--mix", "craft", *FULL_GRIDS, "--most-contacts", "0.2")))
+STAGES = (Stage("drive", ("--grow", "0", "0", "--mix", "race", "--company", "0.2")),
+          Stage("race", ("--grow", "0.15", "1", "--mix", "race", *FULL_GRIDS, "--most-contacts", "0.2", "--skills", *RACE_SKILLS)),
+          Stage("day", ("--grow", "0.45", "1", "--mix", "day", *FULL_GRIDS, "--most-contacts", "0.2", "--skills", *DAY_SKILLS)),
+          Stage("craft", ("--grow", "0.45", "1", "--mix", "craft", *FULL_GRIDS, "--most-contacts", "0.2", "--skills", *DAY_SKILLS)))
 
 
 def name_of(stage: str, algo: str, seed: int) -> str:
@@ -65,7 +70,7 @@ def arguments(k: int, algo: str, seed: int, more: list[str], runs: Path = RUNS) 
     if learner_file(runs / name, "latest").exists():
         return ["--resume", name]
     given = ["--algo", algo, "--seed", str(seed), "--name", name, "--stage", "final", "--evaluations", str(FINAL_EVALUATIONS),
-             *SAME, *STAGES[k].own, *more]
+             *SAME, *STAGES[k].own, *OF_ALGO.get(algo, ()), *more]
     if k == 0:
         return given
     before = runs / name_of(STAGES[k - 1].name, algo, seed)
@@ -106,7 +111,8 @@ def run(name: str, make, runs: Path = RUNS, call=subprocess.call) -> bool:
         with open(Path("out") / f"{name}.log", "a") as log:
             call([sys.executable, "-m", "f1sim.rl.train", *given], stdout=log, stderr=subprocess.STDOUT)
         if is_finished(folder):
-            print(f"{name}: finished", flush=True)
+            nothing = read_manifest(folder).get("learned") is False
+            print(f"{name}: finished{', but it learned nothing: no version beats its start' if nothing else ''}", flush=True)
             return True
     print(f"{name}: did not finish, see out/{name}.log", flush=True)
     return False

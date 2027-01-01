@@ -9,6 +9,7 @@ from f1sim.rl import tales
 from f1sim.rl.racing import RacingEpisodes
 from f1sim.rl.racing_env import RacingVecEnv
 from f1sim.rl.racing_sim import race_sim
+from f1sim.sim.dynamics import COND, FORCE
 
 ALL = ("weather", "controls", "flags", "aware")
 FROM = dict(zip((name for name, _ in GROUPS), np.cumsum([0] + [n for _, n in GROUPS])))
@@ -41,9 +42,9 @@ def field(solo=0.0, cars=20, seed=0, **options):
     return made
 
 
-def test_there_are_sixty_four_numbers_all_within_reach(aware):
+def test_there_are_sixty_nine_numbers_all_within_reach(aware):
     seen = aware.look()
-    assert SIZE == 64 and seen.shape == (4, SIZE) and np.isfinite(seen).all() and np.abs(seen).max() <= 1.5
+    assert SIZE == 69 and seen.shape == (4, SIZE) and np.isfinite(seen).all() and np.abs(seen).max() <= 1.5
 
 
 def test_the_driver_sees_which_tyres_it_has_and_how_far_they_are_from_their_best(sim, aware):
@@ -264,3 +265,41 @@ def test_a_rival_brakes_for_the_air_that_it_has_itself():
     f.sim.cond[:, COND["lift_front"]] = np.linspace(0.5, 1.0, 10)
     seats = f.rules._few.sim
     assert np.array_equal(seats.cond, f.sim.cond[f._rivals])
+
+
+def test_grip_is_felt_only_by_tyres_that_work_hard(sim):
+    aware = Awareness(sim)
+    sim.cond[:, [COND["grip_front"], COND["grip_rear"]]] = 0.9
+    sim.force[:, [FORCE["used_front"], FORCE["used_rear"]]] = np.array([0.2, 1.0, 1.0, 0.2])[:, None]
+    for _ in range(60):
+        aware.feel.update()
+    felt = group(aware.look(), "felt grip")
+    assert np.abs(felt[[0, 3]]).max() == 0 and felt[[1, 2]] == pytest.approx(-1.0, abs=0.02)
+    aware.feel.restart(1)
+    assert group(aware.look(), "felt grip")[1].tolist() == [0, 0] and group(aware.look(), "felt grip")[2, 0] < -0.9
+    sim.cond[:, [COND["grip_front"], COND["grip_rear"]]] = 1.0
+
+
+def test_days_differ_in_temperature_and_the_driver_is_told():
+    f = field(1.0, cars=5)
+    roads = []
+    for _ in range(12):
+        f.days.new(1.0, 0.0)
+        weather = f.sky.weather
+        roads.append(weather.road_temp)
+        assert weather.air_temp < weather.road_temp
+        assert group(f.cockpit.awareness.look(), "day")[0] == pytest.approx([(weather.air_temp - 25) / 10, (weather.road_temp - 40) / 15], abs=1e-4)
+    assert min(roads) < 35 and max(roads) > 45
+    f.forget()
+    assert f.sky.weather.road_temp == 40.0
+
+
+def test_a_switch_shows_how_long_it_stays():
+    f = field(1.0, cars=5)
+    wait = lambda: float(f.observe(np.array([0]))[0, -1])
+    assert wait() == 0
+    f.step(np.zeros((4, 4)))
+    assert wait() == pytest.approx(1.0, abs=0.06)
+    for _ in range(10):
+        f.step(np.zeros((4, 4)))
+    assert wait() == pytest.approx(0.5, abs=0.06)

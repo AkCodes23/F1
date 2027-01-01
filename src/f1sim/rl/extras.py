@@ -14,6 +14,8 @@ RAIN_CHANCE = 0.05                      # share of the days with a wet road; tra
 WATER_MM, RAIN_MM_H = (0.1, 2.0), (0.0, 8.0)
 # m/s at the car. The means of 24 real races are up to 1.8 and strong moments 3.8 (track/climate.py) [M]; from 6 on the rule driver goes off.
 WIND, GUSTS = (0.0, 4.0), (0.0, 1.2)
+# C of the road and how much cooler the air is. The races of the calendar have 32 to 51 C (track/climate.py) [M].
+ROAD_C, AIR_BELOW_C, AIR_C = (25.0, 55.0), (8.0, 22.0), (15.0, 36.0)
 INTERMEDIATE_MM, WET_MM = 0.08, 1.3     # water from which these tyres are fitted [E]
 FLAG_CHANCE = 0.002                     # per step and race: about one in 25 s
 FLAG_S = (8.0, 25.0)
@@ -33,13 +35,18 @@ class Days:
         self.always_dry = False      # while the rule driver teaches: on a wet road it goes off itself
 
     def dry(self) -> None:
-        self._sky.change(rain=0.0, wind=self._usual.wind, gusts=self._usual.gusts)
+        self._sky.change(rain=0.0, wind=self._usual.wind, gusts=self._usual.gusts, air_temp=self._usual.air_temp, road_temp=self._usual.road_temp)
 
     def new(self, rubber: float, marbles: float) -> None:
         rng, wet = self._rng, self._rng.random() < RAIN_CHANCE and not self.always_dry
         self._sky.change(rain=float(rng.uniform(*RAIN_MM_H)) if wet else 0.0, wind=float(rng.uniform(*WIND)),
-                         gusts=float(rng.uniform(*GUSTS)), wind_towards=float(rng.uniform(0, 2 * np.pi)))
+                         gusts=float(rng.uniform(*GUSTS)), wind_towards=float(rng.uniform(0, 2 * np.pi)),
+                         **self._warmth())
         self._sky.resurface(rubber, 0.0 if wet else marbles, float(rng.uniform(*WATER_MM)) if wet else 0.0)
+
+    def _warmth(self) -> dict:
+        road = float(self._rng.uniform(*ROAD_C))
+        return {"road_temp": road, "air_temp": float(np.clip(road - self._rng.uniform(*AIR_BELOW_C), *AIR_C))}
 
     def tyre(self, dry: tuple[str, ...]) -> str:
         water = float(self._sky.water[0].mean())

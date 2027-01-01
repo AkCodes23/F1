@@ -100,7 +100,8 @@ class RuleDriver:
         expert = self._expert if cars is None else self._few
         cars = slice(None) if cars is None else cars
         out = self._field.sim.condition.outputs
-        grip = self.pace * np.minimum(np.minimum(out.grip_front, out.grip_rear), 1.0)
+        # Also what `randomise` changes: a teacher that does not know it drives the cars with less grip off the road.
+        grip = self.pace * np.minimum(np.minimum(out.grip_front, out.grip_rear) * self._field._grip_scale, 1.0)
         if self._field.days is not None:  # water counts; a few marbles do not
             grip = grip * self._field.sky.grip_at_speed(self._field.sim, 0.0)
         most = np.minimum(self._following(attacks := expert is self._few and self.attacker and self.attacker.on.any()), self._allowed())[cars]

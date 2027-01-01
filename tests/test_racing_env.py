@@ -51,6 +51,21 @@ def test_a_pass_is_worth_as_much_as_losing_the_place_costs(field):
     assert places.tolist() == [PASS_REWARD, -PASS_REWARD, 0, 0] and field.passes[0] == 1
 
 
+@pytest.mark.parametrize("touch", [True, False])
+def test_a_place_won_by_running_into_the_other_car_counts_for_neither(field, touch):
+    put(field, 0, 300.0, 0.0, 50.0), put(field, 1, 305.8 if touch else 312.0, 0.0, 42.0)
+    places = np.zeros(4)
+    for step in range(HELD_STEPS + 20):
+        before = field._gaps()
+        field.sim.step(COAST)
+        field._touch() if touch and step < 2 else field._passes.barge(np.zeros((1, 4, 4), dtype=bool))
+        if step == 3:
+            put(field, 0, field.sim.s[1] - 1.0, 3.0, 46.0)
+            before = field._gaps()
+        places += field._for_places(before)
+    assert places.tolist() == ([0, 0, 0, 0] if touch else [PASS_REWARD, -PASS_REWARD, 0, 0])
+
+
 def test_who_runs_into_another_car_pays_more_than_who_is_hit(field):
     put(field, 0, 300.0, 0.0, 50.0), put(field, 1, 305.8, 0.0, 42.0)
     for _ in range(4):

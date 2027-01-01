@@ -37,9 +37,10 @@ from .upgrades import LEAST_SPREAD
 CONTACT_SCORE = 0.1        # a contact for each car and minute is worth 10% of the lap time
 PASS_SCORE = 0.05          # a pass for each car and minute; half a contact, so that barging through never pays
 MOST_PASSES = 1.0          # for each car and minute that count
-ATTACK_SCORE = 1.0         # with --most-contacts: one more attack in a hundred that ends in a pass is worth 1% of the lap time
+SKILL_SCORE = 1.0          # with --most-contacts: one more drill in a hundred that is done is worth 1% of the lap time
 TOO_ROUGH = 10.0           # more than any other mark can make good
 AGAIN_SEED = 321           # starts for the second look at a version that seems to be the best
+FIRST_BEST = 0.1           # with --steady: before this share of the time no version is the best, or a stage could pass on the driver it began with
 EARLY_S = 60.0             # a stage that builds on another one is examined after this too: did the start of learning spoil the driver?
 BUNDLE_GAMMA = 0.995       # with --bundle
 FOREVER = 10**12
@@ -50,19 +51,20 @@ STAGES = {"tuning": TUNING_MINUTES, "final": FINAL_MINUTES}
 class Budget:
     """Evaluates at a fixed time interval and stops when the time is used up."""
 
-    KEPT = ("trained", "next_at", "best", "latest_row", "best_row", "_marks_left", "_told", "early")
+    KEPT = ("trained", "next_at", "best", "at_start", "latest_row", "best_row", "_marks_left", "_told", "early")
 
     def __init__(self, folder: Path, tracks: list[str], car: str, minutes: float, evaluations: int, exam=None,
-                 step_marks: tuple[int, ...] | None = None, most_contacts: float | None = None):
+                 step_marks: tuple[int, ...] | None = None, most_contacts: float | None = None, first_best: float = 0.0):
         """`exam.measure_file(path)` gives laps and crash rate of a saved model; by default those of a car alone, see evaluate.py.
         `step_marks`: also evaluates at these steps. By default only cars alone: in races they fall within the first seconds.
-        `most_contacts`: see score_of."""
+        `most_contacts`: see score_of. `first_best`: share of the time before which a version is examined but never the best."""
         if not 0 < minutes <= FINAL_MINUTES:
             raise ValueError(f"every algorithm trains for at most {FINAL_MINUTES} minutes")
         self.folder, self.tracks, self.car, self.exam = folder, tracks, car, exam
         self.budget, self.interval = minutes * 60, minutes * 60 / evaluations
         self.trained, self.next_at, self.best = 0.0, 0.0, -np.inf  # seconds, evaluation time excluded
         self._marks_left = sorted((() if exam else (100_000, 250_000, 500_000)) if step_marks is None else step_marks)
+        self.first_best, self.at_start = first_best, None           # the second one: the score before anything was learned
         self.most_contacts, self.early = most_contacts, FOREVER     # `early`: seconds after which there is one more exam
         self.average = None     # an Average (average.py), if the mean of the latest versions is to be the driver
         self.latest_row = self.best_row = None
@@ -74,7 +76,8 @@ class Budget:
         """Bring manifest.json up to date."""
         config = json.loads((self.folder / "config.json").read_text())
         write_manifest(self.folder, finished=finished, algorithm=config["algo"], variant=config["variant"],
-                       stage=config["stage"], car=self.car, tracks=self.tracks, latest=self.latest_row, best=self.best_row)
+                       stage=config["stage"], car=self.car, tracks=self.tracks, latest=self.latest_row, best=self.best_row,
+                       learned=None if self.at_start is None else bool(self.best > self.at_start))
 
     @property
     def progress(self) -> float:
@@ -90,7 +93,7 @@ class Budget:
 
     def load(self, state: dict) -> None:
         for name in self.KEPT:
-            setattr(self, name, state[name])
+            setattr(self, name, state.get(name, getattr(self, name)))
         if self.average and state["average"]:
             self.average.load(state["average"])
 
@@ -122,6 +125,11 @@ class Budget:
         self._tick = time.perf_counter()
         return self.trained < self.budget
 
+    def finish(self, model, steps: int) -> None:
+        """Every run ends with a best version, also one without an exam late enough."""
+        if self.best_row is None:
+            self._evaluate(model, steps)
+
     def _alone(self, act) -> dict:
         laps = [lap | {"reference_s": reference_lap(lap["track"], CARS[self.car])}
                 for lap in timed_laps(act, self.tracks, self.car)]
@@ -137,7 +145,8 @@ class Budget:
         self.latest_row = row
         keep_learner(model, self.folder, "latest", budget=self.state())
         if new_best:
-            keep_learner(model, self.folder, "best")
+            with self.average.driving() if self.average else nullcontext():    # the next stage goes on with the driver that was examined
+                keep_learner(model, self.folder, "best")
             if self.on_best:
                 self.on_best(self.folder / "best.zip")
         self.describe(finished=False)
@@ -160,16 +169,20 @@ class Budget:
         if hasattr(self.exam, "starts"):
             row["starts_by_kind"] = self.exam.starts()
         score = score_of(row, self.most_contacts)
-        if self.exam and score > self.best:
+        if self.at_start is None and not self.trained:
+            self.at_start = score
+        counts = self.progress >= self.first_best
+        if self.exam and counts and score > self.best:
             again = self.exam.measure_file(self.folder / "latest.zip", AGAIN_SEED)
             row |= {name: (row[name] + again[name]) / 2 for name in again if name not in ("starts", "circuits")}
             row["starts"] += again["starts"]
             score = score_of(row, self.most_contacts)
         with open(self.folder / "progress.jsonl", "a") as log:
             log.write(json.dumps(row) + "\n")
-        if score > self.best:
+        new_best = counts and score > self.best
+        if new_best:
             keep_model(model, self.folder, "best")
-        return row, score, score > self.best
+        return row, score, new_best
 
 
 def _simple_reference(track: str) -> float:
@@ -191,9 +204,10 @@ def score_of(row: dict, most_contacts: float | None = None) -> float:
     """Higher is better: clean circuits first, then reliability, then pace. Picks versions and variants alike.
     In races, running into others counts too, and so does passing them.
 
-    `most_contacts`: for each car and minute. A version with more of them loses to any with fewer; among the others the attack
-    drill counts for most, because in ordinary races even a good driver passes too seldom to tell two versions apart."""
-    chosen = 0.0 if most_contacts is None else ATTACK_SCORE * row["attack"] - TOO_ROUGH * (row["contacts"] > most_contacts)
+    `most_contacts`: for each car and minute. A version with more of them loses to any with fewer; among the others the drills
+    of the skills that the stage teaches count for most (--skills), because in ordinary races even a good driver meets these
+    moments too seldom to tell two versions apart."""
+    chosen = 0.0 if most_contacts is None else SKILL_SCORE * row["skills"] - TOO_ROUGH * (row["contacts"] > most_contacts)
     return (chosen - _pace(row["laps"]) - row["crash_rate"] - CONTACT_SCORE * row.get("contacts", 0.0)
             + PASS_SCORE * min(row.get("passes", 0.0), MOST_PASSES))
 
@@ -248,8 +262,12 @@ def parse(arguments=None) -> argparse.Namespace:
                         "much in ordinary learning, less and less until half of the time")
     parser.add_argument("--bundle", action="store_true",
                         help=f"--steady --gamma {BUNDLE_GAMMA} --least-spread {LEAST_SPREAD} in one, to be tried against a run without")
-    parser.add_argument("--most-contacts", type=float, metavar="MARK", help="with --racing: the best version is the one that attacks "
-                        "best (drills.py) among those with fewer contacts for each car and minute")
+    parser.add_argument("--most-contacts", type=float, metavar="MARK", help="with --racing: the best version is the one that does "
+                        "the drills of --skills best among those with fewer contacts for each car and minute")
+    parser.add_argument("--skills", nargs="+", default=["attack"], metavar="DRILL",
+                        help="with --most-contacts: drills (drills.py) that choose the best version")
+    parser.add_argument("--company", type=float, default=0.0, metavar="SHARE", help="with --mix: at least this share of the time in company, "
+                        "also while racing does not pay yet")
     parser.add_argument("--grow", type=float, nargs=2, default=[0.0, 1.0], metavar=("FROM", "TO"),
                         help="with --racing: the part of the way from driving alone to racing that this run covers")
     parser.add_argument("--full-grids", nargs="+", default=[], metavar="TRACK", help="with --racing: circuits on which all 16 cars start a race (racing.py)")
@@ -277,8 +295,14 @@ def parse(arguments=None) -> argparse.Namespace:
         parser.error("--full-grids needs --racing, --extras aware and circuits of --tracks")
     if args.mix and not (args.racing and {"aware", "flags"} <= set(args.extras)):
         parser.error("--mix needs --racing and --extras aware flags")
+    if not 0 <= args.company < 1 or args.company and not args.mix:
+        parser.error("--company is a share below 1 and needs --mix")
     if not 0 <= args.grow[0] <= args.grow[1] <= 1:
         parser.error("--grow takes two numbers from 0 to 1, the smaller one first")
+    if args.most_contacts is not None:
+        from .drills import DRILLS
+        if unknown := set(args.skills) - set(DRILLS):
+            parser.error(f"--skills: no drill called {', '.join(sorted(unknown))}")
     if args.most_contacts is not None and not args.racing:
         parser.error("--most-contacts belongs to --racing")
     if args.keep_lessons and args.algo != "apprentice":
@@ -352,13 +376,15 @@ def main() -> None:
     if args.racing:
         from .split import SplitRacingVecEnv
         extras = known(set(args.extras) - {"past"})
-        env = exam = SplitRacingVecEnv(args.tracks, args.cars, args.car, seed, args.processes, args.most_contacts is not None, extras=extras,
+        env = exam = SplitRacingVecEnv(args.tracks, args.cars, args.car, seed, args.processes,
+                                       tuple(args.skills) if args.most_contacts is not None else (), extras=extras,
                                        randomise=args.randomise, **({"race_focus": True} if args.race_focus else {}),
-                                       **({"mix": args.mix} if args.mix else {}),
+                                       **({"mix": args.mix, "company": args.company} if args.mix else {}),
                                        **({"full_grids": tuple(args.full_grids)} if args.full_grids else {}))
     else:
         env, exam = F1VecEnv(args.tracks, args.cars, args.car, seed, randomise=args.randomise), None
-    budget = Budget(folder, args.tracks, args.car, args.minutes, args.evaluations, exam, most_contacts=args.most_contacts)
+    budget = Budget(folder, args.tracks, args.car, args.minutes, args.evaluations, exam, most_contacts=args.most_contacts,
+                    first_best=FIRST_BEST if args.steady else 0.0)
     if saved and not same_run:
         budget.early = EARLY_S
     model = build(args.algo, env, args.seed, budget.decayed if args.decay else float, args.device, args.variant, args.upgraded,
@@ -393,6 +419,7 @@ def main() -> None:
         give_up(folder, str(problem))
         env.close()
         raise SystemExit(f"{folder} stopped for good: {problem}")
+    budget.finish(model, getattr(model, "steps", None) or model.num_timesteps)
     with budget.average.driving() if budget.average else nullcontext():
         keep_model(model, folder, "latest")
     keep_learner(model, folder, "latest", budget=budget.state())

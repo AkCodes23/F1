@@ -106,7 +106,8 @@ class RaceExam:
 
     def race(self, act, seed: int | None = None) -> dict:
         """Share of cars that go out within a minute, and passes and contacts for each car and minute. `seed`: for other starts.
-        Only told, never a mark: near misses for each car and minute, how much the wheel moves in a step, and wear in the minute."""
+        Only told, never a mark: near misses for each car and minute, how much the wheel moves in a step, wear in the minute, and how
+        full the battery was on average: near 1 means that it was hardly used."""
         seed = self.seed if seed is None else seed
         for k, field in enumerate(self._fields):
             field.reseed(np.random.default_rng([seed, self._first + k]))
@@ -115,7 +116,7 @@ class RaceExam:
         mine = [f.mine for f in self._fields]
         failed = [np.zeros(len(m), dtype=bool) for m in mine]
         close, turned = [NearMisses(field) for field in self._fields], [np.zeros(len(m)) for m in mine]
-        worn = [np.zeros(len(m)) for m in mine]
+        worn, charge = ([np.zeros(len(m)) for m in mine] for _ in range(2))
         for _ in range(self._steps):
             actions = answers(act, self._fields, mine)
             for k, field in enumerate(self._fields):
@@ -123,6 +124,7 @@ class RaceExam:
                 terminated = field.step(actions[k])[1]
                 turned[k] += np.abs(field.last_steer[mine[k]] - wheel)
                 worn[k] += np.maximum(field._worn() - before, 0.0)[mine[k]]
+                charge[k] += field.charge()[mine[k]] / self._steps
                 close[k].look()
                 failed[k] |= terminated[mine[k]]
                 for c in np.flatnonzero(terminated):
@@ -133,4 +135,4 @@ class RaceExam:
         per_car = lambda name: float(np.concatenate([getattr(f, name)[m] for f, m in zip(self._fields, mine)]).mean())
         return {"crash_rate": float(np.concatenate(failed).mean()), "passes": per_car("passes"), "contacts": per_car("hits"),
                 "near_misses": mean([c.count[m] for c, m in zip(close, mine)]), "steering": mean(turned) / self._steps,
-                "wear": mean(worn), "circuits": each, "starts": sum(map(len, mine))}
+                "wear": mean(worn), "charge": mean(charge), "circuits": each, "starts": sum(map(len, mine))}

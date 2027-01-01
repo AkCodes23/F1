@@ -41,6 +41,7 @@ class Settings:
     rate: float = 3e-4
     final_rate_share: float = 0.5
     value_range: tuple[float, float] = (-5.0, 5.0)
+    switches: int = 0           # the last so many actions are switches, which need wider tries to change anything
     n_step: int = 1              # steps of reward in a learning target; above 1 only with --upgraded
     critic_norm: bool = False    # layer normalisation in FastTD3's critics; only with --upgraded
     least_spread: float = 0.0    # an input counts as spread out at least this much; above 0 only with --bundle
@@ -275,6 +276,7 @@ class FlashSAC(ParallelAgent):
     defaults = Settings()
     LOG_STD = (-10.0, 2.0)
     TARGET_STD = 0.15          # exploration the temperature aims for, per action
+    SWITCH_STD = 0.235         # ...and for each switch: 14% of its tries leave the middle, as with FastTD3 (algorithms.py)
     REPEAT_MAX = 16            # noise is held for 1..16 steps, short holds most often
 
     def __init__(self, *args, **kwargs):
@@ -282,7 +284,8 @@ class FlashSAC(ParallelAgent):
         self.log_temperature = nn.Parameter(torch.tensor(math.log(0.01), device=self.device))
         self.optimisers = [torch.optim.Adam(p, lr=self.settings.rate, **self._fused())
                            for p in (self.actor.parameters(), self.critic.parameters(), [self.log_temperature])]
-        self.target_entropy = 0.5 * self.action_size * math.log(2 * math.pi * math.e * self.TARGET_STD**2)
+        stds = [self.TARGET_STD] * (self.action_size - self.settings.switches) + [self.SWITCH_STD] * self.settings.switches
+        self.target_entropy = sum(0.5 * math.log(2 * math.pi * math.e * std**2) for std in stds)
         odds = torch.arange(1, self.REPEAT_MAX + 1, dtype=torch.float32) ** -2
         self._repeat_odds, self._hold, self._noise = odds / odds.sum(), 0, None
         self._return = self._largest = torch.zeros(1, device=self.device)

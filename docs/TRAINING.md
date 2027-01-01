@@ -19,14 +19,14 @@ Additional racing mechanics:
 - **Curriculum.** Training starts with more solo driving and gradually shifts toward full pack racing via `src/f1sim/rl/stages.py`.
 - **Crash-bin practice.** Half of non-grid spawns place cars 80 to 350 m before sections where the learner recently went off track.
 - **Section deltas.** Drivers earn reward for beating their best and previous section times, matching the live delta shown on a real steering wheel.
-- **Overtaking and defense.** Held passes pay `0.5` (`1.5` under `--race-focus`) to the passing car and deduct the same from the overtaken car.
+- **Overtaking and defense.** Held passes pay `0.5` (`1.5` under `--race-focus`) to the passing car and deduct the same from the overtaken car. A place won by running into the other car counts for neither.
 - **Wear and contact penalties.** Tyres cost `24.0` per full stint life. Off-track running costs `0.1` per step. Contact costs `0.6` for the car that caused the hit and a third of that for the car that was hit.
 
 ### What a driver knows (`--extras aware`)
 
-With `aware`, a driver is told 64 more numbers (`src/f1sim/race/awareness.py`): temperature, wear and age of its tyres, brake temperature, downforce lost in dirty air, the next braking point, position and laps left, DRS, the cars around it, kerbs, orders from the pit wall, blue flags, and how it compares with its rivals in the coming corners. For a car alone the numbers about rivals are 0. In a real race `src/f1sim/race/briefing.py` fills them from the race itself.
+With `aware`, a driver is told 69 more numbers (`src/f1sim/race/awareness.py`): temperature, wear and age of its tyres, brake temperature, downforce lost in dirty air, the next braking point, position and laps left, DRS, the cars around it, kerbs, orders from the pit wall, blue flags, and how it compares with its rivals in the coming corners. It also feels how much grip each axle has beyond what tyres, road and weather explain, but only from tyres that work hard; and it knows the temperature of air and road, and how long a switch it has just moved will stay where it is. For a car alone the numbers about rivals are 0. In a real race `src/f1sim/race/briefing.py` fills them from the race itself, with more at stake for a car in the points than for one behind them.
 
-Runs alone then begin in different ways (`src/f1sim/rl/tales.py`): ordinary runs, cold, overheated or worn tyres (150 s, because a tyre needs about that long to change), a practice lap, and starts in trouble, sideways or half off the road. The wind blows at up to 4 m/s, twice the strongest mean of a real race in our data. One day in twenty is wet, but none while the rule driver teaches the Apprentice, because it goes off on some wet days itself.
+Runs alone then begin in different ways (`src/f1sim/rl/tales.py`): ordinary runs, cold, overheated or worn tyres (150 s, because a tyre needs about that long to change), a practice lap, and starts in trouble, sideways or half off the road. The wind blows at up to 4 m/s, twice the strongest mean of a real race in our data. One day in twenty is wet, but none while the rule driver teaches the Apprentice, because it goes off on some wet days itself. The road has 25 to 55 C.
 
 In races, half of the rule-driven rivals attack (`src/f1sim/rl/attacker.py`): they leave the racing line to pass. The race exam has none, so that marks stay comparable.
 
@@ -66,9 +66,9 @@ The time of the exams is not counted in the budget.
 
 **During training** (`src/f1sim/rl/exam.py`), every exam has 384 fixed starts of a minute among other cars and four laps alone on each circuit. A version that looks best races again from other starts, and has to be better by the mean of both, before it replaces `best.zip`. The best of many noisy marks would otherwise be partly luck.
 
-The score is pace against the real pole lap, minus the share of cars that go off, minus `0.1` for each contact per car and minute, plus a little for passes. With `--most-contacts MARK`, any version with fewer contacts than the mark beats any with more. Among those under the mark, the attack drill counts for most.
+The score is pace against the real pole lap, minus the share of cars that go off, minus `0.1` for each contact per car and minute, plus a little for passes. With `--most-contacts MARK`, any version with fewer contacts than the mark beats any with more. Among those under the mark, the drills named with `--skills` count for most: the course asks for the skills that each stage teaches. With `--steady`, no version from the first tenth of the time can be the best, so that a stage cannot end with the driver it began with. `manifest.json` says under `learned` whether the best version beats the start.
 
-**Afterwards**, `f1sim-evaluate` uses 2,000 other starts. With `--drills` it puts the driver into twelve single moments (`src/f1sim/rl/drills.py`) and shows the rule driver's result from the same starts beside it: worn tyres, attack, side by side into a corner, joining at pit-lane speed, meeting a car that joins, a stopped car, a restart, a grid start with 16 cars, defending against a quicker car, letting a leader past, a slow zone, and coming back onto the road. The last four need `--extras flags aware` to mean anything: without them the driver is not told, and the rival does not attack.
+**Afterwards**, `f1sim-evaluate` uses 2,000 other starts. With `--drills` it puts the driver into 16 single moments (`src/f1sim/rl/drills.py`) and shows the rule driver's result from the same starts beside it: worn tyres, attack, side by side into a corner, joining at pit-lane speed, meeting a car that joins, a stopped car, a restart, a grid start with 16 cars, defending against a quicker car, letting a leader past, a slow zone, coming back onto the road, cold tyres, overheated tyres, and a car with 8% less or 8% more grip than the driver is told. From defending to coming back onto the road they need `--extras flags aware` to mean anything: without them the driver is not told, and the rival does not attack.
 
 **The health log.** Every exam also writes to `progress.jsonl` how long the gradient is, what the critic expects, how many of its values are near its limit, how much the driver explores, how runs of each kind of start ended, and figures that are only told and never judged: near misses (under 0.5 m without contact in the next 2 s), steering changes, tyre wear, and each circuit by itself. If a weight stops being a number, the run ends with `broken.json` and counts as a failed seed (`src/f1sim/rl/health.py`).
 
@@ -132,7 +132,9 @@ uv run f1sim-evaluate runs/racing_many_ppo/best.zip --drills
 | `--extras weather flags` | Adds weather variation and race-control flag responses inside `Cockpit`. |
 | `--full-grids Monza Budapest` | All 16 cars start every race on these circuits. |
 | `--mix race` | Planned situations, see above. |
-| `--extras aware` | 64 more inputs and the kinds of start described above. |
+| `--company 0.2` | With `--mix`: at least this share of the time among other cars, also while racing pays nothing yet. The first stage of the course uses it, so that no input is new to a driver later. |
+| `--skills attack defend` | With `--most-contacts`: the drills that choose the best version. |
+| `--extras aware` | 69 more inputs and the kinds of start described above. |
 
 ## Saved run directory layout
 

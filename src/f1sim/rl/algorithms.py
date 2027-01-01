@@ -61,6 +61,10 @@ def model_class(algo: str):
     return AGENTS[algo]
 
 
+PEDALS = 2            # steering and pedals; further actions are switches (race/cockpit.py)
+SWITCH_LOG_STD = -1.49    # 14% of the tries of a switch leave the middle third. FastTD3 does that by itself; PPO tried half, the Apprentice 1%
+
+
 def _records(device: str) -> bool:
     """On a graphics card, learning steps are one piece of work (recorded.py), unless F1SIM_RECORDED=0 turns that off."""
     return str(device).startswith("cuda") and os.environ.get("F1SIM_RECORDED", "1") != "0"
@@ -82,7 +86,7 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
         from .upgrades import parallel_changes
         settings = replace(cls.defaults, **parallel_changes(algo, least_spread)) if upgraded else cls.defaults
         settings = replace(settings, cars=env.num_envs)  # the same unless --cars asks for fewer
-        settings = replace(settings, gamma=gamma)
+        settings = replace(settings, gamma=gamma, switches=max(env.action_space.shape[0] - PEDALS, 0) if upgraded else 0)
         if algo == "fasttd3" and gamma > GAMMA:   # what a driver can still win grows with how far ahead it looks; FlashSAC scales it
             settings = replace(settings, value_range=tuple((1 - GAMMA) / (1 - gamma) * v for v in settings.value_range))
         if steady:
@@ -111,6 +115,10 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
                    policy_kwargs=dict(activation_fn=torch.nn.ReLU, log_std_init=-0.7, **shape),
                    **{"batch_size": 2048, **change}, **common)
         model.recorded = _records(device)
+        if upgraded:
+            model.switch_log_std = SWITCH_LOG_STD
+            with torch.no_grad():
+                model.policy.log_std[PEDALS:] = SWITCH_LOG_STD
         return model
     if algo == "crossq":  # its default critics (1024 wide) managed only 8 updates a second on this computer
         if not change.pop("normalise", True):

@@ -1,6 +1,7 @@
 """The training pipeline around the learners: the leaner PPO, going on with a run, averaging, choosing, drills and the verdict."""
 import copy
 import json
+import math
 import subprocess
 import sys
 from dataclasses import replace
@@ -14,7 +15,7 @@ import torch
 from stable_baselines3 import PPO
 
 from f1sim.rl import course, drills, judge, store, train
-from f1sim.rl.algorithms import build
+from f1sim.rl.algorithms import SWITCH_LOG_STD, build
 from f1sim.rl.average import Average, driver_net
 from f1sim.rl.drills import DRILLS, DrillExam
 from f1sim.rl.driver import keep_driver, read_driver
@@ -22,7 +23,9 @@ from f1sim.rl.env import F1VecEnv
 from f1sim.rl.health import Broken, check, health
 from f1sim.rl.quick_ppo import QuickPPO
 from f1sim.rl.racing import RACERS, RacingEpisodes
+from f1sim.rl.racing_env import RacingVecEnv
 from f1sim.rl.resume import keep_learner, learner_file, load_learner, read_learner
+from f1sim.sim.dynamics import COND
 
 CAR = "f1-2025-calibrated"
 
@@ -83,10 +86,10 @@ def test_the_bundle_is_three_settings_in_one():
 
 def marks(crash=0.1, contacts=0.1, attack=0.3, pace=1.1):
     lap = {"track": "Spielberg", "clean": True, "clean_share": 1.0, "flying_s": 60.0 * pace, "reference_s": 60.0}
-    return {"laps": [lap], "crash_rate": crash, "contacts": contacts, "passes": 0.0, "attack": attack}
+    return {"laps": [lap], "crash_rate": crash, "contacts": contacts, "passes": 0.0, "skills": attack}
 
 
-def test_contacts_over_the_mark_lose_and_then_the_attack_counts():
+def test_contacts_over_the_mark_lose_and_then_the_drills_count():
     best = lambda *rows: max(range(len(rows)), key=lambda i: train.score_of(rows[i], 0.2))
     assert best(marks(contacts=0.21, attack=1.0), marks(contacts=0.19, attack=0.0, pace=1.5)) == 1
     assert best(marks(attack=0.3), marks(attack=0.4, pace=1.15)) == 1
@@ -115,6 +118,26 @@ def test_a_fluke_is_looked_at_again_and_does_not_replace_the_best(tmp_path):
         budget._evaluate(model, steps)
     assert exam.asked == [None, train.AGAIN_SEED, None, train.AGAIN_SEED, None]
     assert budget.best_row["crash_rate"] == pytest.approx(0.2) and budget.best_row["steps"] == 0
+
+
+def test_the_driver_that_a_stage_began_with_is_never_its_best(tmp_path, capsys):
+    (tmp_path / "config.json").write_text(json.dumps({"algo": "ppo", "variant": "default", "stage": None}))
+    model = build("ppo", F1VecEnv(["Spielberg"], 4), 0, float, "cpu")
+    budget = train.Budget(tmp_path, ["Spielberg"], CAR, 1, 2, _Marks(marks(crash=0.1), *[marks(crash=0.3)] * 2), first_best=0.1)
+    budget.average = Average(model)
+    budget._evaluate(model, 0)
+    assert budget.best_row is None and not (tmp_path / "best.zip").exists()
+    with torch.no_grad():
+        for p in driver_net(model).parameters():
+            p.add_(1.0)
+    budget.trained = 60.0
+    budget.finish(model, 100)
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    assert budget.best_row["steps"] == 100 and manifest["learned"] is False, "worse than at the start, and the run says so"
+    own, kept = parameters(model), read_learner(learner_file(tmp_path, "best"), "cpu")["learner"]["parameters"]["policy"]
+    mean = torch.cat([budget.average.mean[0].flatten()])
+    assert torch.allclose(next(iter(kept.values())).flatten(), mean), "the next stage gets the driver of the exam"
+    assert not torch.allclose(own[:len(mean)], mean)
 
 
 def test_a_stage_that_builds_on_another_is_examined_early(tmp_path, monkeypatch):
@@ -366,3 +389,33 @@ def test_recorded_learning_steps_can_be_turned_off(monkeypatch):
     assert _records("cuda") and not _records("cpu")
     monkeypatch.setenv("F1SIM_RECORDED", "0")
     assert not _records("cuda")
+
+
+@pytest.mark.parametrize("algo", ["ppo", "apprentice", "fasttd3", "flashsac"])
+def test_all_learners_try_the_switches_equally_often(algo):
+    env = RacingVecEnv(["Spielberg"], 8, CAR, seed=1, extras=("weather", "controls", "flags", "aware"))
+    model = build(algo, env, 0, float, "cpu", upgraded=True)
+    if algo in ("ppo", "apprentice"):
+        spread = model.policy.log_std.exp().tolist()
+        assert spread[2:] == pytest.approx([np.exp(SWITCH_LOG_STD)] * 2) and spread[0] > 0.4
+        tried = math.erfc(1 / 3 / spread[2] / math.sqrt(2))
+    elif algo == "flashsac":
+        assert model.settings.switches == 2
+        tried = math.erfc(math.atanh(1 / 3) / model.SWITCH_STD / math.sqrt(2))
+    else:
+        tried = float(np.mean([math.erfc(1 / 3 / s / math.sqrt(2)) for s in np.linspace(0.001, 0.4, 2000)]))
+    assert tried == pytest.approx(0.14, abs=0.01)
+
+
+@pytest.mark.parametrize("wrong", [["--most-contacts", "0.2", "--skills", "flying"], ["--company", "0.2"]])
+def test_skills_and_company_that_mean_nothing_are_refused(wrong):
+    with pytest.raises(SystemExit):
+        train.parse(["--racing", *wrong])
+
+
+def test_a_car_with_less_grip_is_felt_but_not_left_behind_for_the_next_drill():
+    exam = DrillExam(["Spielberg"], starts=8, drills=("little grip", "much grip", "cold tyres", "hot tyres", "worn tyres"), extras=("aware",))
+    found = exam.measure(None)
+    assert found["little grip"]["metres"] < found["much grip"]["metres"] and found["little grip"]["lost"] <= 0.25
+    field = exam._made[("Spielberg", 8, 1, 0)]
+    assert (field._grip_scale == 1).all() and (field.sim.cond[:, COND["grip_front"]] == 1).all()

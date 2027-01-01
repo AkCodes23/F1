@@ -16,14 +16,14 @@ from .workers import Part, Workers, split
 class SplitRacingVecEnv(F1VecEnv):
     """A RacingVecEnv whose circuits run at the same time."""
 
-    def __init__(self, tracks: list[str], n_envs: int, car: str, seed: int = 0, processes: int = 4, attack: bool = False, **options):
-        """`attack`: every exam also has the attack drill of drills.py."""
+    def __init__(self, tracks: list[str], n_envs: int, car: str, seed: int = 0, processes: int = 4, skills: tuple[str, ...] = (), **options):
+        """`skills`: every exam also has these drills of drills.py."""
         if n_envs % len(tracks):
             raise ValueError(f"{n_envs} cars cannot be spread over {len(tracks)} circuits")
         each, parts = n_envs // len(tracks), split(tracks, processes)
         self._ends = np.cumsum([each * len(names) for _, names in parts])[:-1]
         self._shares = np.array([len(names) for _, names in parts]) / len(tracks)
-        self._workers = Workers(Part, [(first, names, len(tracks), each, car, seed, attack, options) for first, names in parts])
+        self._workers = Workers(Part, [(first, names, len(tracks), each, car, seed, skills, options) for first, names in parts])
         self.render_mode = None
         super(F1VecEnv, self).__init__(n_envs, *spaces(self._workers.made[0]))
 

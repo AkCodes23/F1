@@ -64,6 +64,8 @@ class Cockpit:
             v = self._sim.v
             columns += [(limit - v) / SPEED_MPS, (limit_ahead - v) / SPEED_MPS, no_passing * 1.0]
         if self.awareness:
+            if "controls" in self.extras:
+                self.awareness.switch_wait[:] = np.clip((self._next - self._clock) / HOLD_S, 0.0, 1.0)
             columns.append(self.awareness.look())
         return np.clip(np.column_stack(columns), -5, 5).astype(np.float32) if columns else np.zeros((self._sim.n_cars, 0), np.float32)
 

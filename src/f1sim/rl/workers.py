@@ -18,7 +18,7 @@ from .evaluate import SELECTION_SEED
 
 THREADS = ("OMP_NUM_THREADS", "NUMBA_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS")
 PATIENCE_S = 10.0
-ATTACK_STARTS = 384      # of an exam during training: a success of 30% is then known to about 2 points
+SKILL_STARTS = 384      # of an exam during training: a success of 30% is then known to about 2 points
 
 
 class Workers:
@@ -95,12 +95,12 @@ def split(tracks: list[str], processes: int) -> list[tuple[int, list[str]]]:
 class Part:
     """Some of the circuits of a SplitRacingVecEnv."""
 
-    def __init__(self, first: int, tracks: list[str], circuits: int, each: int, car: str, seed: int, attack: bool, options: dict):
+    def __init__(self, first: int, tracks: list[str], circuits: int, each: int, car: str, seed: int, skills: tuple[str, ...], options: dict):
         from .racing import RacingFields
 
         seeds = np.random.SeedSequence(seed).spawn(circuits)[first:first + len(tracks)]
         self._env, self._teacher, self._exam = RacingFields(tracks, each * len(tracks), car, seeds, **options), None, None
-        self._attack, self._drill = attack, None
+        self._skills, self._drill = skills, None
         self._exam_of = dict(tracks=tracks, car=car, extras=options.get("extras", ()), first=first, circuits=circuits)
 
     def facts(self):
@@ -139,10 +139,11 @@ class Part:
         self._exam = self._exam or RaceExam(**self._exam_of)
         act = read_driver(Path(path)) if path else None
         found = self._exam.measure(act) if seed is None else self._exam.race(act, seed)
-        if self._attack:
+        if self._skills:
             from .drills import DrillExam
 
-            self._drill = self._drill or DrillExam(**self._exam_of, seed=SELECTION_SEED, starts=ATTACK_STARTS, drills=("attack",))
-            attack = self._drill.measure(act, seed)["attack"]
-            found |= {"attack": attack["done"], "attack_contacts": attack["contacts"]}
+            self._drill = self._drill or DrillExam(**self._exam_of, seed=SELECTION_SEED, starts=SKILL_STARTS, drills=self._skills)
+            marks = self._drill.measure(act, seed)
+            found |= {name: mark["done"] for name, mark in marks.items()} | {f"{name}, contacts": mark["contacts"] for name, mark in marks.items()}
+            found["skills"] = float(np.mean([mark["done"] for mark in marks.values()]))
         return found

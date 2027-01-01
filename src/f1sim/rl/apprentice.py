@@ -29,6 +29,7 @@ class Apprentice(QuickPPO):
         pupil can still become faster than its teacher. Without it the Apprentice has forgotten half of its circuits [E]."""
         self.lesson_share, self.log_std, self.keep_lessons = lesson_share, log_std, keep_lessons
         self._blocks, self._budget = [], None
+        self.switch_log_std = None
         self.taught = False     # lessons are over
         super().__init__(*args, **kwargs)
 
@@ -63,7 +64,8 @@ class Apprentice(QuickPPO):
             blocks = (blocks + [self._prepare(block, obs)])[-REMEMBERED_BLOCKS:]
             self._study(blocks, study, rng)
         with torch.no_grad():
-            self.policy.log_std.fill_(self.log_std)  # explore close to what it was taught
+            self.policy.log_std[:2] = self.log_std      # explore close to what it was taught
+            self.policy.log_std[2:] = self.log_std if self.switch_log_std is None else self.switch_log_std   # the teacher never touches a switch
         self.taught = True
         env.unwrapped.lessons(False)
         self._blocks = blocks[-KEPT_BLOCKS:] if self.keep_lessons else []
