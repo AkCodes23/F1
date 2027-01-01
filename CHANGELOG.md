@@ -4,7 +4,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 
 | Line | About | State |
 | --- | --- | --- |
-| [0.3.x](#03x-drivers-and-reinforcement-learning) | Drivers: the rule-based ones first, then reinforcement learning | `0.3.1`, training planned |
+| [0.3.x](#03x-drivers-and-reinforcement-learning) | Drivers: the rule-based ones first, then reinforcement learning | `0.3.2`, training planned |
 | [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Car frozen, `0.2.23` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
@@ -15,6 +15,32 @@ Every version from `0.2.0` on is a [published release](https://github.com/AkCode
 ## 0.3.x: drivers and reinforcement learning
 
 Trained drivers race against the rule-based ones and are measured against them, so those come first.
+
+### [0.3.2] - 2027-01-01: the leaders get past lapped cars again
+
+Mends a fault that 0.3.0 brought in. Only the race drivers of `f1-2025-calibrated` and `f1-2026` changed.
+
+#### Fixed
+- A faster car stayed behind a lapped one that had already moved over for it, both at about 70% of the usual speed, often for more than a kilometre, and the cars behind queued up. Since 0.3.0 a driver on the racing line waits behind a car whose path comes back to his within 5 s, which is right for one that defends and wrong for one that lets him by. He now drives on past a car that makes way.
+
+#### Checked
+- The same 24 full races as for 0.3.1, seeds 6 and 7. The races of 0.3.2 ran on one machine and those of the older versions on others, which changes single races but should not favour a version.
+
+| 24 full races | 0.2.23 | 0.3.0 | 0.3.1 | 0.3.2 |
+| --- | --- | --- | --- | --- |
+| Stretches of 600 m or more behind a lapped car, both far too slow | 5 | 97 | 123 | 15 |
+| Changes of place on the road per 100 car-laps, median race (mean) | 0.37 (0.62) | 0.75 (0.96) | 0.81 (1.06) | 1.09 (1.02) |
+| Cars out, for any reason | 15 | 5 | 1 | 0 |
+| Time steps in contact, all cars | 1,553 | 976 | 534 | 390 |
+| Cars that touched another one | 91 | 62 | 86 | 62 |
+| Penalties and warnings | 189 | 86 | 47 | 38 |
+| Safety cars | 6 | 2 | 1 | 0 |
+| Finish time of the median car, mean of the races, s | 5,491 | 5,484 | 5,481 | 5,456 |
+
+- Races are quicker than with 0.3.1: 17 of 24, 4 slower (Wilcoxon, p < 0.001), by 25 s on average, or 12 s without Melbourne, where a safety car no longer comes out.
+- **More changes of place than 0.3.1 are not proven**: the median rose, the mean did not. The aim of 2.1 is still missed.
+- The tests that use race drivers: 906 passed, 1 failed, the one about scenery at Zandvoort that fails in 0.2.23 too. The whole suite was not run again.
+- 15 such stretches are left against 5 in 0.2.23, seven of them in Imola.
 
 ### [0.3.1] - 2027-01-01: fewer accidents that no driver would have
 
@@ -43,7 +69,7 @@ Car, tyres and circuits are unchanged, and `f1-2025` drives as before. Only race
 - Against 0.2.23 passes went up in 15 races and fell in 7, more than chance would explain (Wilcoxon, p = 0.02).
 - **Not proven: that 0.3.1 passes more, touches less or is quicker than 0.3.0.** Passes went up in 9 races and fell in 13. Fewer time steps in contact come from a few races, above all Suzuka with seed 6, and more cars touch. Fewer cars out and penalties fit the faults mended, but five cars against one are few.
 - **The aim of 2.1 changes of place is still missed**; real races have 2.8.
-- The one car that went out was leading in Melbourne. It drove close to a lapped car for a kilometre and a half, both much too slowly, and spun as it got past. The cause is not known.
+- The one car that went out was leading in Melbourne. It drove close to a lapped car for a kilometre and a half, both much too slowly, and spun as it got past. That crawl is the fault mended in 0.3.2; why it then spun is not known.
 - Whole test suite before the Melbourne fix: 3,369 passed, 2 failed, both about scenery at Zandvoort and failing in 0.2.23 too. After it the tests that use race drivers: 905 passed, one of the same two failed.
 - 548 lappings of slower and damaged cars without a crash, in short tests before the full races.
 
@@ -74,6 +100,7 @@ The frozen car, its tyres and the circuits are the same as in 0.2.23. Only the r
 | Penalties and warnings | 39 | 35 | 76 | 34 |
 
 - **The aim is not reached.** Real races have 2.8 changes of place per 100 car-laps, the aim was 2.1. Passes went up in 14 races, stayed in 4 and fell in 2 (Catalunya and São Paulo with seed 2). With seed 5 more cars touch than before, briefly.
+- **Known fault, mended in 0.3.2:** the leaders are held up behind lapped cars that have made way.
 - The twelve races of 0.2.23 come from another machine, and a race differs from machine to machine; the eight with seed 5 ran on the same one.
 - Not proven: what each change is worth on its own in full races, and any circuit outside these fifteen.
 - `f1-2026` got the same rules, without a proven gain: two short races (8 laps, seed 5) had 23 changes of place against 35 in Monza and 53 against 51 in Sakhir, with as many cars out as before.

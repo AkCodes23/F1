@@ -32,19 +32,19 @@ real ones. Marks: [M] measured here against real data, [E] estimate. `python -m 
 
 These are faults of the driving, not of the car. They belong to 0.3.x.
 
-- **Too few overtakes.** On the road 0.8 changes of place per 100 car-laps in 0.3.1 (median of 24 races, 0.4 in the same races with 0.2.23), in real races 2.8 (median of 70) [M].
+- **Too few overtakes.** On the road 1.1 changes of place per 100 car-laps in 0.3.2 (median of 24 races, 0.4 in the same races with 0.2.23), in real races 2.8 (median of 70) [M].
 - **Too much room.** In 0.2.23, 30% of laps are driven within 1 s of the car ahead, in real races 43% [M]. Dirty air is not the cause, nor is the gain in speed behind another car: 12 to 28 km/h on four circuits, in real races 14 to 27 [M].
 - **Miami, pit exit.** A car that leaves the pits meets one that comes across the road from the far side. Since 0.3.0 drivers see such a car earlier; in one full race no car went out there, which proves little.
 - **Monza, first chicane.** Two cars that arrive side by side touch at its apex more often than before the grip numbers.
 - **Zandvoort, first lap.** Cars spin near 2,200 m.
 - **Monaco, after a touch.** Two cars that touch can hold up the cars behind until they stand, which brings out a safety car.
-- **Lapped cars.** A leader loses 0.35 to 0.65 s for each car it laps (three races) [M]. In Melbourne with seed 6 the leader of 0.3.1 drove close to one for a kilometre and a half, both far too slowly, and spun as it got past. Cause unknown.
+- **Lapped cars.** A leader loses 0.35 to 0.65 s for each car it laps (three races) [M]. In 0.3.2 a leader was stuck behind one for 600 m or more 15 times in 24 races, about half of them in Imola.
 - **Spins alone.** Rarer than before, not gone. A car that changes its path as a bend begins can run wide and spin, and a puncture at speed just before a corner can end in a spin or off the road: 6 cars out in 96 tries on four circuits with 0.3.0 [M].
 - **Stops in Jeddah.** Since 0.2.23 traffic puts off a stop by five laps at most, an estimate. No car stays out on worn-out tyres any more, but the median car finished 28 to 51 s later in all three races there [M].
 
 ## Full races
 
-0.3.0 was driven over 20 races and 0.3.1 over 24 others, see the [changelog](../CHANGELOG.md). The figures below are of 0.2.23.
+0.3.0 was driven over 20 races, 0.3.1 and 0.3.2 over 24 others, see the [changelog](../CHANGELOG.md). The figures below are of 0.2.23.
 
 69 races of 0.2.23, 23 circuits with seeds 1 to 3: 1,049 of 1,104 cars finished, 95.0% [M]. By seed 93.2%, 92.1% and 99.7%; the aim was 92% with each, which the second reached by one car.
 0.2.22 had 1,048, so the two versions do not differ by more than chance. 45 of the 55 cars that went out were the one that breaks down in nearly every race of its seed.
