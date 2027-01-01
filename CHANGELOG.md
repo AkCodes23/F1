@@ -4,7 +4,7 @@ Newest version first. Every upgrade has its own number, in the order in which it
 
 | Line | About | State |
 | --- | --- | --- |
-| [0.3.x](#03x-drivers-and-reinforcement-learning) | Drivers: the rule-based ones first, then reinforcement learning | `0.3.0`, training planned |
+| [0.3.x](#03x-drivers-and-reinforcement-learning) | Drivers: the rule-based ones first, then reinforcement learning | `0.3.1`, training planned |
 | [0.2.x](#02x-simulator-and-car) | Simulator and car: physics, race drivers, race window | Car frozen, `0.2.23` |
 | [0.1.x](#01x-circuits-environment-and-basic-car) | Circuits, environment and basic car design | Finished, [archived](docs/archive/0.1.x/README.md) |
 
@@ -15,6 +15,37 @@ Every version from `0.2.0` on is a [published release](https://github.com/AkCode
 ## 0.3.x: drivers and reinforcement learning
 
 Trained drivers race against the rule-based ones and are measured against them, so those come first.
+
+### [0.3.1] - 2027-01-01: fewer accidents that no driver would have
+
+Car, tyres and circuits are unchanged, and `f1-2025` drives as before. Only race drivers and the end of the pit lane changed, on `f1-2025-calibrated` and `f1-2026`.
+
+#### Fixed
+- In 130R at Suzuka cars ran wide after a short brake. The driver turned the wheel to the limit of the front tyres while the brakes needed them, and the car shot outwards when the brakes let go. He now holds the wheel a little short of that limit. Cars more than 1 m off the road there: 19 of 624 passages before, none of 634 now. 0.2.23 had the fault too.
+- A car that lost a tyre on its way into a bend turned in although it could not make it, and hit the car on the apex (Yas Marina, second lap of seed 2). If that is about to happen he now brakes in a straight line. 72 punctures in traffic: 3 cars out with the rule, 4 without it.
+- Where the pit lane ends on a full straight, as in São Paulo, a car could stand still from 45 m/s at once when a queue came by, in the middle of the road. It now looks for a gap in the whole queue. 3 of 48 exits before, none of 141 now.
+- In Melbourne (about 1,040 m) cars that braked with a free road ahead spun. Under braking a car comes to lie about 0.35 m outside its line, and there the line runs along the edge of the road beside a soft verge. The driver now aims that much further in while he brakes beside such a verge. Three starts driven for 700 s: nobody out; without the change two of them lost 3 and 2 cars. The fault was older, but cars held up in a queue did not reach that speed.
+- The rule of 0.3.0 that lifts when a car is washed wide, and the one that reckons with the wind, read one value for the whole lap where the line begins just before the finish line, for instance at Yas Marina and Lusail. They now read the right place.
+
+#### Checked
+- 24 full races, each of 23 circuits once and Suzuka twice, with seeds 6 and 7, which were never used for tuning. All three versions of a race ran on one machine; where it had restarted in between, the opening laps came out identical. 0.3.1 was driven again after the Melbourne fix, which these races had led to, so for that one circuit they are not a fresh test.
+
+| 24 full races | 0.2.23 | 0.3.0 | 0.3.1 |
+| --- | --- | --- | --- |
+| Changes of place on the road per 100 car-laps, median race (mean) | 0.37 (0.62) | 0.75 (0.96) | 0.81 (1.06) |
+| Cars out, for any reason | 15 | 5 | 1 |
+| Time steps in contact, all cars | 1,553 | 976 | 534 |
+| Cars that touched another one | 91 | 62 | 86 |
+| Penalties and warnings | 189 | 86 | 47 |
+| Safety cars | 6 | 2 | 1 |
+| Finish time of the median car, mean of the races, s | 5,491 | 5,484 | 5,481 |
+
+- Against 0.2.23 passes went up in 15 races and fell in 7, more than chance would explain (Wilcoxon, p = 0.02).
+- **Not proven: that 0.3.1 passes more, touches less or is quicker than 0.3.0.** Passes went up in 9 races and fell in 13. Fewer time steps in contact come from a few races, above all Suzuka with seed 6, and more cars touch. Fewer cars out and penalties fit the faults mended, but five cars against one are few.
+- **The aim of 2.1 changes of place is still missed**; real races have 2.8.
+- The one car that went out was leading in Melbourne. It drove close to a lapped car for a kilometre and a half, both much too slowly, and spun as it got past. The cause is not known.
+- Whole test suite before the Melbourne fix: 3,369 passed, 2 failed, both about scenery at Zandvoort and failing in 0.2.23 too. After it the tests that use race drivers: 905 passed, one of the same two failed.
+- 548 lappings of slower and damaged cars without a crash, in short tests before the full races.
 
 ### [0.3.0] - 2026-12-29: rule-based drivers that overtake
 
@@ -43,7 +74,7 @@ The frozen car, its tyres and the circuits are the same as in 0.2.23. Only the r
 | Penalties and warnings | 39 | 35 | 76 | 34 |
 
 - **The aim is not reached.** Real races have 2.8 changes of place per 100 car-laps, the aim was 2.1. Passes went up in 14 races, stayed in 4 and fell in 2 (Catalunya and São Paulo with seed 2). With seed 5 more cars touch than before, briefly.
-- **Worse in one place.** At 130R in Suzuka cars were warned or punished for track limits 18 and 24 times in two races, 0 and 19 times in the same races before. Not solved.
+- The twelve races of 0.2.23 come from another machine, and a race differs from machine to machine; the eight with seed 5 ran on the same one.
 - Not proven: what each change is worth on its own in full races, and any circuit outside these fifteen.
 - `f1-2026` got the same rules, without a proven gain: two short races (8 laps, seed 5) had 23 changes of place against 35 in Monza and 53 against 51 in Sakhir, with as many cars out as before.
 
