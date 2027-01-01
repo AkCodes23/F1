@@ -113,12 +113,16 @@ uv run f1sim-train --resume racing_fasttd3
 uv run f1sim-train --algo fasttd3 --racing --upgraded --car f1-2025-calibrated --tracks Spielberg Monza Sakhir Budapest \
   --start-from runs/racing_fasttd3/best.zip --grow 0.15 1 --name racing_fasttd3_next
 
-# Before the course: is it better to look 10 s ahead than 5 s? Two algorithms, three seeds, 15 minutes a run
+# Before the course: is it better to look 10 s ahead than 5 s? Two algorithms, three seeds, 3/8 of the steps of a stage
 uv run python -m f1sim.rl.course --trial
 
 # The whole course: four algorithms, three seeds, one stage after the other. Start it again after any interruption.
 # It refuses to start until the car is final (READY in course.py), and stops when two runs end for the same reason.
 uv run python -m f1sim.rl.course
+
+# Many computers side by side, one run each. The run is kept in the shared folder every 4 minutes and its replay memory every 15.
+# After a cut, the same command goes on with it, on that computer at once and on any other one after 15 minutes.
+uv run python -m f1sim.rl.course --keep-in /shared/runs --only drive_ppo_s1
 uv run python -m f1sim.rl.course --stages drive      # only the first stage
 
 # How fast is this computer? No training
@@ -154,9 +158,14 @@ uv run f1sim-evaluate runs/racing_many_ppo/best.zip --drills
 | `--extras weather flags` | Adds weather variation and race-control flag responses inside `Cockpit`. |
 | `--full-grids Monza Budapest` | All 16 cars start every race on these circuits. |
 | `--mix race` | Planned situations, see above. |
+| `--steps N` | The run ends after N steps of all cars together, however long that takes. Learning rates, situations and exams follow the steps as well, so a slow computer gives the same kind of driver as a quick one. The course does this, with the numbers in `STEPS` of `course.py`: equal hours for every algorithm, measured once on one kind of computer. `course --by-clock` goes back to 40 minutes a run. |
+| `--keep-in FOLDER` | Keeps the whole run in a shared folder (`src/f1sim/rl/keep.py`), as two copies in turn, so that one is always complete. With `--resume NAME` it goes on from there. `manifest.json` says under `taken_over` at which steps that happened and whether the replay memory was there. |
 | `--company 0.2` | With `--mix`: at least this share of the time among other cars, also while racing pays nothing yet. The first stage of the course uses it, so that no input is new to a driver later. |
 | `--skills attack defend` | With `--most-contacts`: the drills that choose the best version. |
 | `--extras aware` | 83 more inputs and the kinds of start described above. |
+
+
+**Without a graphics card.** On processors that multiply matrices of 16-bit floats (AMX), FastTD3 and FlashSAC use that by themselves: with 12 circuits on 4 processors they went from about 890 and 880 to 2,670 and 1,900 steps a second. The driver that is saved and examined always answers in full precision. On Linux, set `MALLOC_MMAP_THRESHOLD_=4000000000 MALLOC_TRIM_THRESHOLD_=8000000000 MALLOC_TOP_PAD_=500000000`, or large blocks of memory go back to the system and are asked for again at every step; the course sets them for its runs.
 
 ## Saved run directory layout
 
