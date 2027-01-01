@@ -102,10 +102,13 @@ class ParallelAgent:
         """One operation for all weights together, on a graphics card."""
         return {"fused": True} if self.device.type == "cuda" else {}
 
+    def make_replay(self) -> Replay:
+        s = self.settings
+        return Replay(s.buffer_steps, s.cars, self.obs_size, self.action_size, self.device, s.gamma, s.n_step)
+
     def observe(self, obs, action, reward, next_obs, terminated, truncated) -> None:
         if self.replay is None:
-            s = self.settings
-            self.replay = Replay(s.buffer_steps, s.cars, self.obs_size, self.action_size, self.device, s.gamma, s.n_step)
+            self.replay = self.make_replay()
         tensors = [torch.as_tensor(np.asarray(a), dtype=torch.float32, device=self.device)
                    for a in (obs, action, reward, next_obs, terminated, truncated)]
         self._track_statistics(tensors[0], tensors[2], torch.maximum(tensors[4], tensors[5]))

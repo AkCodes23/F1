@@ -14,6 +14,7 @@ import argparse
 import json
 import time
 from contextlib import nullcontext
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -24,14 +25,17 @@ from f1sim.car.params import CARS
 from f1sim.race.cockpit import SEEN, known
 from f1sim.track.road import circuits, reference_lap
 
+from . import keep
 from .algorithms import ALGORITHMS, FINAL_RATE_SHARE, GAMMA, VARIANTS, build
 from .average import Average
 from .env import F1VecEnv
 from .evaluate import crash_rate, timed_laps
 from .health import Broken, check, health
+from .keep import MEMORY
+from .memory import load_memory, save_memory
 from .moments import MIXES
 from .resume import keep_learner, learner_file, load_learner, read_learner
-from .store import give_up, is_finished, keep_model, why_broken, write_manifest
+from .store import give_up, is_finished, keep_model, taken_over, why_broken, write_manifest
 from .upgrades import LEAST_SPREAD
 
 CONTACT_SCORE = 0.1        # a contact for each car and minute is worth 10% of the lap time
@@ -44,6 +48,7 @@ FIRST_BEST = 0.1           # with --steady: before this share of the time no ver
 EARLY_S = 60.0             # a stage that builds on another one is examined after this too: did the start of learning spoil the driver?
 BUNDLE_GAMMA = 0.995       # with --bundle
 FOREVER = 10**12
+KEEP_S, MEMORY_S = 240.0, 900.0      # with --keep-in: seconds between two copies of the run, and of its replay memory
 TUNING_MINUTES, FINAL_MINUTES = 15, 40
 STAGES = {"tuning": TUNING_MINUTES, "final": FINAL_MINUTES}
 
@@ -73,6 +78,8 @@ class Budget:
         self.latest_row = self.best_row = None
         self.all_steps, self._from_step = all_steps, None
         self._tick, self._told = None, 0.0
+        self.keep = None        # called with the model, whether the run is finished and how far it is: keeps the run elsewhere
+        self._kept_at = self._memory_at = time.monotonic()
         self.on_progress = None  # called with the share of the time that is used up, after every hundredth
         self.on_best = None     # called with the file of each new best version
 
@@ -81,7 +88,7 @@ class Budget:
         config = json.loads((self.folder / "config.json").read_text())
         write_manifest(self.folder, finished=finished, algorithm=config["algo"], variant=config["variant"],
                        stage=config["stage"], car=self.car, tracks=self.tracks, latest=self.latest_row, best=self.best_row,
-                       learned=None if self.at_start is None else bool(self.best > self.at_start))
+                       taken_over=taken_over(self.folder), learned=None if self.at_start is None else bool(self.best > self.at_start))
 
     @property
     def progress(self) -> float:
@@ -89,7 +96,7 @@ class Budget:
 
     def __getstate__(self) -> dict:
         """What goes into a saved model with its learning-rate schedule: the clock, not the running environment."""
-        return self.__dict__ | {"exam": None, "on_progress": None, "on_best": None, "average": None}
+        return self.__dict__ | {"exam": None, "on_progress": None, "on_best": None, "average": None, "keep": None}
 
     def state(self) -> dict:
         """Where the budget stands, for a run that goes on later."""
@@ -130,8 +137,18 @@ class Budget:
             check(model)
             if self.on_progress:
                 self.on_progress(self.progress)
+        if self.keep and time.monotonic() > self._kept_at + KEEP_S:
+            keep_learner(model, self.folder, "latest", budget=self.state())
+            self._keep(model, steps)
         self._tick = time.perf_counter()
         return self.trained < self.budget
+
+    def _keep(self, model, steps: int) -> None:
+        if time.monotonic() > self._memory_at + MEMORY_S:
+            save_memory(model, self.folder / MEMORY)
+            self._memory_at = time.monotonic()
+        self.keep(steps=steps, progress=round(self.progress, 4))
+        self._kept_at = time.monotonic()
 
     def finish(self, model, steps: int) -> None:
         """Every run ends with a best version, also one without an exam late enough."""
@@ -158,6 +175,8 @@ class Budget:
             if self.on_best:
                 self.on_best(self.folder / "best.zip")
         self.describe(finished=False)
+        if self.keep:
+            self._keep(model, steps)
         laps = row["laps"]
         print(f"{row['minutes']:6.1f} min {steps:>10,} steps  clean {sum(lap['clean'] for lap in laps)}/{len(laps)}  "
               f"crash rate {row['crash_rate']:.0%}  pace {_pace(laps):.2f}x pole  "
@@ -284,6 +303,8 @@ def parse(arguments=None) -> argparse.Namespace:
     parser.add_argument("--start-from", type=Path, metavar="MODEL", help="best.zip or latest.zip of a run whose learner goes on in this one")
     parser.add_argument("--resume", metavar="NAME", help="go on with a run that was cut short; it keeps its own settings")
     parser.add_argument("--name", help="run folder name")
+    parser.add_argument("--keep-in", type=Path, metavar="FOLDER", help="a shared folder in which the run is kept every few minutes (keep.py), so that "
+                        "--resume goes on with it on any computer")
     args = parser.parse_args(arguments)
     if args.resume:
         return args
@@ -331,6 +352,8 @@ def parse(arguments=None) -> argparse.Namespace:
 def _settings(args: argparse.Namespace) -> tuple[argparse.Namespace, Path]:
     """The settings of a new run, whose folder is made here, or those of the one that goes on."""
     if args.resume:
+        if args.keep_in:
+            keep.take(args.resume, Path("runs"), args.keep_in, keep.myself(Path("runs")))
         folder = Path("runs") / args.resume
         if not (folder / "config.json").exists():
             raise SystemExit(f"there is no run {folder}")
@@ -339,7 +362,9 @@ def _settings(args: argparse.Namespace) -> tuple[argparse.Namespace, Path]:
         if is_finished(folder):
             raise SystemExit(f"{folder} has used up its time; build on it with --start-from {folder / 'best.zip'}")
         kept = json.loads((folder / "config.json").read_text())
-        return argparse.Namespace(**(vars(parse([])) | kept | {"resume": args.resume})), folder
+        return argparse.Namespace(**(vars(parse([])) | kept | {"resume": args.resume, "keep_in": args.keep_in})), folder
+    if args.keep_in and args.name and keep.note_of(args.name, args.keep_in):
+        raise SystemExit(f"{args.name} is already in {args.keep_in}; go on with --resume {args.name}")
     folder = Path("runs") / (args.name or f"{args.algo}_{args.tracks[0]}_{args.seed}")
     if folder.exists():
         raise SystemExit(f"{folder} already exists; choose another --name, or go on with --resume {folder.name}")
@@ -406,6 +431,15 @@ def main() -> None:
         budget.average = Average(model)
     if same_run:
         budget.load(saved["budget"])
+        remembered = load_memory(model, folder / MEMORY)
+        if remembered and hasattr(model, "refill"):
+            model.refill = 0
+        elif remembered and hasattr(model, "learning_starts"):
+            model.learning_starts = model.num_timesteps
+        with open(folder / "taken_over.jsonl", "a") as log:
+            log.write(json.dumps({"steps": saved["learner"]["steps"], "memory": remembered if any(hasattr(model, name) for name in ("replay", "replay_buffer", "_blocks")) else None}) + "\n")
+    if args.keep_in:
+        budget.keep = partial(keep.give, folder, args.keep_in, keep.myself(Path("runs")))
     if args.racing:
         first, last = args.grow
         budget.on_progress = lambda progress: env.grow(first + (last - first) * progress)
@@ -422,6 +456,9 @@ def main() -> None:
             train_parallel(model, env, budget)
         else:
             model.learn(FOREVER, callback=_callbacks(budget, args.upgraded), reset_num_timesteps=False)
+    except keep.Taken as problem:       # only one of two may go on, and the other one is ahead
+        env.close()
+        raise SystemExit(str(problem))
     except (Broken, ValueError, FloatingPointError) as problem:
         if not isinstance(problem, Broken):      # Torch refuses to draw from a distribution of numbers that are none, before `check` sees them
             try:
@@ -430,6 +467,8 @@ def main() -> None:
             except Broken as found:
                 problem = found
         give_up(folder, str(problem))
+        if budget.keep:
+            budget.keep(finished=True)
         env.close()
         raise SystemExit(f"{folder} stopped for good: {problem}")
     budget.finish(model, getattr(model, "steps", None) or model.num_timesteps)
@@ -437,6 +476,9 @@ def main() -> None:
         keep_model(model, folder, "latest")
     keep_learner(model, folder, "latest", budget=budget.state())
     budget.describe(finished=True)
+    if budget.keep:
+        budget.keep(finished=True, progress=1.0)
+    (folder / MEMORY).unlink(missing_ok=True)
     env.close()
 
 

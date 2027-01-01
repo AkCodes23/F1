@@ -3,6 +3,7 @@
     python -m f1sim.rl.course                                      everything, one run at a time
     python -m f1sim.rl.course --algos ppo --seeds 0 --stages drive   a part of it
     python -m f1sim.rl.course --trial                              first of all: is it better to look further ahead (--gamma)?
+    python -m f1sim.rl.course --keep-in /shared/runs --only drive_ppo_s1   one of many computers; start it again anywhere after a cut
     python -m f1sim.rl.course --list                               what is done and what is left
 
 Start it again at any time, after a crash, a restart of the computer or Ctrl+C: finished runs are left alone, and one that was
@@ -13,6 +14,7 @@ is a failed seed and is not tried again. When SAME_FAULT runs end for the same r
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from collections import Counter
@@ -22,6 +24,7 @@ from pathlib import Path
 
 from f1sim.race.cockpit import SEEN
 
+from . import keep
 from .algorithms import ALGORITHMS
 from .resume import learner_file
 from .store import is_finished, read_manifest, why_broken
@@ -40,7 +43,12 @@ SAME_FAULT = 2
 TRIAL_ALGOS, TRIAL_EVALUATIONS = ("fasttd3", "flashsac"), 5
 TRIAL = {"trial_near": 0.99, "trial_far": BUNDLE_GAMMA}     # what a reward one step later counts, for each arm
 
-TRIAL_STEPS = {"fasttd3": 20_000_000, "flashsac": 12_000_000}   # about what the graphics card of the course does in the minutes of a trial run [E]
+# Every run has as many steps of all cars together, so a slow machine gives the same driver as a quick one. Equal hours for every
+# algorithm, at its speed on a cloud machine with 4 processors [E]; the trial has its share of minutes of them.
+STEPS = {"ppo": 200_000_000, "apprentice": 140_000_000, "fasttd3": 58_000_000, "flashsac": 41_000_000, "sac": 57_000_000, "tqc": 36_000_000, "crossq": 4_000_000}
+TRIAL_SHARE = TUNING_MINUTES / FINAL_MINUTES
+# Without them, a learner on processors gives every large block of memory back and asks for it again: a third of its time.
+MEMORY_HABITS = {"MALLOC_MMAP_THRESHOLD_": "4000000000", "MALLOC_TRIM_THRESHOLD_": "8000000000", "MALLOC_TOP_PAD_": "500000000", "NUMBA_NUM_THREADS": "1"}
 
 
 @dataclass(frozen=True)
@@ -68,25 +76,25 @@ def name_of(stage: str, algo: str, seed: int) -> str:
     return f"{stage}_{algo}" + (f"_s{seed}" if seed else "")
 
 
-def arguments(k: int, algo: str, seed: int, more: list[str], runs: Path = RUNS) -> list[str] | None:
+def arguments(k: int, algo: str, seed: int, more: list[str], runs: Path = RUNS, by_clock: bool = False) -> list[str] | None:
     """For train.py; None if there is nothing to build on."""
     name = name_of(STAGES[k].name, algo, seed)
     if learner_file(runs / name, "latest").exists():
         return ["--resume", name]
     given = ["--algo", algo, "--seed", str(seed), "--name", name, "--stage", "final", "--evaluations", str(FINAL_EVALUATIONS),
-             *SAME, *STAGES[k].own, *OF_ALGO.get(algo, ()), *more]
+             *SAME, *STAGES[k].own, *OF_ALGO.get(algo, ()), *(() if by_clock else ("--steps", str(STEPS[algo]))), *more]
     if k == 0:
         return given
     before = runs / name_of(STAGES[k - 1].name, algo, seed)
     return [*given, "--start-from", str(before / "best.zip")] if is_finished(before) else None
 
 
-def trial_arguments(arm: str, algo: str, seed: int, by_steps: bool = False, runs: Path = RUNS) -> list[str]:
+def trial_arguments(arm: str, algo: str, seed: int, by_clock: bool = False, runs: Path = RUNS) -> list[str]:
     name = name_of(arm, algo, seed)
     if learner_file(runs / name, "latest").exists():
         return ["--resume", name]
     return ["--algo", algo, "--seed", str(seed), "--name", name, "--minutes", str(TUNING_MINUTES), "--evaluations", str(TRIAL_EVALUATIONS),
-            *SAME, *STAGES[0].own, "--gamma", str(TRIAL[arm]), *(("--steps", str(TRIAL_STEPS[algo])) if by_steps else ())]
+            *SAME, *STAGES[0].own, "--gamma", str(TRIAL[arm]), *(() if by_clock else ("--steps", str(round(TRIAL_SHARE * STEPS[algo]))))]
 
 
 def why_ended(name: str, runs: Path = RUNS) -> str:
@@ -96,12 +104,18 @@ def why_ended(name: str, runs: Path = RUNS) -> str:
     return why_broken(runs / name) or (lines[-1] if lines else "no reason given")
 
 
-def run(name: str, make, runs: Path = RUNS, call=subprocess.call) -> bool:
+def run(name: str, make, runs: Path = RUNS, call=subprocess.call, keep_in: Path | None = None) -> bool:
     """Train until the run is finished, at most TRIES times. `make()` gives the arguments, anew after every try."""
     for _ in range(TRIES):
         if reason := why_broken(runs / name):
             print(f"{name}: failed for good, {reason}", flush=True)
             return False
+        if keep_in:
+            try:
+                keep.take(name, runs, keep_in, keep.myself(runs))
+            except keep.Taken as somebody:
+                print(f"{name}: left to another computer, {somebody}", flush=True)
+                return False
         given = make()
         if given is None:
             print(f"{name}: left out, the stage before is not finished", flush=True)
@@ -113,7 +127,7 @@ def run(name: str, make, runs: Path = RUNS, call=subprocess.call) -> bool:
         print(f"{name}: {'goes on' if '--resume' in given else 'starts'}", flush=True)
         Path("out").mkdir(exist_ok=True)
         with open(Path("out") / f"{name}.log", "a") as log:
-            call([sys.executable, "-m", "f1sim.rl.train", *given], stdout=log, stderr=subprocess.STDOUT)
+            call([sys.executable, "-m", "f1sim.rl.train", *given, *(("--keep-in", str(keep_in)) if keep_in else ())], env=MEMORY_HABITS | os.environ, stdout=log, stderr=subprocess.STDOUT)
         if is_finished(folder):
             nothing = read_manifest(folder).get("learned") is False
             print(f"{name}: finished{', but it learned nothing: no version beats its start' if nothing else ''}", flush=True)
@@ -130,25 +144,28 @@ def main(argv=None) -> None:
     parser.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
     parser.add_argument("--gamma", type=float, help=f"give it to every run: {BUNDLE_GAMMA} once the trial has shown that it helps")
     parser.add_argument("--trial", action="store_true", help=f"{', '.join(TRIAL_ALGOS)} with each gamma, {TUNING_MINUTES} minutes a run, all of seed 0 first")
-    parser.add_argument("--by-steps", action="store_true", help="with --trial: so many steps for every run instead of minutes, for other computers")
+    parser.add_argument("--by-clock", action="store_true", help=f"{FINAL_MINUTES} minutes for every run instead of its number of steps, for one computer with a graphics card")
+    parser.add_argument("--keep-in", type=Path, metavar="FOLDER", help="a shared folder that holds all runs (keep.py): every computer starts from there and goes on with what another one left")
     parser.add_argument("--only", nargs="+", metavar="RUN", help="these runs of it, as --list names them, to share the work among computers")
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args(argv)
     more = ["--gamma", str(args.gamma)] if args.gamma else []
-    if args.by_steps and not args.trial:
-        parser.error("--by-steps belongs to --trial")
     if args.trial:
-        jobs = {name_of(arm, algo, seed): partial(trial_arguments, arm, algo, seed, args.by_steps) for seed in args.seeds for algo in TRIAL_ALGOS for arm in TRIAL}
+        jobs = {name_of(arm, algo, seed): partial(trial_arguments, arm, algo, seed, args.by_clock) for seed in args.seeds for algo in TRIAL_ALGOS for arm in TRIAL}
     else:
-        jobs = {name_of(stage, algo, seed): partial(arguments, known.index(stage), algo, seed, more)
+        jobs = {name_of(stage, algo, seed): partial(arguments, known.index(stage), algo, seed, more, RUNS, args.by_clock)
                 for stage in known if stage in args.stages for seed in args.seeds for algo in args.algos}
     if args.only:
         if unknown := set(args.only) - set(jobs):
             parser.error(f"no run called {', '.join(sorted(unknown))}")
         jobs = {name: jobs[name] for name in args.only}
+    if args.keep_in:        # what others have finished, and what the runs here build on
+        before = [name_of(STAGES[known.index(stage) - 1].name, algo, seed) for stage in args.stages if known.index(stage) for seed in args.seeds for algo in args.algos]
+        for name in {*jobs, *(() if args.trial else before)}:
+            if keep.note_of(name, args.keep_in).get("finished") and not is_finished(RUNS / name):
+                keep.take(name, RUNS, args.keep_in, None)
     left = {name: make for name, make in jobs.items() if not is_finished(RUNS / name)}
-    hours = len(left) * (TUNING_MINUTES if args.trial else FINAL_MINUTES) / 60
-    print(f"{len(jobs) - len(left)} of {len(jobs)} runs are finished; {len(left)} left, {hours:.0f} h of training plus the exams", flush=True)
+    print(f"{len(jobs) - len(left)} of {len(jobs)} runs are finished; {len(left)} left", flush=True)
     if args.list:
         print("\n".join(left))
         return
@@ -156,7 +173,7 @@ def main(argv=None) -> None:
         raise SystemExit("the car is not final, so the course does not start; see READY in course.py")
     failed, reasons = [], Counter()
     for name, make in left.items():
-        if run(name, make):
+        if run(name, make, keep_in=args.keep_in):
             continue
         failed.append(name)
         if make() is None:      # only left out, for want of the stage before

@@ -6,6 +6,8 @@
     config.json     the settings it was started with
     broken.json     why it stopped for good before its time was used up, if it did
     manifest.json   where it stands now: steps, minutes, lap times, finished or not
+    taken_over.jsonl  when it went on after a cut
+    memory.pt       its replay memory, with --keep-in until it is finished
     *_learner.pt    what learning goes on from, for each of the two models: resume.py
 """
 from __future__ import annotations
@@ -62,6 +64,12 @@ def why_broken(folder: Path) -> str | None:
     """The reason if this run stopped for good. It counts as a failed seed and is never tried again by itself."""
     path = Path(folder) / "broken.json"
     return json.loads(path.read_text())["reason"] if path.exists() else None
+
+
+def taken_over(folder: Path) -> list[dict]:
+    """Each time that the run went on after a cut: at which step, and whether its replay memory was there."""
+    path = Path(folder) / "taken_over.jsonl"
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
 
 def newest_model(folder: Path) -> Path | None:

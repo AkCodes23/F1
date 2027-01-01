@@ -312,7 +312,7 @@ def test_a_learner_that_broke_is_not_tried_again_and_two_faults_alike_stop_the_c
         (tmp_path / "runs" / calls[-1]).mkdir(parents=True)
         store.give_up(tmp_path / "runs" / calls[-1], "weights of the actor are not finite")
 
-    monkeypatch.setattr(course.run, "__defaults__", (course.RUNS, call))
+    monkeypatch.setattr(course.run, "__defaults__", (course.RUNS, call, None))
     with pytest.raises(SystemExit, match="2 runs ended with .weights of the actor"):
         course.main(["--stages", "drive"])
     assert calls == ["drive_apprentice", "drive_fasttd3"]
@@ -432,10 +432,10 @@ def test_a_budget_in_steps_does_not_look_at_the_clock(tmp_path, monkeypatch):
 
 
 def test_the_trial_can_be_shared_out_in_runs_of_equal_steps(capsys):
-    course.main(["--trial", "--by-steps", "--only", "trial_far_flashsac_s2", "--list"])
+    course.main(["--trial", "--only", "trial_far_flashsac_s2", "--list"])
     assert capsys.readouterr().out.splitlines()[1:] == ["trial_far_flashsac_s2"]
-    near, far = (train.parse(course.trial_arguments(arm, "flashsac", 2, True)) for arm in course.TRIAL)
-    assert near.steps == far.steps == course.TRIAL_STEPS["flashsac"] and near.gamma != far.gamma
+    near, far = (train.parse(course.trial_arguments(arm, "flashsac", 2)) for arm in course.TRIAL)
+    assert near.steps == far.steps == round(0.375 * course.STEPS["flashsac"]) and near.gamma != far.gamma
     with pytest.raises(SystemExit):
         course.main(["--trial", "--only", "nobody"])
 
