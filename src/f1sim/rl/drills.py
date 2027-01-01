@@ -243,6 +243,7 @@ class DrillExam:
                                                      racers=drill.racers, rivals=drill.rivals, extras=self._extras)
             field.attacks = False
             field.road, field.slots = Road(field), starting_grid(field.sim.tracks[0], drill.racers)
+            field.expert()      # in the usual air, before a day is drawn: for the air of that day it would work out new plans, which takes minutes
         return self._made[key]
 
     def _drill(self, luck: list[int], drill: Drill, act) -> dict:

@@ -14,7 +14,7 @@ pytest.importorskip("stable_baselines3")
 import torch
 from stable_baselines3 import PPO
 
-from f1sim.rl import course, drills, judge, store, train
+from f1sim.rl import course, drills, judge, rules, store, train
 from f1sim.rl.algorithms import SWITCH_LOG_STD, build
 from f1sim.rl.average import Average, driver_net
 from f1sim.rl.drills import DRILLS, DrillExam
@@ -26,6 +26,7 @@ from f1sim.rl.racing import RACERS, RacingEpisodes
 from f1sim.rl.racing_env import RacingVecEnv
 from f1sim.rl.resume import keep_learner, learner_file, load_learner, read_learner
 from f1sim.sim.dynamics import COND
+from f1sim.sim.hands import in_this_air
 
 CAR = "f1-2025-calibrated"
 
@@ -419,6 +420,19 @@ def test_a_car_with_less_grip_is_felt_but_not_left_behind_for_the_next_drill():
     assert found["little grip"]["metres"] < found["much grip"]["metres"] and found["little grip"]["lost"] <= 0.25
     field = exam._made[("Spielberg", 8, 1, 0)]
     assert (field._grip_scale == 1).all() and (field.sim.cond[:, COND["grip_front"]] == 1).all()
+
+
+def test_a_drill_plans_for_the_usual_air_whatever_day_it_is(monkeypatch):
+    """Else the rule driver would follow another plan after another drill, and a new one takes minutes to work out."""
+    exam, planned = DrillExam(["Spielberg"], starts=4, drills=("side by side",), extras=("aware", "weather")), []
+    real = rules.plan_for
+    monkeypatch.setattr(rules, "plan_for", lambda name, car, *more: planned.append(car) or real(name, car, *more))
+    field = exam._field(0, DRILLS["side by side"])
+    usual = in_this_air(field.sim, rules.LINE_AIR_STEP)
+    assert planned and set(planned) == {usual}
+    planned.clear()
+    exam.measure(lambda obs: np.zeros((len(obs), 2)))
+    assert not planned, "nothing is planned while an exam runs"
 
 
 def test_a_budget_in_steps_does_not_look_at_the_clock(tmp_path, monkeypatch):

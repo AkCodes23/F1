@@ -15,6 +15,7 @@ import os
 import time
 from collections import defaultdict
 from dataclasses import replace
+from pathlib import Path
 
 import torch
 from stable_baselines3.common.callbacks import BaseCallback
@@ -153,13 +154,16 @@ def _weights(nets) -> torch.Tensor:
     return torch.cat([p.detach().flatten().cpu().double() for net in nets for p in net.parameters()])
 
 
-def exam_times(tracks: list[str], car: str, processes: int) -> dict[str, float]:
-    """Seconds of the exams, with the rule driver, whose laps are complete as those of a good driver. The first use also builds them."""
+def exam_times(tracks: list[str], car: str, processes: int, skills: tuple[str, ...] = ("attack",), extras: tuple[str, ...] = (),
+               driver: Path | None = None) -> dict[str, float]:
+    """Seconds of the exams. `driver`: a saved model; without one the rule driver, whose laps are complete as those of a good driver.
+    The first use also builds them."""
+    from .driver import plain as plain_driver
     from .drills import Part as Final
     from .evaluate import RACE_REPORT_STARTS
     from .workers import Part, Workers, split
 
-    parts, taken = split(tracks, processes), {}
+    parts, taken, path = split(tracks, processes), {}, driver and plain_driver(driver)
 
     def ask(workers, name: str, what: str, given: tuple) -> None:
         began = time.perf_counter()
@@ -167,15 +171,15 @@ def exam_times(tracks: list[str], car: str, processes: int) -> dict[str, float]:
         taken[name] = time.perf_counter() - began
 
     cars = 4        # of every circuit; they only wait here
-    workers = Workers(Part, [(first, names, len(tracks), cars, car, 0, True, {}) for first, names in parts])
+    workers = Workers(Part, [(first, names, len(tracks), cars, car, 0, skills, {"extras": extras}) for first, names in parts])
     try:
         for name, seed in (("first one", None), ("each one", None), ("second look", 1)):
-            ask(workers, name, "measure", (None, seed))
+            ask(workers, name, "measure", (path, seed))
     finally:
         workers.close()
-    workers = Workers(Final, [(first, names, {"circuits": len(tracks), "car": car}, RACE_REPORT_STARTS) for first, names in parts])
+    workers = Workers(Final, [(first, names, {"circuits": len(tracks), "car": car, "extras": extras}, RACE_REPORT_STARTS) for first, names in parts])
     try:
-        ask(workers, "final exam with all drills", "both", (None,))
+        ask(workers, "final exam with all drills", "both", (path,))
     finally:
         workers.close()
     return taken
@@ -196,10 +200,13 @@ def main() -> None:
     parser.add_argument("--half", choices=["on", "off"], help="16-bit networks for FastTD3 and FlashSAC, by themselves")
     parser.add_argument("--recorded", choices=["on", "off"], default="on", help="learning steps as one piece of work (recorded.py)")
     parser.add_argument("--check", action="store_true", help="whether recorded learning steps end with the weights of plain ones")
-    parser.add_argument("--exams", action="store_true", help="time the exams instead, with the attack drill in those during training")
+    parser.add_argument("--exams", action="store_true", help="time the exams instead, with the drills of --skills in those during training")
+    parser.add_argument("--skills", nargs="*", default=["attack"], metavar="DRILL", help="with --exams; none for those of the first stage")
+    parser.add_argument("--driver", type=Path, metavar="MODEL", help="with --exams: who takes them, instead of the rule driver")
     args = parser.parse_args()
     if args.course:
         args.tracks = list(RACING_MANY_CIRCUITS)
+    extras = tuple(sorted(SEEN)) if args.course else ()
     torch.set_num_threads(args.threads)
     gpu = torch.cuda.get_device_name() if torch.cuda.is_available() else "no graphics card"
     print(f"{os.cpu_count()} processors, {gpu}, torch {torch.__version__}, {len(args.tracks)} circuits", flush=True)
@@ -210,7 +217,7 @@ def main() -> None:
         return
     if args.exams:
         for processes in args.processes:
-            found = exam_times(args.tracks, args.car, processes)
+            found = exam_times(args.tracks, args.car, processes, tuple(args.skills), extras, args.driver)
             print(f"{processes} processes  " + "  ".join(f"{name} {seconds:.1f} s" for name, seconds in found.items()), flush=True)
         return
     for algo, processes, cars in itertools.product(args.algos, args.processes, args.cars or [None]):
@@ -218,7 +225,7 @@ def main() -> None:
         for device in args.device or [usual]:
             found = measure(algo, args.tracks, args.car, device, processes, cars, args.seconds, args.plain,
                             None if args.half is None else args.half == "on", recorded=args.recorded == "on",
-                            extras=tuple(sorted(SEEN)) if args.course else ())
+                            extras=extras)
             parts = "  ".join(f"{name} {value:.1f}" for name, value in found.items() if name not in ("steps_per_s", "ms_per_step", "gb", "cars"))
             print(f"{algo:11}{device:5} {processes} processes {found['cars']:>5} cars{found['steps_per_s']:>10,.0f} steps/s "
                   f"{found['ms_per_step']:7.1f} ms a step, {found['gb']:.1f} GB of the graphics card: {parts}", flush=True)
