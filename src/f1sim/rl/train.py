@@ -51,13 +51,16 @@ STAGES = {"tuning": TUNING_MINUTES, "final": FINAL_MINUTES}
 class Budget:
     """Evaluates at a fixed time interval and stops when the time is used up."""
 
-    KEPT = ("trained", "next_at", "best", "at_start", "latest_row", "best_row", "_marks_left", "_told", "early")
+    KEPT = ("trained", "next_at", "best", "at_start", "latest_row", "best_row", "_marks_left", "_told", "early", "_from_step")
 
     def __init__(self, folder: Path, tracks: list[str], car: str, minutes: float, evaluations: int, exam=None,
-                 step_marks: tuple[int, ...] | None = None, most_contacts: float | None = None, first_best: float = 0.0):
+                 step_marks: tuple[int, ...] | None = None, most_contacts: float | None = None, first_best: float = 0.0,
+                 all_steps: int | None = None):
         """`exam.measure_file(path)` gives laps and crash rate of a saved model; by default those of a car alone, see evaluate.py.
         `step_marks`: also evaluates at these steps. By default only cars alone: in races they fall within the first seconds.
-        `most_contacts`: see score_of. `first_best`: share of the time before which a version is examined but never the best."""
+        `most_contacts`: see score_of. `first_best`: share of the time before which a version is examined but never the best.
+        `all_steps`: the budget is so many steps of all cars together, whatever time they take; the minutes that are written down are then
+        shares of it. For computers that differ, and to compare settings that must not profit from a quicker machine."""
         if not 0 < minutes <= FINAL_MINUTES:
             raise ValueError(f"every algorithm trains for at most {FINAL_MINUTES} minutes")
         self.folder, self.tracks, self.car, self.exam = folder, tracks, car, exam
@@ -68,6 +71,7 @@ class Budget:
         self.most_contacts, self.early = most_contacts, FOREVER     # `early`: seconds after which there is one more exam
         self.average = None     # an Average (average.py), if the mean of the latest versions is to be the driver
         self.latest_row = self.best_row = None
+        self.all_steps, self._from_step = all_steps, None
         self._tick, self._told = None, 0.0
         self.on_progress = None  # called with the share of the time that is used up, after every hundredth
         self.on_best = None     # called with the file of each new best version
@@ -104,7 +108,11 @@ class Budget:
     def __call__(self, model, steps: int) -> bool:
         """Call after every simulation step. False once the time is used up."""
         now = time.perf_counter()
-        self.trained += now - (self._tick or now)
+        if self.all_steps:
+            self._from_step = steps if self._from_step is None else self._from_step
+            self.trained = self.budget * (steps - self._from_step) / self.all_steps
+        else:
+            self.trained += now - (self._tick or now)
         if self.average:
             self.average.follow(self.progress)
         hit_time = self.trained >= self.next_at
@@ -242,6 +250,7 @@ def parse(arguments=None) -> argparse.Namespace:
     parser.add_argument("--extras", nargs="*", default=[], choices=[*SEEN, "past"],
                         help="with --racing: rain and wind, battery and brake balance, flags, older versions as rivals")
     parser.add_argument("--minutes", type=float, help=f"for trying things out; at most and by default {FINAL_MINUTES}")
+    parser.add_argument("--steps", type=int, help="stop after so many steps of all cars together instead of by the clock; the minutes only share them out")
     parser.add_argument("--stage", choices=list(STAGES), help="a part of the comparison; fixes the minutes")
     parser.add_argument("--variant", default="default", help="settings to use, see VARIANTS in algorithms.py")
     parser.add_argument("--evaluations", type=int, default=15)
@@ -285,6 +294,8 @@ def parse(arguments=None) -> argparse.Namespace:
     args.minutes = STAGES[args.stage or "final"] if args.minutes is None else args.minutes
     if not 0 < args.minutes <= FINAL_MINUTES:
         parser.error(f"every algorithm trains for at most {FINAL_MINUTES} minutes")
+    if args.steps is not None and args.steps <= 0:
+        parser.error("--steps must be above 0")
     if args.variant not in VARIANTS[args.algo]:
         parser.error(f"{args.algo} has these variants: {', '.join(VARIANTS[args.algo])}")
     if args.extras and not args.racing:
@@ -384,7 +395,7 @@ def main() -> None:
     else:
         env, exam = F1VecEnv(args.tracks, args.cars, args.car, seed, randomise=args.randomise), None
     budget = Budget(folder, args.tracks, args.car, args.minutes, args.evaluations, exam, most_contacts=args.most_contacts,
-                    first_best=FIRST_BEST if args.steady else 0.0)
+                    first_best=FIRST_BEST if args.steady else 0.0, all_steps=args.steps)
     if saved and not same_run:
         budget.early = EARLY_S
     model = build(args.algo, env, args.seed, budget.decayed if args.decay else float, args.device, args.variant, args.upgraded,

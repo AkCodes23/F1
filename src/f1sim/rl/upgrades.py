@@ -4,9 +4,9 @@ Every algorithm gets the same kinds of change, so the comparison stays even:
 - Inputs normalised by their running mean and spread, inside the network, so a saved driver needs nothing else.
   FastTD3 and FlashSAC had this already; PPO, Apprentice, SAC and TQC did not.
 - Critics without any normalisation get layer normalisation after every hidden layer: SAC, TQC and FastTD3.
-  FlashSAC's critic is normalised throughout already. (Ball et al. 2023, RLPD; Nauman et al. 2024,
+  The critics of FlashSAC and CrossQ are normalised throughout already. (Ball et al. 2023, RLPD; Nauman et al. 2024,
   "Overestimation, Overfitting, and Plasticity in Actor-Critic"; Seo et al. 2025, FastSAC.)
-- Off-policy learners use 3-step returns (SAC, TQC, FastTD3, FlashSAC). PPO and the Apprentice already look many
+- Off-policy learners use 3-step returns (SAC, TQC, CrossQ, FastTD3, FlashSAC). PPO and the Apprentice already look many
   steps ahead through their advantage estimate (GAE, lambda 0.95).
 - On request, an input counts as spread out by at least LEAST_SPREAD (part of `--bundle`).
 Without `--upgraded`, every result is bit-identical to before.
@@ -116,7 +116,7 @@ def stable_baselines_changes(algo: str, gamma: float, least_spread: float = 0.0)
     """Arguments for an upgraded Stable-Baselines3 model; the policy class goes in place of "MlpPolicy"."""
     change: dict = {"policy": POLICIES.get(algo, "MlpPolicy"), "features_extractor_class": RunningNorm,
                     "features_extractor_kwargs": {"least_spread": least_spread}}
-    if algo in POLICIES:
+    if algo in (*POLICIES, "crossq"):    # whose critics are normalised already, as FlashSAC's
         change |= {"replay_buffer_class": NStepReplayBuffer, "replay_buffer_kwargs": {"n_steps": N_STEP, "gamma": gamma}}
     return change
 

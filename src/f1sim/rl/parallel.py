@@ -92,9 +92,11 @@ class ParallelAgent:
         self._parts: dict[str, Recorded] = {}
         self.refill = 0          # steps of every car to gather before learning goes on, for a learner that was loaded
 
+    _whole = False      # while it answers as the finished driver
+
     def _halved(self):
         """Runs what is inside in 16-bit floats where that is quicker and safe (matrix products), if the settings say so."""
-        return torch.autocast(self.device.type, torch.bfloat16, enabled=self.settings.half, cache_enabled=False)
+        return torch.autocast(self.device.type, torch.bfloat16, enabled=self.settings.half and not self._whole, cache_enabled=False)
 
     def _fused(self) -> dict:
         """One operation for all weights together, on a graphics card."""
@@ -139,9 +141,16 @@ class ParallelAgent:
             torch._foreach_lerp_(list(self.target.parameters()), list(self.critic.parameters()), self.settings.tau)
 
     def predict(self, obs, deterministic: bool = True):
-        with torch.no_grad():
-            action = self._mean_action(torch.as_tensor(obs, dtype=torch.float32, device=self.device))
-        return action.cpu().numpy(), None
+        self._whole = True      # the driver that is saved has no 16-bit floats either
+        try:
+            action = self._answer(obs)
+        finally:
+            self._whole = False
+        return action, None
+
+    @torch.no_grad()
+    def _answer(self, obs) -> np.ndarray:
+        return self._mean_action(torch.as_tensor(obs, dtype=torch.float32, device=self.device)).cpu().numpy()
 
     def save(self, path) -> None:
         path = Path(path)
@@ -230,7 +239,11 @@ class _Norm(nn.Module):
     def forward(self, x: Tensor, training: bool) -> Tensor:
         mean, var = self.mean, self.var
         if training:
-            var, mean = torch.var_mean(x, dim=1, correction=0, keepdim=True)
+            if x.device.type == "cpu":      # var_mean takes several times as long there
+                mean = x.mean(1, keepdim=True)
+                var = (x - mean).square().mean(1, keepdim=True)
+            else:
+                var, mean = torch.var_mean(x, dim=1, correction=0, keepdim=True)
             with torch.no_grad():
                 self.mean.lerp_(mean, self.momentum)
                 self.var.lerp_(var * x.shape[1] / (x.shape[1] - 1), self.momentum)

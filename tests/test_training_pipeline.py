@@ -419,3 +419,31 @@ def test_a_car_with_less_grip_is_felt_but_not_left_behind_for_the_next_drill():
     assert found["little grip"]["metres"] < found["much grip"]["metres"] and found["little grip"]["lost"] <= 0.25
     field = exam._made[("Spielberg", 8, 1, 0)]
     assert (field._grip_scale == 1).all() and (field.sim.cond[:, COND["grip_front"]] == 1).all()
+
+
+def test_a_budget_in_steps_does_not_look_at_the_clock(tmp_path, monkeypatch):
+    budget = train.Budget(tmp_path, ["Spielberg"], "f1-2025-calibrated", 15, 5, step_marks=(), all_steps=1000)
+    looked = []
+    budget._evaluate = lambda model, steps: looked.append(steps)
+    monkeypatch.setattr(train, "check", lambda model: None)
+    at = [steps for steps in range(100, 1300, 50) if not budget(None, steps)]      # it begins with step 100, as a learner of Stable-Baselines3 does
+    assert at[0] == 1100 and looked[:5] == [100, 300, 500, 700, 900]
+    assert budget.state()["_from_step"] == 100
+
+
+def test_the_trial_can_be_shared_out_in_runs_of_equal_steps(capsys):
+    course.main(["--trial", "--by-steps", "--only", "trial_far_flashsac_s2", "--list"])
+    assert capsys.readouterr().out.splitlines()[1:] == ["trial_far_flashsac_s2"]
+    near, far = (train.parse(course.trial_arguments(arm, "flashsac", 2, True)) for arm in course.TRIAL)
+    assert near.steps == far.steps == course.TRIAL_STEPS["flashsac"] and near.gamma != far.gamma
+    with pytest.raises(SystemExit):
+        course.main(["--trial", "--only", "nobody"])
+
+
+def test_the_quicker_variance_on_a_processor_is_the_same():
+    from f1sim.rl.parallel import _Norm
+    x = torch.randn(2, 500, 7) * 3 + 5
+    norm = _Norm(2, 7)
+    out = norm(x, True)
+    var, mean = torch.var_mean(x, dim=1, correction=0, keepdim=True)
+    assert torch.allclose(out, (x - mean) * torch.rsqrt(var + 1e-5), atol=1e-4)

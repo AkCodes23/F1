@@ -65,6 +65,15 @@ PEDALS = 2            # steering and pedals; further actions are switches (race/
 SWITCH_LOG_STD = -1.49    # 14% of the tries of a switch leave the middle third. FastTD3 does that by itself; PPO tried half, the Apprentice 1%
 
 
+def _has_matrix_units() -> bool:
+    """Whether the processor multiplies matrices of 16-bit floats by itself (AMX)."""
+    try:
+        with open("/proc/cpuinfo") as file:
+            return "amx_bf16" in file.read()
+    except OSError:
+        return False
+
+
 def _records(device: str) -> bool:
     """On a graphics card, learning steps are one piece of work (recorded.py), unless F1SIM_RECORDED=0 turns that off."""
     return str(device).startswith("cuda") and os.environ.get("F1SIM_RECORDED", "1") != "0"
@@ -79,8 +88,6 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
     `least_spread`: with `upgraded`, an input counts as spread out at least this much.
     `keep_lessons`: see apprentice.py."""
     cls, change = model_class(algo), dict(VARIANTS[algo][variant])
-    if upgraded and algo == "crossq":
-        raise ValueError("CrossQ was dropped before the upgrades and has none")
     if algo in ("flashsac", "fasttd3"):
         torch.manual_seed(seed)
         from .upgrades import parallel_changes
@@ -92,7 +99,8 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
         if steady:
             settings = replace(settings, final_rate_share=FINAL_RATE_SHARE)
         settings = replace(settings, recorded=_records(device))
-        if algo == "fasttd3" and str(device).startswith("cuda"):    # 9% faster there; FlashSAC gained 2%, no more than the noise
+        # 9% faster for FastTD3 on a graphics card, 2% for FlashSAC, no more than the noise. Processors with matrix units need less than half the time.
+        if algo == "fasttd3" and str(device).startswith("cuda") or str(device) == "cpu" and _has_matrix_units():
             settings = replace(settings, half=True)
         if "batch" in change:
             change["batch"] = int(settings.batch * change["batch"])
@@ -123,5 +131,5 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
     if algo == "crossq":  # its default critics (1024 wide) managed only 8 updates a second on this computer
         if not change.pop("normalise", True):
             from sb3_contrib import CrossQ as cls
-        return cls("MlpPolicy", policy_kwargs=shape, **{**SHARED, "gamma": gamma, **change}, **common)
+        return cls(policy, policy_kwargs=shape, **{**SHARED, "gamma": gamma, **change}, **common)
     return cls(policy, tau=0.005, policy_kwargs=shape, **{**ON_GPU, "gamma": gamma, **change}, **common)

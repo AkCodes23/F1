@@ -34,7 +34,7 @@ class Apprentice(QuickPPO):
         super().__init__(*args, **kwargs)
 
     def learn(self, total_timesteps, callback=None, reset_num_timesteps=False, **kwargs):
-        self._budget = callback.budget
+        self._budget = getattr(callback, "budget", None)     # none when only the speed is measured
         if not self.taught and not self.teach(callback.budget):
             return self
         return super().learn(total_timesteps, callback, reset_num_timesteps=False, **kwargs)
@@ -75,7 +75,7 @@ class Apprentice(QuickPPO):
         return [*super()._excluded_save_params(), "_blocks", "_budget"]
 
     def _lesson(self) -> tuple[torch.Tensor, ...]:
-        if not self._blocks:
+        if not self._blocks or self._budget is None:
             return ()
         weight = self.keep_lessons * max(1 - (self._budget.progress - self.lesson_share) / (0.5 - self.lesson_share), 0.0)
         if not weight:

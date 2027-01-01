@@ -15,7 +15,7 @@ from f1sim.rl.algorithms import build
 from f1sim.rl.env import F1VecEnv
 from f1sim.rl.parallel import AGENTS, Settings
 from f1sim.rl.replay import Replay
-from f1sim.rl.upgrades import RunningNorm, track_inputs
+from f1sim.rl.upgrades import N_STEP, RunningNorm, track_inputs
 
 
 def _filled(n_step: int, rewards, terminated, truncated) -> Replay:
@@ -120,9 +120,10 @@ def test_settings_refuse_a_return_longer_than_the_memory():
         Settings(buffer_steps=3, n_step=3)
 
 
-def test_crossq_has_no_upgrades():
-    with pytest.raises(ValueError, match="CrossQ"):
-        build("crossq", F1VecEnv(["Spielberg"], 4), 0, float, "cpu", upgraded=True)
+def test_crossq_scales_its_inputs_and_looks_three_steps_ahead():
+    model = build("crossq", F1VecEnv(["Spielberg"], 4), 0, float, "cpu", upgraded=True, gamma=0.995)
+    assert isinstance(model.actor.features_extractor, RunningNorm) and model.replay_buffer.n_steps == N_STEP
+    assert model.replay_buffer.gamma == 0.995
 
 
 @pytest.mark.parametrize("name", sorted(AGENTS))
@@ -140,7 +141,7 @@ def test_upgraded_parallel_learners_still_solve_a_one_step_task(name):
     assert np.abs(agent.predict(obs)[0] - obs).mean() < 0.15
 
 
-@pytest.mark.parametrize("algo", ["ppo", "sac", "tqc", "apprentice", "fasttd3", "flashsac"])
+@pytest.mark.parametrize("algo", ["ppo", "sac", "tqc", "crossq", "apprentice", "fasttd3", "flashsac"])
 def test_every_upgraded_algorithm_trains_saves_and_drives(algo, tmp_path, monkeypatch):
     # arrange
     monkeypatch.chdir(tmp_path)

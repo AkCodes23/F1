@@ -22,6 +22,7 @@ from pathlib import Path
 
 from f1sim.race.cockpit import SEEN
 
+from .algorithms import ALGORITHMS
 from .resume import learner_file
 from .store import is_finished, read_manifest, why_broken
 from .train import BUNDLE_GAMMA, FINAL_MINUTES, TUNING_MINUTES
@@ -38,6 +39,8 @@ TRIES = 2       # of one run, before the course goes on without it
 SAME_FAULT = 2
 TRIAL_ALGOS, TRIAL_EVALUATIONS = ("fasttd3", "flashsac"), 5
 TRIAL = {"trial_near": 0.99, "trial_far": BUNDLE_GAMMA}     # what a reward one step later counts, for each arm
+
+TRIAL_STEPS = {"fasttd3": 20_000_000, "flashsac": 12_000_000}   # about what the graphics card of the course does in the minutes of a trial run [E]
 
 
 @dataclass(frozen=True)
@@ -77,12 +80,12 @@ def arguments(k: int, algo: str, seed: int, more: list[str], runs: Path = RUNS) 
     return [*given, "--start-from", str(before / "best.zip")] if is_finished(before) else None
 
 
-def trial_arguments(arm: str, algo: str, seed: int, runs: Path = RUNS) -> list[str]:
+def trial_arguments(arm: str, algo: str, seed: int, by_steps: bool = False, runs: Path = RUNS) -> list[str]:
     name = name_of(arm, algo, seed)
     if learner_file(runs / name, "latest").exists():
         return ["--resume", name]
     return ["--algo", algo, "--seed", str(seed), "--name", name, "--minutes", str(TUNING_MINUTES), "--evaluations", str(TRIAL_EVALUATIONS),
-            *SAME, *STAGES[0].own, "--gamma", str(TRIAL[arm])]
+            *SAME, *STAGES[0].own, "--gamma", str(TRIAL[arm]), *(("--steps", str(TRIAL_STEPS[algo])) if by_steps else ())]
 
 
 def why_ended(name: str, runs: Path = RUNS) -> str:
@@ -122,18 +125,26 @@ def main(argv=None) -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     known = [stage.name for stage in STAGES]
     parser.add_argument("--stages", nargs="+", choices=known, default=known)
-    parser.add_argument("--algos", nargs="+", choices=ALGOS, default=list(ALGOS))
+    parser.add_argument("--algos", nargs="+", choices=list(ALGORITHMS), default=list(ALGOS), help="default: %(default)s; the others can go through it as well")
     parser.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
     parser.add_argument("--gamma", type=float, help=f"give it to every run: {BUNDLE_GAMMA} once the trial has shown that it helps")
     parser.add_argument("--trial", action="store_true", help=f"{', '.join(TRIAL_ALGOS)} with each gamma, {TUNING_MINUTES} minutes a run, all of seed 0 first")
+    parser.add_argument("--by-steps", action="store_true", help="with --trial: so many steps for every run instead of minutes, for other computers")
+    parser.add_argument("--only", nargs="+", metavar="RUN", help="these runs of it, as --list names them, to share the work among computers")
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args(argv)
     more = ["--gamma", str(args.gamma)] if args.gamma else []
+    if args.by_steps and not args.trial:
+        parser.error("--by-steps belongs to --trial")
     if args.trial:
-        jobs = {name_of(arm, algo, seed): partial(trial_arguments, arm, algo, seed) for seed in args.seeds for algo in TRIAL_ALGOS for arm in TRIAL}
+        jobs = {name_of(arm, algo, seed): partial(trial_arguments, arm, algo, seed, args.by_steps) for seed in args.seeds for algo in TRIAL_ALGOS for arm in TRIAL}
     else:
         jobs = {name_of(stage, algo, seed): partial(arguments, known.index(stage), algo, seed, more)
                 for stage in known if stage in args.stages for seed in args.seeds for algo in args.algos}
+    if args.only:
+        if unknown := set(args.only) - set(jobs):
+            parser.error(f"no run called {', '.join(sorted(unknown))}")
+        jobs = {name: jobs[name] for name in args.only}
     left = {name: make for name, make in jobs.items() if not is_finished(RUNS / name)}
     hours = len(left) * (TUNING_MINUTES if args.trial else FINAL_MINUTES) / 60
     print(f"{len(jobs) - len(left)} of {len(jobs)} runs are finished; {len(left)} left, {hours:.0f} h of training plus the exams", flush=True)
