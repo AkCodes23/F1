@@ -381,7 +381,7 @@ class RaceDrivers(PathChoice):
             if self._battery is not None and ahead[o] > YIELDS_M and not self._stranded[o]:
                 if gap < 0 and not now and self._joins(c, o, YIELD_S):   # half a car behind and nowhere to go: the one behind lifts
                     most = min(most, KEEP_SPEED * (sim.v[o] - YIELD_MPS - v))
-                later = later or path == LINE and gap >= 0 and self._joins(c, o, JOIN_S)
+                later = later or path == LINE and gap >= 0 and not self._lets_by(o) and self._joins(c, o, JOIN_S)
             if ahead[o] <= 0 or not now and (gap < 0 or not later):
                 continue
             if self._stranded[o]:
@@ -423,6 +423,10 @@ class RaceDrivers(PathChoice):
         places, beside = sim.s[o] + np.linspace(0.2, seconds, 6) * max(sim.v[o], 5.0), self.expert.aside[0]
         apart = self.paths.lateral(path[o], places) - self.paths.lateral(path[c], places)
         return bool((np.abs(apart + (beside[o] - beside[c] if seconds == YIELD_S else 0.0)) < IN_WAY_M).any())
+
+    def _lets_by(self, o: int) -> bool:
+        """Whether car o has left the line for a faster one: it stays there until that one is past, so its way back does not count."""
+        return False
 
     def _queues(self, o: int) -> bool:
         """Whether car o has another one close in front: it may then be much slower in a corner than its plan, and those behind it leave more room."""

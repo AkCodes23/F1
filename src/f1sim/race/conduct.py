@@ -17,7 +17,7 @@ from f1sim.sim.team_cars import TeamCars
 from .control import ObedientDrivers, RaceControl
 from .form import Form
 from .giving_way import GivingWay
-from .paths import LEFT, RIGHT
+from .paths import LEFT, LINE, RIGHT
 from .pedal_feel import PedalFeel
 from .radio import Radio
 from .starts import Starts
@@ -90,6 +90,9 @@ class RacingDrivers(ObedientDrivers):
     def making_way(self) -> np.ndarray:
         """Cars that leave the racing line for a faster one now."""
         return self.way.wanted if self.way else self._nobody
+
+    def _lets_by(self, o: int) -> bool:
+        return self.way is not None and self.way.wanted[o] and self.way.side[o] != LINE
 
     def _wanted(self, c: int, others: np.ndarray, ahead: np.ndarray) -> int:
         self._seen_by_c = ahead
