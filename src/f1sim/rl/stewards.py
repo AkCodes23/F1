@@ -22,9 +22,13 @@ CHANGES_PLACE_S = 5.0                   # a difference in penalties from which t
 
 class Stewards:
     def __init__(self, field):
-        self._field, self._told, n = field, field.aware.told, field.sim.n_cars
+        self._field, n = field, field.sim.n_cars
         self._struck, self._pushed, self._off = np.full(n, np.inf), np.full(n, np.inf), np.zeros(n, dtype=bool)     # s since
         self._punished = np.zeros(n, dtype=bool)        # for the contact that goes on
+
+    @property
+    def _told(self):
+        return self._field.aware.told
 
     def begin(self, c: int) -> None:
         """Car c starts a run, somewhere in a race that has gone on for a while."""
