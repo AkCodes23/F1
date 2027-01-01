@@ -165,7 +165,7 @@ uv run f1sim-evaluate runs/racing_many_ppo/best.zip --drills
 | `--extras aware` | 83 more inputs and the kinds of start described above. |
 
 
-**Without a graphics card.** On processors that multiply matrices of 16-bit floats (AMX), FastTD3 and FlashSAC use that by themselves: with 12 circuits on 4 processors they went from about 890 and 880 to 2,670 and 1,900 steps a second. The driver that is saved and examined always answers in full precision. On Linux, set `MALLOC_MMAP_THRESHOLD_=4000000000 MALLOC_TRIM_THRESHOLD_=8000000000 MALLOC_TOP_PAD_=500000000`, or large blocks of memory go back to the system and are asked for again at every step; the course sets them for its runs.
+**Without a graphics card.** On processors that multiply matrices of 16-bit floats (AMX), PPO, Apprentice, FastTD3, FlashSAC and CrossQ use that by themselves. With 12 circuits on 4 such processors, steps a second: PPO 11,300, Apprentice 11,900, CrossQ 5,200, SAC 3,800, FlashSAC 3,750, FastTD3 3,650, TQC 3,500. Without these units FastTD3 and FlashSAC take two to three times as long. The driver that is saved and examined always answers in full precision. On Linux, set `MALLOC_MMAP_THRESHOLD_=4000000000 MALLOC_TRIM_THRESHOLD_=8000000000 MALLOC_TOP_PAD_=500000000`, or large blocks of memory go back to the system and are asked for again at every step; the course sets them for its runs.
 
 ## Saved run directory layout
 

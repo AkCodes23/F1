@@ -43,9 +43,9 @@ SAME_FAULT = 2
 TRIAL_ALGOS, TRIAL_EVALUATIONS = ("fasttd3", "flashsac"), 5
 TRIAL = {"trial_near": 0.99, "trial_far": BUNDLE_GAMMA}     # what a reward one step later counts, for each arm
 
-# Every run has as many steps of all cars together, so a slow machine gives the same driver as a quick one. Equal hours for every
-# algorithm, at its speed on a cloud machine with 4 processors [E]; the trial has its share of minutes of them.
-STEPS = {"ppo": 200_000_000, "apprentice": 140_000_000, "fasttd3": 58_000_000, "flashsac": 41_000_000, "sac": 57_000_000, "tqc": 36_000_000, "crossq": 4_000_000}
+# Every run has as many steps of all cars together, so a slow machine gives the same driver as a quick one. About 6 hours for every
+# algorithm at its speed on 4 processors with matrix units, 12 circuits, 2027-01-01 (speed --course); a trial run has the share of its minutes.
+STEPS = {"ppo": 240_000_000, "apprentice": 220_000_000, "fasttd3": 78_000_000, "flashsac": 80_000_000, "sac": 82_000_000, "tqc": 76_000_000, "crossq": 112_000_000}
 TRIAL_SHARE = TUNING_MINUTES / FINAL_MINUTES
 # Without them, a learner on processors gives every large block of memory back and asks for it again: a third of its time.
 MEMORY_HABITS = {"MALLOC_MMAP_THRESHOLD_": "4000000000", "MALLOC_TRIM_THRESHOLD_": "8000000000", "MALLOC_TOP_PAD_": "500000000", "NUMBA_NUM_THREADS": "1"}
