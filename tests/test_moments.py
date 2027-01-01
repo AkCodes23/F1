@@ -9,6 +9,7 @@ pytest.importorskip("stable_baselines3")
 from f1sim.car.race_car import CORRECTED
 from f1sim.rl import course, moments, tales, train
 from f1sim.rl.drills import DrillExam
+from f1sim.rl.extras import WRECK_M, WRECK_SHARE
 from f1sim.rl.racing import RACERS, RacingEpisodes, RacingFields, wrapped
 from f1sim.rl.racing_env import RacingVecEnv
 
@@ -49,7 +50,7 @@ def test_races_can_begin_with_it_and_go_on(name):
     assert f.present.any() != moment.alone and f.present.all() != moment.alone and np.isfinite(f.observe()).all()
     assert (f._lasts == round(f.episode_steps * moment.seconds / 60)).all()
     if not moment.alone:
-        assert not f._touch()[0].any()            # nobody starts inside another car
+        assert not f._touch(f.sim.lateral.copy())[0].any()            # nobody starts inside another car
     gone = 0
     for _ in range(60):
         actions = np.zeros((len(f.mine), 4))
@@ -194,3 +195,45 @@ def test_the_course_has_cars_for_full_grids():
     for algo in course.ALGOS:
         args = train.parse(["--algo", algo, "--name", "x", *course.SAME, *course.STAGES[1].own])
         assert train._filling(train.ALGORITHMS[algo][0], args) % (16 * 12) == 0
+
+
+def test_a_stopped_car_gets_a_double_yellow_and_may_be_passed_under_it():
+    f = begin(field("day", cars=20), "stopped car")
+    wrecks, delay = f.sim.s[f._rivals], f.flags._due.copy()
+    assert (delay >= 0).all() and delay.max() <= moments.MARSHALS_S[1]
+    for _ in range(int(delay.max() / f.sim.dt) + 2):
+        f.flags.update()
+    assert np.allclose((wrecks - f.flags._from) % f._length[0], WRECK_M[0], atol=0.1) and (f.flags._share == WRECK_SHARE).all() and (f.flags._left > 15).all()
+    me, wreck = 0, f._rivals[0]
+    f.sim.s[me] = f.sim.s[wreck] - 1.0
+    before = f._gaps()
+    f.sim.s[me] = f.sim.s[wreck] + 1.0
+    f.flags.update()
+    assert f.flags.no_passing[me] and f._for_places(before)[me] == 0
+    f.flags.lift(0)
+    assert f.flags._left[0] == 0
+
+
+def test_rivals_make_mistakes_in_training_and_none_in_an_exam():
+    f = begin(field("race", cars=40), "traffic")
+    f.mistakes.made[:] = 0
+    for k in range(600):
+        for c in np.flatnonzero(np.logical_or(*f.step(f.by_rules(f.mine))[1:])):
+            f.spawn(c)
+        if k == 300:
+            assert f.mistakes.made.sum() > 0
+            made, f.attacks = f.mistakes.made.sum(), False
+    assert f.mistakes.made.sum() == made
+
+
+def test_rivals_come_from_several_older_versions():
+    f = field("race", cars=40)
+    env = type("Env", (), {"fields": [f]})()
+    from f1sim.rl.racing import MOST_PAST, RacingFields
+    versions = [lambda obs, k=k: np.tile([0.0, k / 10, 0.0, 0.0], (len(obs), 1)) for k in range(6)]
+    for version in versions:
+        RacingFields.remember(env, version)
+    assert f.past == [versions[0], *versions[-(MOST_PAST - 1):]]
+    f.begin()
+    assert 0 < f._by_past.sum() < 8 and len(set(f._version[f._by_past])) > 1 and not f._by_past[f.mine].any()
+    assert np.isfinite(f.step(f.by_rules(f.mine))[0]).all()

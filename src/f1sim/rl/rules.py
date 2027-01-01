@@ -93,7 +93,7 @@ class RuleDriver:
         """What the call gives for the cars that the rules really drive. The learners' cars are left out, which are most of
         the work, unless they were just shown."""
         shown, self._shown = self._shown, None
-        return self.drive(self._rivals) if shown is None or self.attacker and self.attacker.on.any() else shown[self._rivals]
+        return self.drive(self._rivals) if shown is None or getattr(self._field, "mistakes", None) and self._field.attacks or self.attacker and self.attacker.on.any() else shown[self._rivals]
 
     def drive(self, cars: np.ndarray | None = None) -> np.ndarray:
         """`cars`: None for all of them, or the rivals."""
@@ -106,6 +106,8 @@ class RuleDriver:
             grip = grip * self._field.sky.grip_at_speed(self._field.sim, 0.0)
         most = np.minimum(self._following(attacks := expert is self._few and self.attacker and self.attacker.on.any()), self._allowed())[cars]
         grip = grip[cars]
+        if expert is self._few and (mistakes := getattr(self._field, "mistakes", None)) and self._field.attacks:
+            grip, most = grip * mistakes.grip, np.minimum(most, mistakes.most)
         if attacks:
             self.attacker.plan()
             grip = grip * self.attacker.grip()

@@ -412,6 +412,8 @@ def main() -> None:
         budget.on_progress(budget.progress)
     if "past" in args.extras:
         budget.on_best = env.remember
+        if args.start_from and Path(args.start_from).exists():
+            env.remember(args.start_from)       # the driver this stage begins with is the first rival
         if (folder / "best.zip").exists():
             env.remember(folder / "best.zip")
     try:

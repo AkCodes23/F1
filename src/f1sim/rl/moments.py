@@ -29,6 +29,7 @@ PIT_SPEED, PIT_SIDE_M = (55 / 3.6, 85 / 3.6), 1.5
 QUEUE_SPEED, QUEUE_M = (70 / 3.6, 130 / 3.6), (9.0, 16.0)
 STOPS_BY, ROOM_M = 25.0, 2.8         # m/s^2 that a car surely brakes with; sideways from which it need not
 BESIDE_M, OVERLAP_M = 2.3, 7.0      # two cars nearer than both are in each other's way
+SEEN_EARLY_M, MARSHALS_S = 400.0, (1.0, 4.0)     # all cars further away than this from a stopped one; until the flag is out for nearer ones
 BLUE_S, BLUE_FREE_S = 1.2, 3.0      # a car that laps another shows it a blue flag from here; from then on it may take so long
 HELD_UP_COST = 0.02                 # per step after that: 0.4 a second
 FREE_PLACE = 0.2                    # what a place is worth when only one of the two still has to stop: it comes or goes by itself
@@ -134,7 +135,8 @@ def _stopped_car(road, rng):
     s = rng.choice(road.fast) if rng.random() < 0.5 else rng.uniform(0, road.length)     # the others also behind bends
     right, left = road.widths(s)
     wreck = Start(s, float(np.clip(road.on_line(s) + rng.choice([0.0, rng.uniform(-4, 4)]), 1.0 - right, left - 1.0)), 0.0, held=True)
-    back = rng.uniform(180, 400) + np.append(0.0, np.cumsum(rng.uniform(15, 80, 3)))
+    # Half of them know of it early, by a flag; for the others it has only just stopped (MARSHALS_S).
+    back = rng.uniform(*((SEEN_EARLY_M + 1, 650) if rng.random() < 0.5 else (180, SEEN_EARLY_M))) + np.append(0.0, np.cumsum(rng.uniform(15, 80, 3)))
     return [*(Start(s - metres) for metres in rng.permutation(back)), wreck]
 
 
@@ -184,7 +186,7 @@ MOMENTS = (Moment("traffic", RUN_S, None), Moment("attack", 40.0, _attack), Mome
            Moment("flying lap", 120.0, None, alone=True), Moment("when to fight", 40.0, _fight))
 NAMES = tuple(moment.name for moment in MOMENTS)
 FIRST = len(ALONE)                  # their numbers as a kind of start go on where those of tales.py end
-GRID, SLOW_ZONE, PUSH, FLYING = (FIRST + NAMES.index(name) for name in ("cold grid", "slow zone", "push or save", "flying lap"))
+GRID, STOPPED, SLOW_ZONE, PUSH, FLYING = (FIRST + NAMES.index(name) for name in ("cold grid", "stopped car", "slow zone", "push or save", "flying lap"))
 ALONE_S = 1 / sum(kind.share / kind.seconds for kind in ALONE)     # how long a run alone lasts, by driving time
 
 RACING = {"traffic": 0.20, "attack": 0.10, "side by side": 0.10, "cold grid": 0.10}

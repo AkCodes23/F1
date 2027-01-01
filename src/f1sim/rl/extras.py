@@ -22,6 +22,7 @@ FLAG_S = (8.0, 25.0)
 ZONE_M = (200.0, 600.0)
 WHOLE_LAP = 0.3                         # share of them that hold for the whole lap, as a virtual safety car does
 ZONE_SHARE, LAP_SHARE = (0.6, 0.9), 0.7     # of the speed of the ideal lap, as in race/control.py
+WRECK_M, WRECK_SHARE = (300.0, 50.0), 0.6    # before and behind a stopped car; a double yellow as in race/control_params.py
 LOOKS_M = (5.0, 15.0, 30.0, 50.0, 75.0, AHEAD_M)     # where the rule driver looks for limits
 SPARE = 1.03                            # times the limit that costs nothing
 TOO_FAST_COST = 0.6                     # per step, times the share of speed above that: more than it brings in
@@ -61,15 +62,20 @@ class Flags:
         self._ideal, self._length = cached_profile(sim.names[0], sim.car), sim.tracks[0].length
         n = race.max() + 1
         self._from, self._long, self._share, self._left = np.zeros(n), np.zeros(n), np.ones(n), np.zeros(n)
+        self._wreck, self._due, self._stays = np.full(n, np.nan), np.zeros(n), np.zeros(n)      # where a car stands, until its flag comes, and for how long
         self.clear()
 
     def clear(self) -> None:
-        self._left[:] = 0.0
+        self._left[:], self._wreck[:] = 0.0, np.nan
         n = self._sim.n_cars
         self.limit, self.ahead, self.no_passing = np.full(n, np.inf), np.full(n, np.inf), np.zeros(n, dtype=bool)
 
     def lift(self, r: int) -> None:
-        self._left[r] = 0.0
+        self._left[r], self._wreck[r] = 0.0, np.nan
+
+    def warn(self, r: int, s: float, after: float, seconds: float) -> None:
+        """Double yellow for a car that stands at s, from `after` seconds on."""
+        self._wreck[r], self._due[r], self._stays[r] = s, after, seconds
 
     def show(self, r: int, s: float) -> None:
         """A slow zone for race r that begins at s."""
@@ -78,6 +84,12 @@ class Flags:
 
     def update(self) -> None:
         self._left = np.maximum(self._left - self._sim.dt, 0.0)
+        for r in np.flatnonzero(np.isfinite(self._wreck)):
+            if self._due[r] > 0:
+                self._due[r] -= self._sim.dt
+                continue
+            self._left[r], self._share[r] = self._stays[r], WRECK_SHARE
+            self._from[r], self._long[r], self._wreck[r] = (self._wreck[r] - WRECK_M[0]) % self._length, sum(WRECK_M), np.nan
         for r in np.flatnonzero((self._left == 0) & (self._rng.random(len(self._left)) < FLAG_CHANCE)):
             rng, whole = self._rng, self._rng.random() < WHOLE_LAP
             self._left[r], self._from[r] = rng.uniform(*FLAG_S), rng.uniform(0, self._length)

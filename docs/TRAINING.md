@@ -20,7 +20,8 @@ Additional racing mechanics:
 - **Crash-bin practice.** Half of non-grid spawns place cars 80 to 350 m before sections where the learner recently went off track.
 - **Section deltas.** Drivers earn reward for beating their best and previous section times, matching the live delta shown on a real steering wheel.
 - **Overtaking and defense.** Held passes pay `0.5` (`1.5` under `--race-focus`) to the passing car and deduct the same from the overtaken car. A place won by running into the other car counts for neither.
-- **Wear and contact penalties.** Tyres cost `24.0` per full stint life. Off-track running costs `0.1` per step. Contact costs `0.6` for the car that caused the hit and a third of that for the car that was hit.
+- **Wear and contact penalties.** Tyres cost `24.0` per full stint life. Off-track running costs `0.1` per step. Contact costs `0.6` for the car that is to blame and a third of that for the other one; in a racing incident each pays two thirds.
+- **Blame.** `src/f1sim/rl/blame.py` decides by the FIA's Driving Standards Guidelines of February 2026: room on the inside for a car whose front axle is beside the other's mirror and that did not dive in, room on the outside only for a car that is ahead, no crowding on a straight, no moving across the nose of a car behind. It looks at the moment of contact only, where real stewards see the whole story.
 
 ### What a driver knows (`--extras aware`)
 
@@ -40,7 +41,11 @@ Some things are too rare to learn from ordinary races. With a mix, part of the d
 | `day` | leaving the pits, a stopped car, a restart, being lapped, a slow zone, coming back onto the road |
 | `craft` | when to push and when to save, a flying lap, when to fight and when to let a quicker car go |
 
-Each start is built so that a crash is never already certain: a car that has to brake has the room for it. Drivers pay for holding up a leader under blue flags, and wear costs more or less with the order from the pit wall. These prices are estimates. Races in training have five cars, except on the circuits given with `--full-grids`: there every race is a start with all 16 cars, and a learner drives each of them. The course does this on Monza and Budapest from its second stage on. Traffic that steps aside when lapped and a restart without DRS are not built.
+Each start is built so that a crash is never already certain: a car that has to brake has the room for it. Drivers pay for holding up a leader under blue flags, and wear costs more or less with the order from the pit wall. These prices are estimates. Races in training have five cars, except on the circuits given with `--full-grids`: there every race is a start with all 16 cars, and a learner drives each of them. The course does this on Monza and Budapest from its second stage on. A stopped car brings a double yellow flag from 300 m before it, with the speed limit that races use: for half of the starts the flag is out already, for the others it comes after 1 to 4 s. Going round the stopped car is allowed, overtaking the others is not.
+
+With a mix, a rival of the rules also makes a mistake in 8% of the corners (`src/f1sim/rl/mistakes.py`): it brakes too late, is too careful, or is late on the throttle. Exams and drills have none. With `--extras past`, half of the rivals are older versions of the learner: the one that the stage began with and the last three that became the best. The course does both from its second stage on.
+
+Traffic that steps aside when lapped and a restart without DRS are not built.
 
 ## Algorithms
 

@@ -50,6 +50,7 @@ class Stage:
 
 
 FULL_GRIDS = ("--full-grids", "Monza", "Budapest")   # 2 of 12 circuits: a long run to the first corner, and a narrow road
+OLDER = ("--extras", *sorted(SEEN), "past")      # half of the rivals are older versions of the learner
 RACE_SKILLS = ("attack", "side by side", "defend")
 DAY_SKILLS = (*RACE_SKILLS, "meeting a joiner", "stopped car", "being lapped", "slow zone", "rejoining")
 # What the Apprentice learned from its teacher goes on counting for a while, or it forgets half of its circuits (apprentice.py) [E].
@@ -57,9 +58,9 @@ OF_ALGO = {"apprentice": ("--keep-lessons", "1")}
 # The first stage has a few races as well: racing pays nothing yet, but nobody meets other cars for the first time later.
 # --grow: 0 is driving alone and 0.45 is where the racing of stages.py has fully grown.
 STAGES = (Stage("drive", ("--grow", "0", "0", "--mix", "race", "--company", "0.2")),
-          Stage("race", ("--grow", "0.15", "1", "--mix", "race", *FULL_GRIDS, "--most-contacts", "0.2", "--skills", *RACE_SKILLS)),
-          Stage("day", ("--grow", "0.45", "1", "--mix", "day", *FULL_GRIDS, "--most-contacts", "0.2", "--skills", *DAY_SKILLS)),
-          Stage("craft", ("--grow", "0.45", "1", "--mix", "craft", *FULL_GRIDS, "--most-contacts", "0.2", "--skills", *DAY_SKILLS)))
+          Stage("race", ("--grow", "0.15", "1", "--mix", "race", *OLDER, *FULL_GRIDS, "--most-contacts", "0.2", "--skills", *RACE_SKILLS)),
+          Stage("day", ("--grow", "0.45", "1", "--mix", "day", *OLDER, *FULL_GRIDS, "--most-contacts", "0.2", "--skills", *DAY_SKILLS)),
+          Stage("craft", ("--grow", "0.45", "1", "--mix", "craft", *OLDER, *FULL_GRIDS, "--most-contacts", "0.2", "--skills", *DAY_SKILLS)))
 
 
 def name_of(stage: str, algo: str, seed: int) -> str:

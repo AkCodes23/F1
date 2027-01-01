@@ -58,7 +58,7 @@ def test_a_place_won_by_running_into_the_other_car_counts_for_neither(field, tou
     for step in range(HELD_STEPS + 20):
         before = field._gaps()
         field.sim.step(COAST)
-        field._touch() if touch and step < 2 else field._passes.barge(np.zeros((1, 4, 4), dtype=bool))
+        field._touch(field.sim.lateral.copy()) if touch and step < 2 else field._passes.barge(np.zeros((1, 4, 4), dtype=bool))
         if step == 3:
             put(field, 0, field.sim.s[1] - 1.0, 3.0, 46.0)
             before = field._gaps()
