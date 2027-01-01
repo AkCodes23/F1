@@ -4,8 +4,9 @@ A minute somewhere in the traffic holds few of the moments that decide races, so
 just before one. The drills (drills.py) examine the same skills, but with starts of their own: here everything is drawn wider, and tyres,
 fuel and battery are those of any other run. A car that goes out in the middle joins its race again in the ordinary way.
 
-    MIXES["race"]    attacking and being attacked, side by side, passing out of the slipstream, starts on cold tyres
-    MIXES["day"]     and pit exits, a stopped car, restarts, blue flags, team orders, slow zones, coming back onto the road
+    MIXES["race"]    attacking and being attacked, side by side, passing out of the slipstream, starts on cold tyres,
+                     and a little of being lapped and of team orders
+    MIXES["day"]     and pit exits, a stopped car, restarts, more blue flags, slow zones, coming back onto the road
     MIXES["craft"]   and saving or using up the tyres, a flying lap, and fighting a car that still has to stop
 
 All shares, distances and prices are estimates [E] of the training plan. A race has five cars, so a full grid is not among them.
@@ -208,16 +209,18 @@ FIRST = len(ALONE)                  # their numbers as a kind of start go on whe
 GRID, STOPPED, SLOW_ZONE, PUSH, FLYING = (FIRST + NAMES.index(name) for name in ("cold grid", "stopped car", "slow zone", "push or save", "flying lap"))
 ALONE_S = 1 / sum(kind.share / kind.seconds for kind in ALONE)     # how long a run alone lasts, by driving time
 
-RACING = {"traffic": 0.15, "slipstream": 0.05, "attack": 0.10, "side by side": 0.10, "cold grid": 0.10}
-DAY = {"pit exit": 0.12, "stopped car": 0.10, "restart": 0.10, "lapping": 0.07, "team order": 0.03, "slow zone": 0.05, "rejoining": 0.03}
+# Lapping and team orders are here too, or the blue flag and the order would be new to a driver in the third stage.
+RACING = {"traffic": 0.11, "slipstream": 0.05, "attack": 0.10, "side by side": 0.10, "cold grid": 0.08, "lapping": 0.03, "team order": 0.03}
+DAY = {"pit exit": 0.12, "stopped car": 0.10, "restart": 0.10, "lapping": 0.10, "slow zone": 0.05, "rejoining": 0.03}
 CRAFT = {"push or save": 0.20, "flying lap": 0.10, "when to fight": 0.10}
 _part = lambda shares, of: {name: share * of / sum(shares.values()) for name, share in shares.items()}
 # Shares of the driving time; what is missing to 1 is driving alone as in the first stage. The 10% of runs with varied traits in the
 # plan's last stage are not here: only aggression and care for the tyres change what is paid (racing.py).
+_sum = lambda *parts: {name: sum(part.get(name, 0.0) for part in parts) for name in dict.fromkeys(name for part in parts for name in part)}
 MIXES: dict[str, dict[str, float]] = {
     "race": RACING,
-    "day": _part(RACING, 0.25) | DAY,
-    "craft": _part(RACING, 1 / 6) | _part(DAY, 1 / 6) | CRAFT,
+    "day": _sum(_part(RACING, 0.25), DAY),
+    "craft": _sum(_part(RACING, 1 / 6), _part(DAY, 1 / 6), CRAFT),
 }
 
 

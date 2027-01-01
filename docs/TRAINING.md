@@ -39,8 +39,8 @@ Some things are too rare to learn from ordinary races. With a mix, part of the d
 
 | Mix | Adds |
 | --- | --- |
-| `race` | traffic, attack, side by side into a corner, a pass out of the slipstream of a car that keeps to one side, a grid start on cold tyres |
-| `day` | leaving the pits, a stopped car, a restart, being lapped, a team order, a slow zone, coming back onto the road |
+| `race` | traffic, attack, side by side into a corner, a pass out of the slipstream of a car that keeps to one side, a grid start on cold tyres, a team order, and a little of being lapped |
+| `day` | leaving the pits, a stopped car, a restart, more of being lapped, a slow zone, coming back onto the road |
 | `craft` | when to push and when to save, a flying lap, when to fight and when to let a quicker car go |
 
 Each start is built so that a crash is never already certain: a car that has to brake has the room for it. Drivers pay for holding up a leader under blue flags, and wear costs more or less with the order from the pit wall. These prices are estimates. Races in training have five cars, except on the circuits given with `--full-grids`: there every race is a start with all 16 cars, and a learner drives each of them. The course does this on Monza and Budapest from its second stage on. A stopped car brings a double yellow flag from 300 m before it, with the speed limit that races use: for half of the starts the flag is out already, for the others it comes after 1 to 4 s. Going round the stopped car is allowed, overtaking the others is not.

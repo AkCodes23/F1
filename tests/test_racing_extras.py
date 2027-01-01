@@ -70,6 +70,7 @@ def test_speeding_and_passing_under_a_flag_cost_and_the_rules_slow_down():
     field = made("flags", cars=5)
     flags = field.flags
     flags._left[:], flags._from[:], flags._long[:], flags._share[:] = 1e9, 0.0, field._length[0], 0.7
+    flags._lit[:] = 1.0          # longer than anybody needs to react
     flags.update()
     assert field.observe(field.mine)[:, -1].tolist() == [1.0] * 4
     field.sim.v[:] = flags.limit
