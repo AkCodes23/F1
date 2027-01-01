@@ -42,6 +42,7 @@ PARAMS = HandParams()
 class SharpHands:
     def __init__(self, sim, params: HandParams = PARAMS):
         self.sim, self.params, self._limits = sim, params, limits_of(in_this_air(sim))
+        self.front_most = 1.0   # share of the front tyres' grip for which the wheel is turned at most; race/drivers.py lowers it per car
 
     def _look(self, row: int, v) -> np.ndarray:
         return np.interp(v, np.arange(self._limits.table.shape[1]), self._limits.table[row])
@@ -99,7 +100,7 @@ class SharpHands:
         turn = p.turn_gain * (v * bend - sim.yaw_rate) - p.slide_gain * (wanted - slip) * v / behind
         front = (turn * car.yaw_inertia / sim.mass + behind * rear) / ahead
         moving = np.arctan2(sim.vy + ahead * (sim.yaw_rate + 0.5 * sim.dt * turn), v)
-        return moving + self._slip(front / self._front)
+        return moving + self._slip(np.clip(front / self._front, -self.front_most, self.front_most))
 
     def pedal(self, v, want, slope, trust, throttle, brakes) -> np.ndarray:
         """`want`: m/s^2 along the road. `throttle` and `brakes`: shares of traction and of brake torque to count on."""

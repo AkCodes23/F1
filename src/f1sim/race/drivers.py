@@ -53,6 +53,10 @@ PAST_BEST, STRAIGHT_BEND = 0.10, 0.004     # rad of slip from which the front ty
 WIDE_M, WIDE_SEEN_S = 0.6, 0.2             # m outside its path from which a driver lifts, and s ahead that he looks for the bend [E]
 WIDE_LIFTS, WIDE_MOST = 4.0, 8.0           # m/s^2 per m further out, and at most [E]
 YIELDS_M, YIELD_S, YIELD_MPS = 1.5, 1.0, 2.0   # m behind from which the one behind lifts where two ways join, s ahead that he sees it, m/s that he drops [E]
+BRAKES_HARD, TURNS_MOST = 0.5, 0.93        # share of the brakes from which the wheel is held short of where the front tyres give no more, and that share of their grip [E]
+FLAT_TURNS = 15.0          # m/s below which a car on a flat tyre turns in all the same [E]
+RUNS_ON, RUNS_ON_S = 1.2, 1.5   # times the grip that a flat tyre leaves, needed for a bend, from which the driver goes straight on, and s to the car he would hit [E]
+DRIFTS_M, DRIFTS_FROM = 0.35, 0.3          # m that a car comes to lie outside its line while it brakes harder than this share [M]
 SEEN_M = 30.0              # m to the next car within which a driver goes by what he sees and not by metres of the road [E]
 IN_BEND = 0.9              # share of the brakes left by turning below which a car is in a bend [E]
 JOIN_S = 5.0               # s ahead at which a car on the line sees that one on the inside comes back to it [E]
@@ -98,6 +102,8 @@ class RaceDrivers(PathChoice):
         self._kept, self._held = edges(race.sim.roads[0], race.sim.car, race.sim.runoff is not None) if self.expert.hands else None, Held(n)
         self._shift = self._shifts() if self.expert.releases_brakes else None
         self._trail = Trail(n, self.paths.length)
+        # in rising order: the first point of a path may lie just before the finish line, and np.interp then gives one value everywhere
+        self._bends = [(np.array(at)[order], bend[:len(at)][order]) for at, bend in zip(self.expert.stations, self.expert._bend) for order in [np.argsort(at)]]
         self._corners = Corners(self.expert.plans[LINE], self.expert._bend[LINE, :self.expert._n[LINE]], self.paths.length)
         old = race.sim.car is CARS["f1-2025"]  # trained drivers and their results belong to it: unchanged
         self._room = None if old else BrakingRoom(race, self.expert, self._corners, GAP_S)
@@ -161,6 +167,8 @@ class RaceDrivers(PathChoice):
         self._joining &= np.abs(expert.offset) > JOINED_M
         grip = np.where(self._joining, grip * JOINING_CARE, grip)
         expert.brakes = self._brakes()
+        if expert.hands:   # brakes leave the front tyres little to turn with: a wheel turned for it throws the car wide once they let go
+            expert.hands.front_most = np.where(sim.last_pedal < -BRAKES_HARD, TURNS_MOST, 1.0)
         moved = (expert.path != path) | self._rejoining()
         if moved.any():
             self._easing.start(moved, *expert.beside_path(), self.felt * sim.car.grip(v))
@@ -170,7 +178,26 @@ class RaceDrivers(PathChoice):
         self._keep_on_road(v)
         levels = np.arange(len(self._levels))
         expert.level = np.interp(-grip, -np.array(self._levels), levels)
-        return expert.act()
+        act = expert.act()
+        if self._battery and race.trouble.flat.any():
+            act[self._runs_on(ahead)] = 0.0, -1.0
+        return act
+
+    def _runs_on(self, ahead: np.ndarray) -> np.ndarray:
+        """Cars that lost a tyre on their way into a bend and cannot stop behind the car there any more: turning in they would hit it on its
+        line, straight on all the tyres can brake. [me, other] `ahead`: m along the road."""
+        sim, race, expert = self.race.sim, self.race, self.expert
+        on = np.zeros(sim.n_cars, dtype=bool)
+        for c in np.flatnonzero(race.trouble.flat & race.running & (sim.v > FLAT_TURNS)):
+            p, v = expert.path[c], sim.v[c]
+            metres = np.linspace(0.0, 1.0, 9) * v
+            bend = self._bend_at(p, sim.s[c] + metres)
+            left = np.maximum(v**2 - 2 * self.felt[c] * float(sim.car._at("stop", v)) * metres, 0.0)   # speed squared there, at best
+            if (left * np.abs(bend)).max() < RUNS_ON * self.felt[c] * float(sim.car.grip(v)):
+                continue
+            gap, closing = self._front[c] - sim.car.length, v - sim.v
+            on[c] = ((ahead[c] > 0) & (gap > -sim.car.length) & (gap < RUNS_ON_S * closing) & ~race.absent).any()
+        return on
 
     def _seen(self) -> tuple[np.ndarray, np.ndarray]:
         """[me, other]: m in front and m to the left as the driver sees it, in the direction that the two cars drive in on average. The
@@ -182,13 +209,17 @@ class RaceDrivers(PathChoice):
         size = np.maximum(np.hypot(ex, ey), 0.1)
         return (x * ex + y * ey) / size, (y * ex - x * ey) / size
 
+    def _bend_at(self, path: int, s):
+        """1/m, + to the left: the bend of a path at `s` m along the road."""
+        return np.interp(s % self.paths.length, *self._bends[path])
+
     def _washed_wide(self) -> np.ndarray:
         """Highest acceleration of cars whose front tyres slide and that run wide of their path for it: only a lower speed brings them back.
         On the throttle, as the plan has it there, the tyres stay past their best, heat up, and the car leaves the road."""
         sim, expert = self.race.sim, self.expert
         ahead = sim.s + WIDE_SEEN_S * np.maximum(sim.v, 0.0)
         off = sim.lateral - self.paths.lateral(expert.path, sim.s) - expert.aside[0]
-        turns = np.array([np.interp(a % self.paths.length, expert.stations[p][:expert._n[p]], expert._bend[p][:expert._n[p]]) for a, p in zip(ahead, expert.path)])
+        turns = np.array([self._bend_at(p, a) for a, p in zip(ahead, expert.path)])
         wide = -np.sign(turns) * off
         slides = (np.abs(sim.force[:, FORCE["slip_front"]]) > PAST_BEST) & (np.abs(turns) > STRAIGHT_BEND) & (wide > WIDE_M)
         return np.where(slides, -np.minimum(WIDE_LIFTS * (wide - WIDE_M), WIDE_MOST), np.inf)
@@ -262,6 +293,10 @@ class RaceDrivers(PathChoice):
             low, high = np.minimum(right - sim.right - path, shift), np.maximum(sim.left - left - path, shift)
             soon_low, soon_high = self._soon(v)
             low, high = np.maximum(low, np.minimum(soon_low, 0.0)), np.minimum(high, np.maximum(soon_high, 0.0))
+            # Beside a soft verge that drift takes a wheel off the road, and the car spins (Melbourne, s 1040): aim that much further in.
+            brakes, steady = sim.last_pedal < -DRIFTS_FROM, low < high - DRIFTS_M
+            high = np.where(brakes & steady & (left > 0), np.minimum(high, np.maximum(sim.left - left - path - DRIFTS_M, low)), high)
+            low = np.where(brakes & steady & (right > 0), np.maximum(low, np.minimum(right - sim.right - path + DRIFTS_M, high)), low)
             outside = np.maximum(sim.lateral - sim.left, -sim.lateral - sim.right) > OUTSIDE_M   # comes back by `Easing` alone
             wanted = np.where(outside, expert.aside[0], np.clip(expert.aside[0] + beside(self, low, high), low, high))
             self._held.forget(sim.held)
@@ -298,7 +333,9 @@ class RaceDrivers(PathChoice):
             return 1.0
         if self._sky.weather is not self._wind:
             sim, plan = self.race.sim, self.expert.plans[LINE]
-            speeds = np.interp(sim.tracks[0].s, plan.line.station_s, self.expert._speeds[0][LINE, :len(plan.line.station_s)])
+            at, speeds = plan.line.station_s, self.expert._speeds[0][LINE, :len(plan.line.station_s)]
+            order = np.argsort(at) if self.expert.hands else slice(None)   # a line may begin just before the finish line
+            speeds = np.interp(sim.tracks[0].s, at[order], speeds[order])
             self._wind, self._wind_grip = self._sky.weather, grip_in_wind(sim, speeds, self._sky.weather, self._airflow.params)
         return self._wind_grip[self.race.sim.near]
 

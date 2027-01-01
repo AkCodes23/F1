@@ -260,7 +260,10 @@ class PitStops:
         new = min(new, max(d, self._queue_end(c, d)))
         if new >= lane.length:
             if self.exit.blocked(c):
-                new = d
+                if self.boxes:
+                    self.boxes.move(c, d)
+                self._carry(c, d, self.exit.waits(v))
+                return
             else:
                 self._leave(c, v)
                 return
