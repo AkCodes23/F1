@@ -7,8 +7,11 @@ from __future__ import annotations
 
 import numpy as np
 
+from f1sim.car.params import CARS
+
 from .driver import plain
 from .env import F1VecEnv
+from .mirror import Mirror, landmarks
 from .racing_env import spaces
 from .workers import Part, Workers, split
 
@@ -16,8 +19,10 @@ from .workers import Part, Workers, split
 class SplitRacingVecEnv(F1VecEnv):
     """A RacingVecEnv whose circuits run at the same time."""
 
-    def __init__(self, tracks: list[str], n_envs: int, car: str, seed: int = 0, processes: int = 4, skills: tuple[str, ...] = (), **options):
-        """`skills`: every exam also has these drills of drills.py."""
+    def __init__(self, tracks: list[str], n_envs: int, car: str, seed: int = 0, processes: int = 4, skills: tuple[str, ...] = (), mirror: bool = False, blind: bool = False, **options):
+        """`skills`: every exam also has these drills of drills.py. `mirror`: every second car lives in the mirror image of its circuit
+        (mirror.py). Only the learner is told so; races, rivals and exams are those of the real circuits. `blind`: two of every four cars do not see
+        hills, banking and kerbs, so that nobody learns to know a circuit by them instead of by its road."""
         if n_envs % len(tracks):
             raise ValueError(f"{n_envs} cars cannot be spread over {len(tracks)} circuits")
         each, parts = n_envs // len(tracks), split(tracks, processes)
@@ -26,12 +31,24 @@ class SplitRacingVecEnv(F1VecEnv):
         self._workers = Workers(Part, [(first, names, len(tracks), each, car, seed, skills, options) for first, names in parts])
         self.render_mode = None
         super(F1VecEnv, self).__init__(n_envs, *spaces(self._workers.made[0]))
+        self._mirror = Mirror(CARS[car], options.get("extras", ())) if mirror else None
+        self._blind = np.ix_(np.flatnonzero(np.arange(n_envs) % 4 >= 2), landmarks(options.get("extras", ()))) if blind else None
+
+    def _turned(self, rows: np.ndarray, how: str) -> np.ndarray:
+        """What the cars see (`seen`) or do (`done`), with left and right changed over for those in the mirror."""
+        if self._mirror is not None:
+            rows = np.array(rows)
+            rows[1::2] = getattr(self._mirror, how)(rows[1::2])
+        if self._blind is not None and how == "seen":
+            rows = np.array(rows)
+            rows[self._blind] = 0.0
+        return rows
 
     def reset(self):
-        return np.concatenate(self._workers.ask("reset"))
+        return self._turned(np.concatenate(self._workers.ask("reset")), "seen")
 
     def step_async(self, actions):
-        self._workers.send("step", [(a,) for a in np.split(np.asarray(actions), self._ends)])
+        self._workers.send("step", [(a,) for a in np.split(self._turned(np.asarray(actions), "done"), self._ends)])
 
     def step_wait(self):
         parts = self._workers.receive()
@@ -39,10 +56,14 @@ class SplitRacingVecEnv(F1VecEnv):
         infos = [{} for _ in range(self.num_envs)]
         for i, info in zip(np.flatnonzero(done), (info for part in parts for info in part[3])):
             infos[i] = info
-        return obs, reward, done, infos
+            if self._mirror and i % 2:
+                info["terminal_observation"] = self._mirror.seen(info["terminal_observation"])
+            if self._blind is not None and i % 4 >= 2:
+                info["terminal_observation"][self._blind[1].ravel()] = 0.0
+        return self._turned(obs, "seen"), reward, done, infos
 
     def teacher(self):
-        return lambda: np.concatenate(self._workers.ask("teach"))
+        return lambda: self._turned(np.concatenate(self._workers.ask("teach")), "done")
 
     def lessons(self, on: bool) -> None:
         self._workers.ask("lessons", [(on,)] * len(self._workers.made))

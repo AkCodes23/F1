@@ -21,9 +21,11 @@ from pathlib import Path
 
 import numpy as np
 
+from f1sim.car.params import CARS
+
 from .algorithms import ALGORITHMS
 from .drills import Part, together
-from .driver import plain
+from .driver import keep_twin, plain
 from .evaluate import RACE_REPORT_STARTS, REPORT_SEED
 from .workers import Workers, split
 from .store import is_finished, why_broken
@@ -109,23 +111,26 @@ def report(stage: str, marks: dict[str, list[dict]]) -> str:
 
 
 def measured(stage: str, runs: dict[str, list[Path]], starts: int, processes: int, on: str = "training",
-             which: str = "best") -> dict[str, list[dict]]:
+             which: str = "best", twin: bool = False) -> dict[str, list[dict]]:
     """Figures of every run and of the rule driver. What was measured before with as many starts is read from the run's judged.json."""
     config = json.loads((next(iter(runs.values()))[0] / "config.json").read_text())
     if not config["racing"]:
         raise SystemExit("these runs did not race; compare.py is for them")
     tracks = list(CIRCUITS[on] or config["tracks"])
-    parts, mark = split(tracks, processes), label(on, which)
+    parts, mark = split(tracks, processes), label(on, which) + "_twin" * twin
     options = {"car": config["car"], "extras": tuple(name for name in config["extras"] if name != "past")}
     asked = {"starts": starts, "seed": REPORT_SEED, "tracks": tracks, **{k: list(v) if isinstance(v, tuple) else v for k, v in options.items()}}
     workers = Workers(Part, [(first, names, options | {"circuits": len(tracks), "seed": REPORT_SEED}, starts) for first, names in parts])
+
+    def its(path: Path) -> str:
+        return str(keep_twin(Path(plain(path)), CARS[options["car"]], options["extras"])) if twin else plain(path)
 
     def of(path: Path | None, kept: Path) -> dict:
         before = json.loads(kept.read_text()) if kept.exists() else {}
         changed = path.stat().st_mtime if path else 0.0
         if before.get("asked") == asked and before.get("driver") == changed:
             return before["figures"]
-        exams, drills = zip(*workers.ask("both", [(path and plain(path),)] * len(parts)))
+        exams, drills = zip(*workers.ask("both", [(path and its(path),)] * len(parts)))
         found = figures(exams, drills, [len(names) for _, names in parts])
         kept.write_text(json.dumps({"asked": asked, "driver": changed, "figures": found}, indent=1))
         print(f"{path or RULES}: pace {found['pace']:.3f}, {found['crash_rate']:.1%} off, {found['contacts']:.3f} contacts", flush=True)
@@ -152,15 +157,16 @@ def main(argv=None) -> None:
     parser.add_argument("--processes", type=int, default=4)
     parser.add_argument("--on", choices=list(CIRCUITS), default="training")
     parser.add_argument("--latest", action="store_true")
+    parser.add_argument("--twin", action="store_true", help="ask every driver twice, as it is and in the mirror, and take the mean")
     args = parser.parse_args(argv)
     runs = runs_of(args.stage)
     if not runs:
         parser.error(f"no finished run of {args.stage}")
     which = "latest" if args.latest else "best"
     broken = [f"{f.name} ({why_broken(f)})" for f in sorted(RUNS.glob(f"{args.stage}_*")) if why_broken(f)]
-    text = report(args.stage, measured(args.stage, runs, args.starts, args.processes, args.on, which))
-    text += f"\n\nCircuits: {args.on}. Versions: {which}." + (f"\n\nFailed seeds: {', '.join(broken)}." if broken else "")
-    (Path("out") / f"judged_{args.stage}{label(args.on, which)}.md").write_text(text + "\n", encoding="utf-8")
+    text = report(args.stage, measured(args.stage, runs, args.starts, args.processes, args.on, which, args.twin))
+    text += f"\n\nCircuits: {args.on}. Versions: {which}{', asked twice' * args.twin}." + (f"\n\nFailed seeds: {', '.join(broken)}." if broken else "")
+    (Path("out") / f"judged_{args.stage}{label(args.on, which)}{'_twin' * args.twin}.md").write_text(text + "\n", encoding="utf-8")
     print(text)
 
 

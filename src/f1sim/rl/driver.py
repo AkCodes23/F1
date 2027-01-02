@@ -8,6 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
+TWIN = "twin_"      # names of what keep_twin adds to a file
+
 
 def keep_driver(model, path: Path) -> bool:
     """False if this kind of network is not known here; nothing is written then."""
@@ -28,6 +30,20 @@ def plain(model: Path) -> str:
     return str(path if keep_driver(load_policy(model).model, path) else model)
 
 
+def keep_twin(driver: Path, car, extras=()) -> Path:
+    """The same driver, asked twice: as it is and in the mirror (mirror.py). It does the mean of both answers; asking takes twice as long."""
+    from .mirror import Mirror
+
+    driver, turn = Path(driver), Mirror(car, extras)
+    if driver.suffix != ".npz":
+        raise ValueError(f"{driver.name}: only drivers of keep_driver can be asked twice")
+    path = driver.with_name(f"{driver.stem}_twin.npz")
+    with np.load(driver) as kept:
+        arrays = {name: kept[name] for name in kept.files}
+    np.savez(path, **arrays, **{TWIN + name: a for name, a in (("order", turn.order), ("sign", turn.sign), ("done", turn.turned))})
+    return path
+
+
 def read_driver(path: Path):
     """Returns act(observations) -> actions, for a file of keep_driver or a saved model."""
     if path.suffix != ".npz":
@@ -35,7 +51,8 @@ def read_driver(path: Path):
         return load_policy(path)
     steps: dict[str, tuple] = {}
     with np.load(path) as kept:
-        for name in sorted(kept.files):
+        mirror = [kept[TWIN + name] for name in ("order", "sign", "done")] if TWIN + "order" in kept.files else None
+        for name in sorted(name for name in kept.files if not name.startswith(TWIN)):
             number, kind, _ = name.split("_")
             steps[number] = (*steps.get(number, (kind,)), kept[name])
 
@@ -44,7 +61,10 @@ def read_driver(path: Path):
         for kind, *given in steps.values():
             x = _STEPS[kind](x, *given)
         return x
-    return act
+    if mirror is None:
+        return act
+    order, sign, done = mirror
+    return lambda obs: 0.5 * (act(obs) + act(np.asarray(obs)[..., order] * sign) * done)
 
 
 def _rms(x, scale):

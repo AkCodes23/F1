@@ -37,6 +37,8 @@ ALGOS, SEEDS = ("apprentice", "fasttd3", "flashsac", "ppo"), (0, 1, 2)
 # What a driver sees and does must stay the same through all stages, so the first one has all of it already.
 # The means of the latest versions and falling learning rates are for all of them: two algorithms fell apart late in the last round.
 SAME = ("--racing", "--upgraded", "--randomise", "--steady", "--least-spread", str(LEAST_SPREAD), "--car", "f1-2025-calibrated", "--extras", *sorted(SEEN), "--tracks", *RACING_MANY_CIRCUITS)
+# Drivers knew their 12 circuits by heart and went off elsewhere. Every second car in the mirror helps against it; known only since the first stage began.
+MIRRORED = ("--mirror",)
 READY = True    # the car is frozen since 0.2.22; False stops the course, as another car would mean starting again
 TRIES = 2       # of one run, before the course goes on without it
 SAME_FAULT = 2
@@ -82,7 +84,7 @@ def arguments(k: int, algo: str, seed: int, more: list[str], runs: Path = RUNS, 
     if learner_file(runs / name, "latest").exists():
         return ["--resume", name]
     given = ["--algo", algo, "--seed", str(seed), "--name", name, "--stage", "final", "--evaluations", str(FINAL_EVALUATIONS),
-             *SAME, *STAGES[k].own, *OF_ALGO.get(algo, ()), *(() if by_clock else ("--steps", str(STEPS[algo]))), *more]
+             *SAME, *(MIRRORED if k else ()), *STAGES[k].own, *OF_ALGO.get(algo, ()), *(() if by_clock else ("--steps", str(STEPS[algo]))), *more]
     if k == 0:
         return given
     before = runs / name_of(STAGES[k - 1].name, algo, seed)

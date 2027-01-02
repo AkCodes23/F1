@@ -300,6 +300,8 @@ def parse(arguments=None) -> argparse.Namespace:
                         help="with --racing: the part of the way from driving alone to racing that this run covers")
     parser.add_argument("--full-grids", nargs="+", default=[], metavar="TRACK", help="with --racing: circuits on which all 16 cars start a race (racing.py)")
     parser.add_argument("--mix", choices=list(MIXES), help="with --racing: the situations that races begin with (moments.py)")
+    parser.add_argument("--mirror", action="store_true", help="with --racing: every second car drives the mirror image of its circuit (mirror.py)")
+    parser.add_argument("--blind", action="store_true", help="with --racing: half of the cars do not see hills, banking and kerbs (split.py)")
     parser.add_argument("--start-from", type=Path, metavar="MODEL", help="best.zip or latest.zip of a run whose learner goes on in this one")
     parser.add_argument("--resume", metavar="NAME", help="go on with a run that was cut short; it keeps its own settings")
     parser.add_argument("--name", help="run folder name")
@@ -321,6 +323,8 @@ def parse(arguments=None) -> argparse.Namespace:
         parser.error(f"{args.algo} has these variants: {', '.join(VARIANTS[args.algo])}")
     if args.extras and not args.racing:
         parser.error("--extras belong to --racing")
+    if (args.mirror or args.blind) and not args.racing:
+        parser.error("--mirror and --blind belong to --racing")
     if args.race_focus and not args.racing:
         parser.error("--race-focus belongs to --racing")
     if set(args.full_grids) - set(args.tracks) or args.full_grids and not (args.racing and "aware" in args.extras):
@@ -414,7 +418,7 @@ def main() -> None:
         extras = known(set(args.extras) - {"past"})
         env = exam = SplitRacingVecEnv(args.tracks, args.cars, args.car, seed, args.processes,
                                        tuple(args.skills) if args.most_contacts is not None else (), extras=extras,
-                                       randomise=args.randomise, **({"race_focus": True} if args.race_focus else {}),
+                                       randomise=args.randomise, mirror=args.mirror, blind=args.blind, **({"race_focus": True} if args.race_focus else {}),
                                        **({"mix": args.mix, "company": args.company} if args.mix else {}),
                                        **({"full_grids": tuple(args.full_grids)} if args.full_grids else {}))
     else:
