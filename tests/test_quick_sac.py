@@ -12,12 +12,13 @@ from stable_baselines3.common.buffers import NStepReplayBuffer
 
 from f1sim.rl.algorithms import build
 from f1sim.rl.env import F1VecEnv
-from f1sim.rl.quick_sac import QuickMemory, QuickSAC, QuickTQC, quantile_pull
+from f1sim.rl.quick_sac import QuickMemory, QuickSAC, QuickTQC, jumps, quantile_pull
 from f1sim.rl.resume import learner_state, load_learner
 
 
 @pytest.mark.parametrize("original, quick", [(SAC, QuickSAC), (TQC, QuickTQC)])
-def test_the_leaner_learners_learn_what_the_originals_learn(original, quick):
+def test_the_leaner_learners_learn_what_the_originals_learn(original, quick, monkeypatch):
+    monkeypatch.setattr("f1sim.rl.quick_sac.JUMPS", (0.0, 0.0))     # the originals have no price on jumping steering
     torch.set_num_threads(1)
     ends = []
     for kind, memory in ((original, NStepReplayBuffer), (quick, QuickMemory)):
@@ -83,3 +84,11 @@ def test_exploring_is_not_worth_more_than_driving_and_processors_learn_in_small_
     assert upgraded.log_ent_coef.exp().item() == pytest.approx(0.01) and plain.log_ent_coef.exp().item() == pytest.approx(1.0)
     assert (plain.batch_size, plain.gradient_steps) == (4096, 2) and (upgraded.batch_size, upgraded.gradient_steps) == (1024, 4)
     assert eager.gradient_steps == 8 and upgraded.replay_buffer.gamma == upgraded.gamma
+
+
+def test_a_change_of_steering_costs_ten_times_one_of_the_pedals_and_later_switches_cost_nothing():
+    now, later = torch.zeros(4, 5, requires_grad=True), torch.zeros(4, 5, requires_grad=True)
+    price = lambda k: jumps(now, later + 9 * torch.eye(5)[k]).item()
+    assert price(0) == pytest.approx(10 * price(1)) and price(1) > 0.01 and price(2) == price(4) == 0
+    jumps(now + 0.5, later).backward()
+    assert (now.grad[:, 0] > 0).all() and later.grad is None        # today's answer comes closer to the next one, not the other way round

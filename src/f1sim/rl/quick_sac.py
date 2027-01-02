@@ -48,6 +48,17 @@ class QuickMemory(NStepReplayBuffer):
         return flat.index_select(0, torch.from_numpy(rows)).to(self.device)
 
 
+# What a change of the driver's steering and pedals from one sight to the later one costs, as in FastTD3 (parallel.py). Without it the steering went
+# half the way from side to side at every step, and half of the cars off the road a minute. Twice the price made learning slower (8 million steps, one seed).
+JUMPS = (0.5, 0.05)
+
+
+def jumps(mean: torch.Tensor, later: torch.Tensor) -> torch.Tensor:
+    """`mean`, `later`: what the driver does without chance now and next, `later` only to compare with."""
+    n = len(JUMPS)
+    return ((torch.tanh(mean[:, :n]) - torch.tanh(later[:, :n]).detach()).square() @ mean.new_tensor(JUMPS)).mean()
+
+
 @contextmanager
 def _fixed(net: torch.nn.Module):
     """Inside, gradients go through the network but none are worked out for its weights."""
@@ -78,14 +89,14 @@ class _Quick:
         for k in range(gradient_steps):
             batch = self.replay_buffer.sample(batch_size, env=self._vec_normalize_env)
             discount = self.gamma if batch.discounts is None else batch.discounts
-            actions, log_prob = self.actor.action_log_prob(batch.observations)
+            mean, actions, log_prob = self._try(batch.observations)
             log_prob = log_prob.reshape(-1, 1)
 
             temperature = self.log_ent_coef.detach().exp()
             self._step(self.ent_coef_optimizer, -(self.log_ent_coef * (log_prob + self.target_entropy).detach()).mean())
 
             with torch.no_grad():
-                next_actions, next_log_prob = self.actor.action_log_prob(batch.next_observations)
+                later, next_actions, next_log_prob = self._try(batch.next_observations)
                 value = self._aim(self.critic_target(batch.next_observations, next_actions)) - temperature * next_log_prob.reshape(-1, 1)
                 target = batch.rewards + (1 - batch.dones) * discount * value
             self.critic.optimizer.zero_grad()
@@ -94,7 +105,7 @@ class _Quick:
 
             with _fixed(self.critic):
                 worth = self._worth(self.critic(batch.observations, actions))
-                self._step(self.actor.optimizer, (temperature * log_prob - worth).mean())
+                self._step(self.actor.optimizer, (temperature * log_prob - worth).mean() + jumps(mean, later))
 
             if k % self.target_update_interval == 0:
                 with torch.no_grad():
@@ -102,6 +113,11 @@ class _Quick:
                     for to, of in zip(self.batch_norm_stats_target, self.batch_norm_stats, strict=True):
                         to.copy_(of)
         self._n_updates += gradient_steps
+
+    def _try(self, obs: torch.Tensor) -> tuple[torch.Tensor, ...]:
+        """The driver's answer before chance and before tanh, an action drawn around it, and how likely that one was."""
+        mean, log_std, more = self.actor.get_action_dist_params(obs)
+        return mean, *self.actor.action_dist.log_prob_from_params(mean, log_std, **more)
 
     @staticmethod
     def _step(optimiser, loss: torch.Tensor) -> None:

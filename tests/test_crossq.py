@@ -108,7 +108,8 @@ def test_quick_normalisation_equals_the_usual_one(settled):
             assert torch.allclose(getattr(usual, name), getattr(quick, name), atol=1e-4)
 
 
-def test_quick_learning_step_goes_where_the_usual_one_goes():
+def test_quick_learning_step_goes_where_the_usual_one_goes(monkeypatch):
+    monkeypatch.setattr("f1sim.rl.quick_sac.JUMPS", (0.0, 0.0))     # the usual one has no price on jumping steering
     made = _with_memory()
     made.half = False
     start, ends = copy.deepcopy(made.get_parameters()), []

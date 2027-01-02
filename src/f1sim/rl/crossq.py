@@ -17,6 +17,8 @@ from sb3_contrib.common.torch_layers import BatchRenorm
 from torch import Tensor
 from torch.nn import functional as F
 
+from .quick_sac import jumps
+
 
 def normalised_pairs(net: torch.nn.Module) -> list[tuple[torch.nn.Linear, BatchRenorm]]:
     """Every linear layer with the normalisation that follows it. Output layers have none and stay free."""
@@ -85,10 +87,12 @@ class NormalisedCrossQ(CrossQ):
             normalise(pairs)
             net.optimizer.register_step_post_hook(lambda *_, pairs=pairs: normalise(pairs))
 
-    def _try(self, obs: Tensor, learns: bool) -> tuple[Tensor, Tensor]:
+    def _try(self, obs: Tensor, learns: bool) -> tuple[Tensor, Tensor, Tensor]:
+        """The driver's answer before chance and before tanh, an action drawn around it, and how likely that one was."""
         actor = self.actor
         x = _through(actor.latent_pi, obs, learns, self.half)
-        return actor.action_dist.log_prob_from_params(actor.mu(x), actor.log_std(x).clamp(-20, 2))
+        mean = actor.mu(x)
+        return mean, *actor.action_dist.log_prob_from_params(mean, actor.log_std(x).clamp(-20, 2))
 
     def _values(self, obs: Tensor, action: Tensor, learns: bool) -> Tensor:
         x = torch.cat([obs, action], 1)
@@ -108,7 +112,7 @@ class NormalisedCrossQ(CrossQ):
             heat = self.log_ent_coef.detach().exp()
             with torch.no_grad():
                 obs, later = scaled(batch.observations), scaled(batch.next_observations)
-                next_action, next_log_prob = self._try(later, False)
+                after, next_action, next_log_prob = self._try(later, False)
             both = self._values(torch.cat([obs, later]), torch.cat([batch.actions, next_action]), True)
             guess, ahead = both[:batch_size], both[batch_size:].detach()
             discounts = self.gamma if batch.discounts is None else batch.discounts
@@ -121,13 +125,13 @@ class NormalisedCrossQ(CrossQ):
             seen["critic_loss"].append(loss.item())
             if self._n_updates % self.policy_delay:
                 continue
-            action, log_prob = self._try(obs, True)
+            mean, action, log_prob = self._try(obs, True)
             heat_loss = -(self.log_ent_coef * (log_prob.detach() + self.target_entropy)).mean()
             heat_step.zero_grad()
             heat_loss.backward()
             heat_step.step()
             self.critic.requires_grad_(False)       # its own slopes are not needed here
-            loss = (heat * log_prob - self._values(obs, action, False).amin(1)).mean()
+            loss = (heat * log_prob - self._values(obs, action, False).amin(1)).mean() + jumps(mean, after)
             actor_step.zero_grad()
             loss.backward()
             actor_step.step()
