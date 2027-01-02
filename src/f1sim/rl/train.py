@@ -302,6 +302,7 @@ def parse(arguments=None) -> argparse.Namespace:
     parser.add_argument("--mix", choices=list(MIXES), help="with --racing: the situations that races begin with (moments.py)")
     parser.add_argument("--crash-price", type=float, default=1.0, metavar="TIMES", help="with --racing: how many times the usual price leaving the road costs")
     parser.add_argument("--pass-worth", type=float, default=1.0, metavar="TIMES", help="with --racing: how many times the usual worth a place won or lost has")
+    parser.add_argument("--chase-worth", type=float, default=0.0, metavar="PLACES", help="with --racing: what catching and passing a car brings in on the way, metre by metre, in places")
     parser.add_argument("--mirror", action="store_true", help="with --racing: every second car drives the mirror image of its circuit (mirror.py)")
     parser.add_argument("--blind", action="store_true", help="with --racing: half of the cars do not see hills, banking and kerbs (split.py)")
     parser.add_argument("--start-from", type=Path, metavar="MODEL", help="best.zip or latest.zip of a run whose learner goes on in this one")
@@ -325,8 +326,8 @@ def parse(arguments=None) -> argparse.Namespace:
         parser.error(f"{args.algo} has these variants: {', '.join(VARIANTS[args.algo])}")
     if args.extras and not args.racing:
         parser.error("--extras belong to --racing")
-    if (args.mirror or args.blind or args.crash_price != 1.0 or args.pass_worth != 1.0) and not args.racing:
-        parser.error("--mirror, --blind, --crash-price and --pass-worth belong to --racing")
+    if (args.mirror or args.blind or args.crash_price != 1.0 or args.pass_worth != 1.0 or args.chase_worth) and not args.racing:
+        parser.error("--mirror, --blind, --crash-price, --pass-worth and --chase-worth belong to --racing")
     if args.race_focus and not args.racing:
         parser.error("--race-focus belongs to --racing")
     if set(args.full_grids) - set(args.tracks) or args.full_grids and not (args.racing and "aware" in args.extras):
@@ -420,7 +421,7 @@ def main() -> None:
         extras = known(set(args.extras) - {"past"})
         env = exam = SplitRacingVecEnv(args.tracks, args.cars, args.car, seed, args.processes,
                                        tuple(args.skills) if args.most_contacts is not None else (), extras=extras,
-                                       randomise=args.randomise, mirror=args.mirror, blind=args.blind, crash_price=args.crash_price, pass_worth=args.pass_worth, **({"race_focus": True} if args.race_focus else {}),
+                                       randomise=args.randomise, mirror=args.mirror, blind=args.blind, crash_price=args.crash_price, pass_worth=args.pass_worth, chase_worth=args.chase_worth, **({"race_focus": True} if args.race_focus else {}),
                                        **({"mix": args.mix, "company": args.company} if args.mix else {}),
                                        **({"full_grids": tuple(args.full_grids)} if args.full_grids else {}))
     else:

@@ -119,3 +119,25 @@ def test_a_place_can_be_worth_more():
         field._worth = lambda: (1.0, 1.0)
         won = field._for_places(field._gaps())
         assert won[0] == -won[1] == PASS_REWARD * worth and not won[2:].any()
+
+
+def test_catching_and_passing_pays_on_the_way():
+    from f1sim.rl.racing import PASS_REWARD, RacingEpisodes
+    field = RacingEpisodes("Monza", 5, np.random.default_rng(0), CAR, extras=ALL, mix="race", chase_worth=1.0)
+    field.present[:], field.sim.off[:] = True, False
+    field._blamed = np.zeros((1, 5, 5))
+    field.flags.no_passing[:] = False
+    field._worth = lambda: (np.ones((1, 5, 5)), np.ones((1, 5, 5)))
+    nobody, first = np.zeros(5, dtype=bool), np.arange(5) == 0
+
+    def gaps(mine: float) -> np.ndarray:        # of car 0 to car 1, and the others far away from both and from each other
+        at = np.array([0.0, mine, 1000.0, 2000.0, 3000.0])
+        return (at[None, :] - at[:, None])[None]
+
+    way = [field._for_chase(gaps(a), gaps(b), nobody) for a, b in ((150.0, 20.0), (20.0, 60.0), (60.0, 5.0), (5.0, -150.0))]
+    whole = field._for_chase(gaps(150.0), gaps(-150.0), nobody)
+    np.testing.assert_allclose(sum(way), whole)                             # by every way the same
+    assert way[0][0] > 0 > way[1][0] and 0.95 * PASS_REWARD < whole[0] == -whole[1] < PASS_REWARD and not whole[2:].any()
+    assert field._for_chase(gaps(5.0), gaps(-150.0), first)[0] < -0.95 * PASS_REWARD          # going off after a dive gives the place back
+    field._blamed[0, 0, 1] = 1.0
+    assert not field._for_chase(gaps(20.0), gaps(5.0), nobody).any()        # a push brings nothing and costs the other nothing

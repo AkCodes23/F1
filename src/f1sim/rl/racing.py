@@ -96,6 +96,7 @@ CHARGE, DISC_C = (0.2, 1.0), (300.0, 800.0)   # share of a full battery, and bra
 STINT_LAPS, LAP_MPS = 20.0, 60.0    # for tyres that are worn at the start: how old they are then
 STAKE_PRICE = (0.5, 2.0)    # times the price of contact and of a crash, with nothing to lose and with a title at stake
 LEAST_DRIFT_MPS = 5.0
+CHASE_M, CHASED_M = 50.0, 200.0     # the scale on which a gap counts, and from which on it does not [E]
 TOUCH_M = 1.0               # two touching cars of a race are each other's when no further apart than this, on top of their size [E]
 
 
@@ -105,7 +106,7 @@ class RacingEpisodes:
 
     def __init__(self, track: str, n_cars: int, rng, car: str = CORRECTED, episode_steps: int = EPISODE_STEPS,
                  racers: int = RACERS, rivals: int = 1, extras: tuple[str, ...] = (), randomise: bool = False,
-                 race_focus: bool = False, mix: str | None = None, full_grid: bool = False, crash_price: float = 1.0, pass_worth: float = 1.0):
+                 race_focus: bool = False, mix: str | None = None, full_grid: bool = False, crash_price: float = 1.0, pass_worth: float = 1.0, chase_worth: float = 0.0):
         """`mix`: which situations the races begin with (moments.py); it needs "aware", "flags" and races of RACERS cars.
         `full_grid`: every race begins with all its cars on the grid."""
         if mix and (racers != RACERS or rivals != 1 or not {"aware", "flags"} <= set(extras)):
@@ -115,7 +116,7 @@ class RacingEpisodes:
         self.sim = sim = race_sim(track, n_cars, car, int(rng.integers(2**31)))
         self.rng, self.episode_steps, self.racers = rng, episode_steps, racers
         self.randomise, self.race_focus, self.full_grid, self.crash_price = randomise, race_focus, full_grid, crash_price
-        self.pass_worth = pass_worth
+        self.pass_worth, self.chase_worth = pass_worth, chase_worth
         self._grip_scale, self._drag_scale = np.ones(n_cars), np.ones(n_cars)
         self.sky = next(e for e in sim.effects if isinstance(e, Sky))
         self.race, self.present = np.arange(n_cars) // racers, np.ones(n_cars, dtype=bool)
@@ -506,6 +507,8 @@ class RacingEpisodes:
                   - STEER_CHANGE_COST * np.abs(actions[:, 0] - self.last_steer)
                   - price * CONTACT_COST * touch * np.where(self._touching, STILL_TOUCHING, 1.0) * (1 + 2 * blame) / 3
                   + self.rewards_share * (self._for_places(gaps, after) + self._for_time() - self._for_line(after) - WEAR_COST * self._wear_price * self._more_wear()))
+        if self.chase_worth:
+            reward += self.rewards_share * self._for_chase(gaps, after, terminated)
         if self.race_focus:
             reward = (reward - PEDAL_CHANGE_COST * np.abs(actions[:, 1] - self.last_pedal)
                       + self.rewards_share * self._for_racing(after, touch))
@@ -622,6 +625,28 @@ class RacingEpisodes:
         pass_reward = RACE_FOCUS_PASS_REWARD if self.race_focus else PASS_REWARD
         return self.pass_worth * pass_reward * settled
 
+    def _for_chase(self, before: np.ndarray, after: np.ndarray, terminated: np.ndarray) -> np.ndarray:
+        """Getting nearer to the car ahead and away from the one behind, a little with every metre. A place counts only 3 s after the pass, where
+        about half of it is left for the driver that decides to try, and a try that fails brings in nothing: a driver that only saw that price
+        fell back from slower cars. What one car wins here the other loses, and it adds up to the same by every way between two gaps, so there
+        is nothing to win by going back and forth. Off the road and after a push nothing is won, and a car that goes out gives back what it is ahead."""
+        shape = (-1, self.racers)
+        present, off = self.present.reshape(shape), self.sim.off.reshape(shape)
+        near = (np.abs(before) < CHASED_M) & (np.abs(after) < CHASED_M) & present[:, :, None] & present[:, None, :]
+        near[:, np.arange(self.racers), np.arange(self.racers)] = False
+        ahead = 0.5 * (1 - np.tanh(after / CHASE_M))                # 0 well behind the other car, 1 well ahead of it
+        won = np.where(near, ahead - 0.5 * (1 - np.tanh(before / CHASE_M)), 0.0)
+        pushed = self._blamed >= SHARED
+        won = np.where((off[:, :, None] | pushed) & (won > 0), 0.0, won)
+        won = np.where((off[:, None, :] | np.swapaxes(pushed, 1, 2)) & (won < 0), 0.0, won)     # and the other one loses nothing by it
+        won = np.where(terminated.reshape(shape)[:, :, None], np.where(near, -ahead, 0.0), np.where(terminated.reshape(shape)[:, None, :], 0.0, won))
+        if self.flags:
+            won = np.where(self.flags.no_passing.reshape(shape)[:, :, None], 0.0, won)
+        if self.mix:
+            worth, given = self._worth()
+            won = won * np.where(won > 0, worth, np.swapaxes(given, 1, 2))
+        return self.chase_worth * PASS_REWARD * won.sum(axis=2).ravel()
+
     def _worth(self) -> tuple[np.ndarray, np.ndarray] | tuple[float, float]:
         """What a place is worth to the car that wins it and costs the one that loses it, (races, winner, loser)."""
         if not self.mix:
@@ -734,11 +759,12 @@ class RacingFields:
     def __init__(self, tracks, n_envs: int, car: str = CORRECTED, seed=0, episode_steps: int = EPISODE_STEPS,
                  racers: int = RACERS, extras: tuple[str, ...] = (), randomise: bool = False,
                  race_focus: bool = False, mix: str | None = None, full_grids: tuple[str, ...] = (), company: float = 0.0,
-                 crash_price: float = 1.0, pass_worth: float = 1.0):
+                 crash_price: float = 1.0, pass_worth: float = 1.0, chase_worth: float = 0.0):
         """`seed`: a number, or a list with the seed of each circuit. `full_grids`: circuits on which every race is a start with
         all FIELD cars, each of them a learner. `company`: at least this share of the time in company, also while everybody still
         learns to drive alone; racing pays nothing then, but what a driver sees of others is no longer new to it later.
         `crash_price`: how many times the usual price leaving the road costs; `pass_worth`: the same for a place won or lost.
+        `chase_worth`: what getting from well behind a car to well ahead of it brings in on the way (racing.py, _for_chase), in places.
         Exams look at neither."""
         learners = racers - 1
         if full_grids and ("aware" not in extras or n_envs // len(tracks) % tales.FIELD):
@@ -748,7 +774,7 @@ class RacingFields:
         each, seeds = n_envs // len(tracks), seed if isinstance(seed, list) else np.random.SeedSequence(seed).spawn(len(tracks))
         full, usual = dict(racers=tales.FIELD, rivals=0, full_grid=True), dict(racers=racers, mix=mix)
         self.fields = [RacingEpisodes(track, each if track in full_grids else each // learners * racers, np.random.default_rng(s), car, episode_steps,
-                                      extras=extras, randomise=randomise, race_focus=race_focus, crash_price=crash_price, pass_worth=pass_worth,
+                                      extras=extras, randomise=randomise, race_focus=race_focus, crash_price=crash_price, pass_worth=pass_worth, chase_worth=chase_worth,
                                       **(full if track in full_grids else usual))
                        for track, s in zip(tracks, seeds)]
         for field in self.fields:
