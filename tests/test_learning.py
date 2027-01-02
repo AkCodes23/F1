@@ -70,22 +70,6 @@ def test_crash_rate_is_one_for_a_driver_that_steers_off_and_counts_stalls():
     assert evaluate.crash_rate(lambda o: np.tile([0.0, -1.0], (len(o), 1)), ["Monza"], seconds=30) == 1.0
 
 
-def test_layer_normalisation_learns_from_16_bit_floats_as_from_32_bit_ones():
-    """The built-in one loses a good part of the gradients of its scale and shift with large batches."""
-    from f1sim.rl.parallel import _LayerNorm
-    torch.manual_seed(0)
-    x, pull = torch.randn(8192, 64), torch.rand(8192, 64)
-    norm, built_in, grads = _LayerNorm(64), torch.nn.LayerNorm(64), {}
-    for name, net, kind in (("exact", norm, torch.float32), ("half", norm, torch.bfloat16), ("plain", built_in, torch.float32)):
-        net.zero_grad()
-        out = net(x.to(kind))
-        assert out.dtype == kind
-        out.backward((pull + 0.5).to(kind))
-        grads[name] = torch.stack([net.weight.grad, net.bias.grad]).clone()
-    assert torch.equal(grads["exact"], grads["plain"]) and list(norm.state_dict()) == list(built_in.state_dict())
-    assert (grads["half"] - grads["exact"]).norm() < 0.01 * grads["exact"].norm()
-
-
 def test_a_fasttd3_driver_stuck_at_full_travel_comes_back():
     from f1sim.rl.parallel import FastTD3
     torch.manual_seed(0)

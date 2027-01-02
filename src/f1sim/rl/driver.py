@@ -76,10 +76,10 @@ def _taken_apart(model) -> list[tuple] | None:
     from .parallel import FastTD3, FlashSAC
     from .upgrades import RunningNorm
 
-    if isinstance(model, FastTD3):
+    if isinstance(model, FastTD3) and not model.settings.normalised:
         net = model.actor
         return [_scaled(net.mean, net.var, net.least_var, 1e-4), *_layers(net.net), ("tanh",)]
-    if isinstance(model, FlashSAC):
+    if isinstance(model, (FastTD3, FlashSAC)):
         return _flash(model.actor, model.action_size)
     policy = getattr(model, "policy", None)
     if isinstance(policy, ActorCriticPolicy):
@@ -116,7 +116,7 @@ def _layers(modules) -> list[tuple]:
 
 
 def _flash(net, actions: int) -> list[tuple]:
-    """The mean of FlashSAC's policy (parallel.py, _FlashNet with one head)."""
+    """The mean of a normalised policy (parallel.py, _FlashNet with one head)."""
     def norm(m) -> tuple:
         by = 1 / np.sqrt(np.maximum(_array(m.var), _array(m.least_var)) + 1e-5) * _array(m.scale)
         return by[0], (_array(m.shift) - _array(m.mean) * by)[0]

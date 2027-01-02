@@ -43,7 +43,7 @@ class Settings:
     value_range: tuple[float, float] = (-5.0, 5.0)
     switches: int = 0           # the last so many actions are switches, which need wider tries to change anything
     n_step: int = 1              # steps of reward in a learning target; above 1 only with --upgraded
-    critic_norm: bool = False    # layer normalisation in FastTD3's critics; only with --upgraded
+    normalised: bool = False     # FastTD3 with the normalised networks of FlashSAC; only with --upgraded
     least_spread: float = 0.0    # an input counts as spread out at least this much; above 0 only with --bundle
     half: bool = False           # networks in 16-bit floats, on a graphics card
     recorded: bool = False       # updates recorded once and repeated, on a graphics card (recorded.py)
@@ -81,14 +81,18 @@ class ParallelAgent:
     """The parts both learners share: acting, replay, the learning-rate schedule and files."""
 
     defaults = Settings()
+    ATOMS = ATOMS
+    REPEAT_MAX = 16            # a try is held for 1..16 steps, short holds most often: one step alone changes too little to learn from
 
     def __init__(self, obs_size: int, action_size: int, device="cpu", settings: Settings | None = None):
         self.obs_size, self.action_size = obs_size, action_size
         self.device, self.settings = torch.device(device), settings or self.defaults
-        self.support = torch.linspace(*self.settings.value_range, ATOMS, device=self.device)
+        self.support = torch.linspace(*self.settings.value_range, self.ATOMS, device=self.device)
         self.actor, self.critic = (net.to(self.device) for net in self._networks())
         self.target = copy.deepcopy(self.critic).requires_grad_(False)
         self.updates, self.replay, self.steps = 0, None, 0
+        odds = torch.arange(1, self.REPEAT_MAX + 1, dtype=torch.float32) ** -2
+        self._repeat_odds, self._hold, self._noise = odds / odds.sum(), 0, None
         self._parts: dict[str, Recorded] = {}
         self.refill = 0          # steps of every car to gather before learning goes on, for a learner that was loaded
 
@@ -97,6 +101,13 @@ class ParallelAgent:
     def _halved(self):
         """Runs what is inside in 16-bit floats where that is quicker and safe (matrix products), if the settings say so."""
         return torch.autocast(self.device.type, torch.bfloat16, enabled=self.settings.half and not self._whole, cache_enabled=False)
+
+    def _held_noise(self, like: Tensor) -> Tensor:
+        if self._hold == 0:
+            self._noise = torch.randn_like(like)
+            self._hold = int(torch.multinomial(self._repeat_odds, 1)) + 1
+        self._hold -= 1
+        return self._noise
 
     def _fused(self) -> dict:
         """One operation for all weights together, on a graphics card."""
@@ -312,7 +323,6 @@ class FlashSAC(ParallelAgent):
     LOG_STD = (-10.0, 2.0)
     TARGET_STD = 0.15          # exploration the temperature aims for, per action
     SWITCH_STD = 0.235         # ...and for each switch: 14% of its tries leave the middle, as with FastTD3 (algorithms.py)
-    REPEAT_MAX = 16            # noise is held for 1..16 steps, short holds most often
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -321,8 +331,6 @@ class FlashSAC(ParallelAgent):
                            for p in (self.actor.parameters(), self.critic.parameters(), [self.log_temperature])]
         stds = [self.TARGET_STD] * (self.action_size - self.settings.switches) + [self.SWITCH_STD] * self.settings.switches
         self.target_entropy = sum(0.5 * math.log(2 * math.pi * math.e * std**2) for std in stds)
-        odds = torch.arange(1, self.REPEAT_MAX + 1, dtype=torch.float32) ** -2
-        self._repeat_odds, self._hold, self._noise = odds / odds.sum(), 0, None
         self._return = self._largest = torch.zeros(1, device=self.device)
         self._count, self._mean, self._var = 0.0, 0.0, 1.0
 
@@ -365,11 +373,7 @@ class FlashSAC(ParallelAgent):
     @torch.no_grad()
     def explore(self, obs) -> np.ndarray:
         mean, std = self._policy(torch.as_tensor(obs, dtype=torch.float32, device=self.device), False)
-        if self._hold == 0:
-            self._noise = torch.randn_like(mean)
-            self._hold = int(torch.multinomial(self._repeat_odds, 1)) + 1
-        self._hold -= 1
-        return torch.tanh(mean + std * self._noise).cpu().numpy()
+        return torch.tanh(mean + std * self._held_noise(mean)).cpu().numpy()
 
     def _track_statistics(self, obs, reward, done) -> None:
         """Spread of the discounted return, used to scale rewards."""
@@ -419,22 +423,10 @@ class FlashSAC(ParallelAgent):
 
 # ---------------------------------------------------------------- FastTD3
 
-class _LayerNorm(nn.LayerNorm):
-    """Layer normalisation whose scale and shift learn correctly from 16-bit floats on the processor.
-
-    There the built-in one adds up their gradients over the batch in 16 bits, which loses up to a third of them with 8192 samples.
-    As an operation of their own they are added up in 32 bits, for a tenth more time. Weights have the names of nn.LayerNorm."""
-
-    def forward(self, x: Tensor) -> Tensor:
-        if x.dtype != torch.bfloat16 or x.device.type != "cpu":
-            return super().forward(x)
-        return torch.addcmul(self.bias.to(x.dtype), F.layer_norm(x, self.normalized_shape, eps=self.eps), self.weight.to(x.dtype))
-
-
-def _mlp(inputs: int, sizes: tuple[int, ...], outputs: int, norm: bool = False) -> nn.Sequential:
+def _mlp(inputs: int, sizes: tuple[int, ...], outputs: int) -> nn.Sequential:
     layers = []
     for a, b in zip((inputs, *sizes), sizes):
-        layers += [nn.Linear(a, b), *([_LayerNorm(b)] if norm else []), nn.ReLU()]
+        layers += [nn.Linear(a, b), nn.ReLU()]
     return nn.Sequential(*layers, nn.Linear(sizes[-1], outputs))
 
 
@@ -473,8 +465,10 @@ class _Actor(nn.Module):
 class FastTD3(ParallelAgent):
     # The paper's batch is 32,768. On a processor 4096 taught more than 8192 in the same time (3 seeds). Returns here are at most about 8.
     defaults = replace(Settings(), batch=4096, tau=0.1, final_rate_share=1.0, value_range=(-10.0, 10.0))
+    ATOMS = 251                # 0.08 apart: a step earns about 0.04, and 0.2 apart such small differences were hard to learn
     NOISE = (0.001, 0.4)
     TARGET_NOISE, TARGET_CLIP = 0.2, 0.5
+    AROUND = 0.2               # the driver asks the critic about actions around its own: at a single point it learns the critic's mistakes
     # A driver without random actions is free to swing the steering fully left and right at every step where the critic sees little difference.
     # So it pays for the change from one step to the next: steering, pedals, and the switches nothing (Mysore et al. 2021, arXiv 2012.06644).
     JUMPS = (0.5, 0.05)
@@ -482,18 +476,29 @@ class FastTD3(ParallelAgent):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.optimisers = [torch.optim.AdamW(net.parameters(), lr=self.settings.rate, weight_decay=0.1, **self._fused())
+        decay = 0.0 if self.settings.normalised else 0.1      # normalised weights keep their length by themselves
+        self.optimisers = [torch.optim.AdamW(net.parameters(), lr=self.settings.rate, weight_decay=decay, **self._fused())
                            for net in (self.actor, self.critic)]
         self._std = None
 
     def _networks(self):
-        sizes, norm = (1024, 512, 256), self.settings.critic_norm
-        critic = nn.ModuleList(_mlp(self.obs_size + self.action_size, sizes, ATOMS, norm) for _ in range(2))
-        return _Actor(self.obs_size, self.action_size, self.settings.least_spread), critic
+        least, pairs = self.settings.least_spread, self.obs_size + self.action_size
+        if self.settings.normalised:
+            return (_FlashNet(1, self.obs_size, 128, self.action_size, least_spread=least),
+                    _FlashNet(2, pairs, 256, self.ATOMS, least_spread=least))
+        return (_Actor(self.obs_size, self.action_size, least),
+                nn.ModuleList(_mlp(pairs, (1024, 512, 256), self.ATOMS) for _ in range(2)))
 
-    def _raw_action(self, obs: Tensor) -> Tensor:
+    @classmethod
+    def load(cls, path, device="cpu"):
+        saved = torch.load(path, map_location=device, weights_only=True)
+        agent = cls(*saved["sizes"], device=device, settings=replace(cls.defaults, normalised="net.0.weight" not in saved["actor"]))
+        agent.actor.load_state_dict(saved["actor"])
+        return agent
+
+    def _raw_action(self, obs: Tensor, training: bool = False) -> Tensor:
         with self._halved():
-            raw = self.actor.net(self.actor.scaled(obs))
+            raw = self.actor(obs[None], training)[0] if self.settings.normalised else self.actor.net(self.actor.scaled(obs))
         return raw.float()
 
     def _mean_action(self, obs: Tensor) -> Tensor:
@@ -507,21 +512,22 @@ class FastTD3(ParallelAgent):
 
     @torch.no_grad()
     def explore(self, obs) -> np.ndarray:
-        action = self.actor(torch.as_tensor(obs, dtype=torch.float32, device=self.device))
+        action = self._mean_action(torch.as_tensor(obs, dtype=torch.float32, device=self.device))
         if self._std is None:
             self._std = torch.empty(len(action), 1, device=self.device).uniform_(*self.NOISE)
-        return (action + self._std * torch.randn_like(action)).clamp(-1, 1).cpu().numpy()
+        return (action + self._std * self._held_noise(action)).clamp(-1, 1).cpu().numpy()
 
     def _track_statistics(self, obs, reward, done) -> None:
-        self.actor.track(obs)
+        if not self.settings.normalised:
+            self.actor.track(obs)
         if self._std is not None:  # a car gets a new noise level with each episode
             fresh = torch.empty_like(self._std).uniform_(*self.NOISE)
             self._std = torch.where(done[:, None] > 0, fresh, self._std)
 
-    def _values(self, critics, obs: Tensor, action: Tensor) -> Tensor:
-        pairs = torch.cat([self.actor.scaled(obs), action], -1)
+    def _values(self, critics, obs: Tensor, action: Tensor, training: bool = False) -> Tensor:
+        pairs = torch.cat([obs if self.settings.normalised else self.actor.scaled(obs), action], -1)
         with self._halved():
-            guesses = torch.stack([critic(pairs) for critic in critics])
+            guesses = critics(pairs[None], training) if self.settings.normalised else torch.stack([critic(pairs) for critic in critics])
         return guesses.float().log_softmax(-1)
 
     def _update(self, batch, update_policy: bool) -> None:
@@ -533,21 +539,32 @@ class FastTD3(ParallelAgent):
     def _teach_critic(self, obs, action, reward, next_obs, discount) -> None:
         with torch.no_grad():
             noise = (torch.randn_like(action) * self.TARGET_NOISE).clamp(-self.TARGET_CLIP, self.TARGET_CLIP)
-            ahead = self._values(self.target, next_obs, (self._mean_action(next_obs) + noise).clamp(-1, 1))
-            goal = project_returns(_of_lower_critic(ahead, self.support), reward, discount, self.support)
-        self._step(self.optimisers[1], -(goal * self._values(self.critic, obs, action)).sum(-1).sum(0).mean())
+            later = (self._mean_action(next_obs) + noise).clamp(-1, 1)
+            now, then = (obs, action), (next_obs, later)
+            if self.settings.normalised:        # its critics see this sight and the next one together, so that both are scaled alike
+                now = then = torch.cat([obs, next_obs]), torch.cat([action, later])
+            ahead = self._values(self.target, *then, True)[:, -len(obs):]
+            # Both critics together: the lower one of the two expected only half of what the driver earned.
+            goal = project_returns(ahead.exp().mean(0).log(), reward, discount, self.support)
+        guess = self._values(self.critic, *now, True)[:, : len(obs)]
+        self._step(self.optimisers[1], -(goal * guess).sum(-1).sum(0).mean())
+        if self.settings.normalised:
+            self.critic.normalise()
 
     def _teach_actor(self, obs, next_obs) -> None:
         self.critic.requires_grad_(False)
-        raw = self._raw_action(torch.cat([obs, next_obs]))
+        raw = self._raw_action(torch.cat([obs, next_obs]), True)
         action, later = torch.tanh(raw).chunk(2)
-        value = (self._values(self.critic, obs, action).exp() @ self.support).amin(0)
+        near = (action + self.AROUND * torch.randn_like(action)).clamp(-1, 1)
+        value = (self._values(self.critic, obs, near).exp() @ self.support).amin(0)
         price = action.new_tensor(self.JUMPS)
         jumps = ((action - later)[:, :len(price)].square() @ price).mean()
         # Far out, tanh is flat and the critic can no longer move the action: a driver whose first guess is full lock would keep it.
         beyond = (raw.abs() - self.FREE).clamp(min=0.0)
         self._step(self.optimisers[0], self.PULL * beyond.square().mean() + jumps - value.mean())
         self.critic.requires_grad_(True)
+        if self.settings.normalised:
+            self.actor.normalise()
 
 
 AGENTS = {"flashsac": FlashSAC, "fasttd3": FastTD3}

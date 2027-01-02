@@ -12,6 +12,7 @@ from stable_baselines3.common.buffers import NStepReplayBuffer
 
 from f1sim.rl import evaluate, train
 from f1sim.rl.algorithms import build
+from f1sim.rl.driver import keep_driver, read_driver
 from f1sim.rl.env import F1VecEnv
 from f1sim.rl.parallel import AGENTS, Settings
 from f1sim.rl.replay import Replay
@@ -105,12 +106,16 @@ def test_inputs_are_tracked_by_every_normaliser_of_a_model_targets_included():
     assert len(norms) == 3 and all(n.running_mean[0] > 1.9 for n in norms)
 
 
-def test_upgraded_fasttd3_has_normalised_critics_and_both_parallel_learners_look_three_steps_ahead():
+def test_upgraded_fasttd3_has_the_networks_of_flashsac_and_both_look_three_steps_ahead(tmp_path):
     env = F1VecEnv(["Spielberg"], 4)
     td3, flash = (build(a, env, 0, float, "cpu", upgraded=True) for a in ("fasttd3", "flashsac"))
-    assert _layer_norms(td3.critic) == 2 * 3 and _layer_norms(td3.actor) == 0
+    assert type(td3.critic) is type(flash.critic) and type(td3.actor) is type(flash.actor)
     assert td3.settings.n_step == flash.settings.n_step == 3
-    assert _layer_norms(build("fasttd3", env, 0, float, "cpu").critic) == 0
+    obs = np.random.default_rng(0).normal(size=(50, *env.observation_space.shape)).astype(np.float32)
+    for driver in (td3, build("fasttd3", env, 0, float, "cpu")):      # both kinds are read again as what they are
+        driver.save(tmp_path / "best.zip")
+        assert type(driver).load(tmp_path / "best.zip").predict(obs)[0] == pytest.approx(driver.predict(obs)[0], abs=1e-6)
+        assert keep_driver(driver, tmp_path / "driver.npz") and read_driver(tmp_path / "driver.npz")(obs) == pytest.approx(driver.predict(obs)[0], abs=1e-4)
 
 
 def test_settings_refuse_a_return_longer_than_the_memory():
@@ -130,7 +135,7 @@ def test_crossq_scales_its_inputs_and_looks_three_steps_ahead():
 def test_upgraded_parallel_learners_still_solve_a_one_step_task(name):
     torch.manual_seed(0)
     rng, cls = np.random.default_rng(0), AGENTS[name]
-    settings = replace(cls.defaults, cars=64, batch=256, buffer_steps=200, rate=1e-3, n_step=3, critic_norm=name == "fasttd3")
+    settings = replace(cls.defaults, cars=64, batch=256, buffer_steps=200, rate=1e-3, n_step=3, normalised=name == "fasttd3")
     agent = cls(2, 2, settings=settings)
     for _ in range(500):
         obs = rng.uniform(-0.8, 0.8, (64, 2)).astype(np.float32)

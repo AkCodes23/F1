@@ -123,4 +123,6 @@ def stable_baselines_changes(algo: str, gamma: float, least_spread: float = 0.0)
 
 def parallel_changes(algo: str, least_spread: float = 0.0) -> dict:
     """Changes to the Settings of FastTD3 and FlashSAC."""
-    return {"n_step": N_STEP, "least_spread": least_spread, **({"critic_norm": True} if algo == "fasttd3" else {})}
+    # FastTD3 with plain networks stayed between 30 and 50% of cars off a minute. Batch and target speed go with the networks.
+    own = {"normalised": True, "batch": 1024, "tau": 0.01} if algo == "fasttd3" else {}
+    return {"n_step": N_STEP, "least_spread": least_spread, **own}
