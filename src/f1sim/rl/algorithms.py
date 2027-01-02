@@ -51,8 +51,7 @@ VARIANTS: dict[str, dict[str, dict]] = {
             "wide": {"critic": 512}},
     "sac": _OFF_POLICY, "tqc": _OFF_POLICY, "flashsac": _PARALLEL, "fasttd3": _PARALLEL,
     # Chosen while repairing it. The default here is what that round picked as the starting point of the fix.
-    "crossq": {"default": {}, "slow": {"rate": 1e-4}, "fast": {"rate": 1e-3}, "wide": {"critic": 512}, "eager": {"policy_delay": 1},
-               "unnormalised": {"rate": 3e-4, "normalise": False}},
+    "crossq": {"default": {}, "slow": {"rate": 1e-4}, "fast": {"rate": 1e-3}, "wide": {"critic": 512}, "eager": {"policy_delay": 1}},
     "apprentice": {"default": {}, "brief": {"lesson_share": 0.04}, "long": {"lesson_share": 0.25}, "slow": {"rate": 1e-4},
                    "bold": {"log_std": -1.2}},
 }
@@ -158,10 +157,6 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
                 model.policy.log_std[PEDALS:] = SWITCH_LOG_STD
         return model
     if algo == "crossq":  # its default critics (1024 wide) managed only 8 updates a second on this computer
-        if not change.pop("normalise", True):
-            from sb3_contrib import CrossQ as cls
-            policy = "MlpPolicy"
-            shape.pop("least_spread", None)
         on_flash = dict(batch_size=1024, gradient_steps=1) if "least_spread" in shape else {}     # the networks of normed.py
         model = cls(policy, policy_kwargs=shape, **{**CROSSQ, **on_flash, "gamma": gamma, **change}, **common)
         model.half = str(device) == "cpu" and _has_matrix_units()

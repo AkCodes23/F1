@@ -100,8 +100,8 @@ def test_the_rules_are_asked_once_for_lessons_and_rivals_together():
 
 def test_ppo_learns_as_often_with_more_cars():
     from f1sim.rl.algorithms import build
-    few, many = (build("ppo", RacingVecEnv(["Spielberg"], n, CAR), 0, float, "cpu") for n in (64, 512))
-    assert few.n_steps == 256 and many.n_steps * many.n_envs == few.n_steps * few.n_envs
+    few, many = (build("ppo", RacingVecEnv(["Spielberg"], n, CAR), 0, float, "cpu") for n in (480, 960))
+    assert few.n_steps == 512 and many.n_steps * many.n_envs == few.n_steps * few.n_envs
 
 
 def test_the_number_of_cars_can_be_tried_out_but_not_in_a_stage():
