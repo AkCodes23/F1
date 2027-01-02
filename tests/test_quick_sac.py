@@ -115,3 +115,39 @@ def test_the_normalised_networks_learn_stay_at_length_one_and_come_back_from_a_f
     assert np.allclose(again.predict(obs, deterministic=True)[0], wanted, atol=0.02)         # 16-bit products only while learning
     assert keep_driver(again, tmp_path / "d.npz")
     assert np.allclose(read_driver(tmp_path / "d.npz")(obs), again.predict(obs, deterministic=True)[0], atol=1e-4)
+
+
+@pytest.mark.parametrize("algo", ["sac", "tqc", "crossq", "flashsac", "fasttd3"])
+def test_at_the_start_of_a_stage_only_the_critic_learns(algo, monkeypatch):
+    from f1sim.rl import resume
+    monkeypatch.setattr(resume, "CRITIC_FIRST", 4)
+    monkeypatch.setattr(resume, "STAGE_STEPS", 12)
+    env = F1VecEnv(["Spielberg"], 4, seed=1)
+    first, second = (build(algo, env, seed, float, "cpu", upgraded=True) for seed in (0, 1))
+    load_learner(second, learner_state(first), same_run=False)
+    parts = second if hasattr(second, "explore") else second.policy
+    driver, critic = ([p.detach().clone() for p in net.parameters()] for net in (parts.actor, parts.critic))
+
+    def same(net, kept) -> bool:
+        return all(torch.equal(a, b) for a, b in zip(net.parameters(), kept))
+
+    if hasattr(second, "explore"):
+        assert second.refill == 12 and second.driver_waits == first.updates + 4
+        obs = env.reset()
+        for step in range(16):
+            action = second.explore(obs)
+            later, reward, done, _ = env.step(action)
+            second.observe(obs, action, reward, later, done, np.zeros(4))
+            obs = later
+            if step in (10, 12):
+                second.learn(0.0)
+                assert same(parts.critic, critic) == (step == 10) and same(parts.actor, driver)
+        for _ in range(3):
+            second.learn(0.0)
+    else:
+        assert second.learning_starts == 12 * 4 and second.driver_waits == first._n_updates + 4
+        second.learn(13 * 4)
+        second.train(2, 8)
+        assert not same(parts.critic, critic) and same(parts.actor, driver)
+        second.train(6, 8)
+    assert not same(parts.actor, driver)

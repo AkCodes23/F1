@@ -12,7 +12,7 @@ from pathlib import Path
 import torch
 from stable_baselines3.common.save_util import recursive_getattr
 
-from .parallel import REFILL_STEPS
+from .parallel import CRITIC_FIRST, REFILL_STEPS, STAGE_STEPS
 from .store import replace_file
 
 
@@ -38,13 +38,15 @@ def learner_state(model) -> dict:
     _, variables = model._get_torch_save_params()
     return {"parameters": model.get_parameters(), "variables": {name: recursive_getattr(model, name) for name in variables or ()},
             "updates": model._n_updates, "steps": model.num_timesteps, "taught": getattr(model, "taught", True),
-            "settling": getattr(model, "settling", False), "rate_share": getattr(model, "rate_share", 1.0)}
+            "driver_waits": getattr(model, "driver_waits", 0), "settling": getattr(model, "settling", False), "rate_share": getattr(model, "rate_share", 1.0)}
 
 
 def load_learner(model, state: dict, same_run: bool) -> None:
     """`model`: freshly built with the settings to go on with. `same_run`: its steps go on too; a next stage counts its own."""
     if hasattr(model, "load_learner_state"):
-        model.load_learner_state(state if same_run else state | {"steps": 0})
+        model.load_learner_state(state if same_run else state | {"steps": 0, "driver_waits": state["updates"] + CRITIC_FIRST})
+        if not same_run:
+            model.refill = min(STAGE_STEPS, model.settings.buffer_steps * 9 // 10)
         return
     model.set_parameters(state["parameters"], device=model.device)
     with torch.no_grad():
@@ -56,4 +58,6 @@ def load_learner(model, state: dict, same_run: bool) -> None:
         model.settling = same_run and state.get("settling", False)      # a copy from before 2 January 2027 does not say
         model.rate_share = state.get("rate_share", 1.0)
     if hasattr(model, "learning_starts"):
-        model.learning_starts = model.num_timesteps + REFILL_STEPS * model.n_envs
+        steps = REFILL_STEPS if same_run else min(STAGE_STEPS, model.buffer_size // model.n_envs * 9 // 10)
+        model.learning_starts = model.num_timesteps + steps * model.n_envs
+        model.driver_waits = state.get("driver_waits", 0) if same_run else model._n_updates + CRITIC_FIRST

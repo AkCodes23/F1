@@ -26,6 +26,10 @@ from .replay import Replay
 
 ATOMS = 101
 REFILL_STEPS = 100   # a loaded critic would fit itself to the first few samples of an almost empty memory [E]
+# At the start of a stage those 5 s are all beginnings of runs, and the situations and rewards are new to the critic. Drivers of stage 1 went from
+# 2 to 69% of cars off a minute within the first 0.4 million steps of stage 2, and learned again without what they had known about passing.
+# So the memory is filled nearly to the brim first, and then the critic learns alone for a while.
+STAGE_STEPS, CRITIC_FIRST = 700, 3000    # steps of every car; updates
 
 
 @dataclass(frozen=True)
@@ -94,6 +98,7 @@ class ParallelAgent:
         odds = torch.arange(1, self.REPEAT_MAX + 1, dtype=torch.float32) ** -2
         self._repeat_odds, self._hold, self._noise = odds / odds.sum(), 0, None
         self._parts: dict[str, Recorded] = {}
+        self.driver_waits = 0    # updates until which only the critic learns
         self.refill = 0          # steps of every car to gather before learning goes on, for a learner that was loaded
 
     _whole = False      # while it answers as the finished driver
@@ -137,7 +142,7 @@ class ParallelAgent:
         for optimiser in self.optimisers:
             set_rate(optimiser, s.rate * share)
         for _ in range(s.updates_per_step):
-            self._update(self.replay.sample(s.batch), update_policy=self.updates % s.policy_delay == 0)
+            self._update(self.replay.sample(s.batch), update_policy=self.updates % s.policy_delay == 0 and self.updates >= self.driver_waits)
             self.updates += 1
 
     @property
@@ -177,7 +182,7 @@ class ParallelAgent:
         """Everything that learning goes on from, except the replay memory, which is hundreds of megabytes and fills again."""
         return {"nets": {name: getattr(self, name).state_dict() for name in ("actor", "critic", "target")},
                 "optimisers": [optimiser.state_dict() for optimiser in self.optimisers],
-                "updates": self.updates, "steps": self.steps, "own": self._own_state()}
+                "updates": self.updates, "steps": self.steps, "own": self._own_state(), "driver_waits": self.driver_waits}
 
     def load_learner_state(self, state: dict) -> None:
         for name, weights in state["nets"].items():
@@ -186,6 +191,7 @@ class ParallelAgent:
             optimiser.load_state_dict(kept)
         self._parts = {}         # a recording would go on with the old memory of the optimisers
         self.updates, self.steps, self.refill = state["updates"], state["steps"], REFILL_STEPS
+        self.driver_waits = state.get("driver_waits", 0)
         self._load_own_state(state["own"])
 
     def _own_state(self) -> dict:

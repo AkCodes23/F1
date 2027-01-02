@@ -62,6 +62,7 @@ def jumps(mean: torch.Tensor, later: torch.Tensor, costs: tuple[float, ...] | No
 
 
 class HeldTries:
+    driver_waits = 0    # updates until which only the critic learns, at the start of a stage (parallel.py)
     """Tries are held for 1 to 16 steps, as in FlashSAC (parallel.py): what lasts one step alone changes too little to learn from."""
 
     _odds, _hold, _noise = torch.arange(1, 17, dtype=torch.float32) ** -2, 0, None
@@ -155,7 +156,7 @@ class _Quick(HeldTries):
             batch = self.replay_buffer.sample(batch_size)
             obs, later, size = batch.observations, batch.next_observations, len(batch.rewards)
             temperature = self.log_ent_coef.detach().exp()
-            if self._n_updates % 2 == 0:
+            if self._n_updates % 2 == 0 and self._n_updates >= self.driver_waits:
                 mean, actions, log_prob = self._try(torch.cat([obs, later]), True)
                 log_prob = log_prob[:size, None]
                 with _fixed(self.critic):

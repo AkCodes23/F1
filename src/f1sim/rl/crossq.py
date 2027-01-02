@@ -158,7 +158,7 @@ class NormalisedCrossQ(HeldTries, CrossQ):
             batch = self.replay_buffer.sample(batch_size)
             obs, later, size = batch.observations, batch.next_observations, len(batch.rewards)
             both, heat = torch.cat([obs, later]), self.log_ent_coef.detach().exp()
-            if self._n_updates % 2 == 0:
+            if self._n_updates % 2 == 0 and self._n_updates >= self.driver_waits:
                 mean, log_std, _ = self.actor.get_action_dist_params(both, True)
                 action, log_prob = self.actor.action_dist.log_prob_from_params(mean, log_std)
                 log_prob = log_prob[:size]
