@@ -72,3 +72,22 @@ def test_steering_that_jumps_costs_and_only_within_one_drive(algo):
             if p.grad is not None:
                 p -= 0.01 * p.grad / (p.grad.norm() + 1e-9)
     assert rough > 0 and float(model._jumps(now, later)) < rough
+
+
+@pytest.mark.parametrize("algo", ["ppo", "apprentice"])
+def test_at_the_start_of_a_stage_only_the_critic_learns(algo, monkeypatch):
+    from f1sim.rl import resume
+    from f1sim.rl.algorithms import build
+    from f1sim.rl.env import F1VecEnv
+    make = lambda: build(algo, F1VecEnv(["Spielberg"], 16, "f1", 0), 0, lambda rate: rate, "cpu", upgraded=True)
+    first, second = make(), make()
+    round_of = first.n_steps * 16
+    monkeypatch.setattr(resume, "CRITIC_STEPS", round_of + 1)
+    first.taught = True
+    resume.load_learner(second, resume.learner_state(first), same_run=False)
+    weights = lambda: {name: p.detach().clone() for name, p in second.policy.named_parameters()}
+    for driver_learns in (False, True):
+        before = weights()
+        second.learn(round_of, reset_num_timesteps=False)
+        moved = {name for name, now in weights().items() if not torch.equal(now, before[name])}
+        assert any("value" in name for name in moved) and any("value" not in name for name in moved) == driver_learns

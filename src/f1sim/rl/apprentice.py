@@ -81,10 +81,7 @@ class Apprentice(QuickPPO):
         if not self.settling:
             return self._learn_a_round()
         self.settling = self._budget is not None and self._budget.progress < self.lesson_share + SETTLE_SHARE
-        acting = [weights for name, weights in self.policy.named_parameters() if "value" not in name]
-        for weights in acting:
-            weights.requires_grad_(not self.settling)
-        self._parts = None      # a recording goes with the weights that learned when it was made
+        self.hold_driver(self.settling)
         self._learn_a_round()
 
     def _learn_a_round(self) -> None:
@@ -92,6 +89,8 @@ class Apprentice(QuickPPO):
         before = self._n_updates
         super().train()
         rounds = self._n_updates - before
+        if self.driver_waits:
+            return              # a driver that stands still says nothing about the size of its steps
         if rounds <= self.n_epochs // 2:        # stopped early, because the driver had changed too much
             self.rate_share = max(self.rate_share / RATE_STEP, LEAST_RATE)
         elif rounds >= self.n_epochs:

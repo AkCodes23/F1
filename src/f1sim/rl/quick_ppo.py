@@ -48,6 +48,7 @@ class QuickPPO(PPO):
     half = False        # set by algorithms.py, on a processor with matrix units
     apart = False           # gradients of driver and critic are cut to their limit one by one; set by algorithms.py
     calm = 0.0              # price on answers that jump from one step to the next, see `_jumps`. Set by algorithms.py
+    driver_waits = 0        # steps until which only the critic learns, at the start of a stage (resume.py)
     least_log_std = None    # of steering and pedals; narrower tries than this show nothing any more. Set by algorithms.py
 
     def __init__(self, *args, **kwargs):
@@ -69,7 +70,21 @@ class QuickPPO(PPO):
         for optimiser in optimizers if isinstance(optimizers, list) else [optimizers]:
             set_rate(optimiser, rate)
 
+    @property
+    def waiting(self) -> bool:
+        return self.num_timesteps < self.driver_waits
+
+    def hold_driver(self, still: bool) -> None:
+        """Only the critic learns from now on, or both do."""
+        for name, weights in self.policy.named_parameters():
+            if "value" not in name:
+                weights.requires_grad_(not still)
+        self._parts = None      # a recording goes with the weights that learned when it was made
+
     def train(self) -> None:
+        if self.driver_waits:
+            self.hold_driver(self.waiting)
+            self.driver_waits *= self.waiting
         self.policy.set_training_mode(True)
         if self._parts is None:
             on = self.recorded and self.device.type == "cuda"

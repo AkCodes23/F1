@@ -15,6 +15,8 @@ from stable_baselines3.common.save_util import recursive_getattr
 from .parallel import CRITIC_FIRST, REFILL_STEPS, STAGE_STEPS
 from .store import replace_file
 
+CRITIC_STEPS = 2_500_000     # of all cars together, in which only the critic of PPO and the Apprentice learns at the start of a stage: 1% of it [E]
+
 
 def learner_file(folder: Path, which: str) -> Path:
     return Path(folder) / f"{which}_learner.pt"
@@ -53,6 +55,8 @@ def load_learner(model, state: dict, same_run: bool) -> None:
         for name, value in state["variables"].items():
             recursive_getattr(model, name).copy_(value)
     model._n_updates, model.num_timesteps = state["updates"], state["steps"] if same_run else 0
+    if hasattr(model, "hold_driver"):
+        model.driver_waits = state.get("driver_waits", 0) if same_run else CRITIC_STEPS
     if hasattr(model, "taught"):
         model.taught = state["taught"] or not same_run
         model.settling = same_run and state.get("settling", False)      # a copy from before 2 January 2027 does not say
