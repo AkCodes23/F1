@@ -26,7 +26,7 @@ from f1sim.race.cockpit import SEEN, known
 from f1sim.track.road import circuits, reference_lap
 
 from . import keep
-from .algorithms import ALGORITHMS, FINAL_RATE_SHARE, GAMMA, VARIANTS, build
+from .algorithms import ALGORITHMS, FINAL_RATE_SHARE, GAMMA, VARIANTS, build, later_share
 from .average import Average
 from .env import F1VecEnv
 from .evaluate import crash_rate, timed_laps
@@ -74,6 +74,7 @@ class Budget:
         self._marks_left = sorted((() if exam else (100_000, 250_000, 500_000)) if step_marks is None else step_marks)
         self.first_best, self.at_start = first_best, None           # the second one: the score before anything was learned
         self.most_contacts, self.early = most_contacts, FOREVER     # `early`: seconds after which there is one more exam
+        self.builds_on = False  # whether the driver comes from an earlier stage
         self.average = None     # an Average (average.py), if the mean of the latest versions is to be the driver
         self.latest_row = self.best_row = None
         self.all_steps, self._from_step = all_steps, None
@@ -110,7 +111,7 @@ class Budget:
 
     def decayed(self, rate: float):
         """Learning rate falling linearly over the time budget; steadies a driver that is on the limit."""
-        return lambda _progress: rate * max(FINAL_RATE_SHARE, 1 - self.progress)
+        return lambda _progress: rate * (later_share(self.progress) if self.builds_on else max(FINAL_RATE_SHARE, 1 - self.progress))
 
     def __call__(self, model, steps: int) -> bool:
         """Call after every simulation step. False once the time is used up."""
@@ -430,10 +431,13 @@ def main() -> None:
                     first_best=FIRST_BEST if args.steady else 0.0, all_steps=args.steps)
     if saved and not same_run:
         budget.early = EARLY_S
+    budget.builds_on = bool(args.start_from and args.decay)
     model = build(args.algo, env, args.seed, budget.decayed if args.decay else float, args.device, args.variant, args.upgraded,
                   args.steady, args.gamma, args.least_spread, args.keep_lessons)
     if saved:
         load_learner(model, saved["learner"], same_run)
+    if budget.builds_on and hasattr(model, "explore"):
+        model.rate_share = later_share
     if args.steady:
         budget.average = Average(model)
     if same_run:

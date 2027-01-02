@@ -101,6 +101,7 @@ class ParallelAgent:
         self.driver_waits = 0    # updates until which only the critic learns
         self.refill = 0          # steps of every car to gather before learning goes on, for a learner that was loaded
 
+    rate_share = None   # the learning rate over the time, where it is not the usual one (algorithms.py, later_share)
     _whole = False      # while it answers as the finished driver
 
     def _halved(self):
@@ -135,7 +136,7 @@ class ParallelAgent:
         s = self.settings
         if self.replay is None or self.replay.filled < max(s.warmup_steps, self.refill):
             return
-        share = s.final_rate_share + (1 - s.final_rate_share) * 0.5 * (1 + math.cos(math.pi * min(progress, 1.0)))
+        share = self.rate_share(progress) if self.rate_share else s.final_rate_share + (1 - s.final_rate_share) * 0.5 * (1 + math.cos(math.pi * min(progress, 1.0)))
         if self._recording and not self._parts:
             for optimiser in self.optimisers:
                 ready(optimiser, self.device)
