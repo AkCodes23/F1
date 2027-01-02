@@ -76,6 +76,8 @@ def model_class(algo: str):
 
 
 PEDALS = 2            # steering and pedals; further actions are switches (race/cockpit.py)
+# How much of what comes later PPO credits to an action, per step. With the usual 0.95 the gradient of a whole round of a driver that stood still was noise.
+CREDIT, LEAST_LOG_STD = 0.8, -2.3       # the second: steering and pedals are always tried out at least 10% wide
 SWITCH_LOG_STD = -1.49    # 14% of the tries of a switch leave the middle third. FastTD3 does that by itself; PPO tried half, the Apprentice 1%
 
 
@@ -131,16 +133,19 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
         shape |= extra.pop("policy_kwargs")
         common |= extra
     if on_policy:
+        from .quick_ppo import LinkedTries
         if algo == "apprentice":
             change["keep_lessons"] = keep_lessons
         rounds = dict(LARGE_ROUNDS)
         steps = max(SHORTEST, min(rounds.pop("rollout") // env.num_envs, LONGEST))
-        model = cls(policy, n_steps=steps, n_epochs=8, gamma=gamma, gae_lambda=0.95, clip_range=0.2,
+        model = cls(policy, n_steps=steps, n_epochs=8, gamma=gamma, gae_lambda=CREDIT if upgraded else 0.95, clip_range=0.2,
                    policy_kwargs=dict(activation_fn=torch.nn.ReLU, log_std_init=-0.7, **shape),
                    **{**rounds, **change}, **common)
         model.recorded = _records(device)
         model.half = str(device) == "cpu" and _has_matrix_units()
         if upgraded:
+            model.policy.action_dist = LinkedTries(env.action_space.shape[0])
+            model.least_log_std, model.apart = LEAST_LOG_STD, True
             model.switch_log_std = SWITCH_LOG_STD
             with torch.no_grad():
                 model.policy.log_std[PEDALS:] = SWITCH_LOG_STD

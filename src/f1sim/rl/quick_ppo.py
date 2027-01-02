@@ -15,13 +15,37 @@ import torch
 import torch.nn.functional as F
 from stable_baselines3 import PPO
 from stable_baselines3.common.buffers import RolloutBuffer
+from stable_baselines3.common.distributions import DiagGaussianDistribution
 
 from .recorded import Recorded, ready, set_rate
+
+
+class LinkedTries(DiagGaussianDistribution):
+    """Tries that hang together over time: each is LINK of the one before and the rest new, and by itself as wide as before.
+
+    One step is a twentieth of a second. A try that lasts no longer hardly moves the car, so noise hid what it was worth: a driver that had stood
+    still at 43% of cars off a minute came to 22% within 6 million steps with this (one seed), and to 31% with tries of the usual kind."""
+
+    LINK = 0.85
+
+    def __init__(self, action_dim: int):
+        super().__init__(action_dim)
+        self._last = None
+
+    def sample(self) -> torch.Tensor:
+        mean, spread = self.distribution.mean, self.distribution.stddev
+        fresh = torch.randn_like(mean)
+        if self._last is not None and self._last.shape == fresh.shape:
+            fresh = self.LINK * self._last + (1 - self.LINK**2) ** 0.5 * fresh
+        self._last = fresh
+        return mean + spread * fresh
 
 
 class QuickPPO(PPO):
     recorded = False    # set by algorithms.py, on a graphics card
     half = False        # set by algorithms.py, on a processor with matrix units
+    apart = False           # gradients of driver and critic are cut to their limit one by one; set by algorithms.py
+    least_log_std = None    # of steering and pedals; narrower tries than this show nothing any more. Set by algorithms.py
 
     def __init__(self, *args, **kwargs):
         self._parts, self.gradient = None, None     # the second: length of the last gradient, for health.py
@@ -89,8 +113,16 @@ class QuickPPO(PPO):
         return policy.value_net(to_judge.float()), chances.log_prob(actions), chances.entropy()
 
     def _improve(self) -> None:
-        self.gradient.copy_(torch.nn.utils.clip_grad_norm_(self.policy.parameters(), self.max_grad_norm))
+        """`apart`: a critic that is far off, as after the lessons, must not make the driver's steps small."""
+        rest = list(self.policy.parameters())
+        if self.apart:
+            critic, rest = ([p for name, p in self.policy.named_parameters() if ("value" in name) == its] for its in (True, False))
+            torch.nn.utils.clip_grad_norm_(critic, self.max_grad_norm)
+        self.gradient.copy_(torch.nn.utils.clip_grad_norm_(rest, self.max_grad_norm))
         self.policy.optimizer.step()
+        if self.least_log_std is not None:
+            with torch.no_grad():
+                self.policy.log_std[:2].clamp_(min=self.least_log_std)
 
     def _lesson(self) -> tuple[torch.Tensor, ...]:
         """What the Apprentice adds to a batch."""

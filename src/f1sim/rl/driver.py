@@ -80,6 +80,7 @@ _STEPS = {
     "scale": lambda x, by, plus: x * by + plus,
     "linear": lambda x, weight, bias: x @ weight + bias,
     "relu": lambda x, _: np.maximum(x, 0.0),
+    "level": lambda x, by, plus: (x - x.mean(-1, keepdims=True)) / np.sqrt(x.var(-1, keepdims=True) + 1e-5) * by + plus,
     "tanh": lambda x, _: np.tanh(x),
     "clip": lambda x, most: np.clip(x, -most, most),
     "residual": _residual,
@@ -133,7 +134,8 @@ def _scaled(mean, var, least, epsilon: float) -> tuple:
 def _layers(modules) -> list[tuple]:
     from torch import nn
 
-    kinds = {nn.Linear: lambda m: ("linear", _array(m.weight).T, _array(m.bias)), nn.ReLU: lambda m: ("relu",)}
+    kinds = {nn.Linear: lambda m: ("linear", _array(m.weight).T, _array(m.bias)), nn.ReLU: lambda m: ("relu",),
+             nn.LayerNorm: lambda m: ("level", _array(m.weight), _array(m.bias))}
     return [kinds[type(m)](m) for m in modules]
 
 
