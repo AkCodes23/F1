@@ -94,6 +94,9 @@ def give(folder: Path, shared: Path, who: str, finished: bool = False, **more) -
         kept = _put(memory.read_bytes(), kept, shared, folder.name + ".memory.{}.pt") | {"written": memory.stat().st_mtime_ns}
     note |= {"memory": kept, "who": who, "at": time.time(), "finished": finished, **more}
     _write(shared / f"{folder.name}.json", json.dumps(note, indent=2).encode())
+    if finished:        # hundreds of megabytes that nobody reads again: on 2 January 2027 they had filled the shared folder
+        for old in shared.glob(folder.name + ".memory.*.pt"):
+            old.unlink(missing_ok=True)
 
 
 def let_go(name: str, shared: Path, who: str) -> None:

@@ -168,8 +168,8 @@ def test_a_model_whose_learning_rate_falls_can_be_saved_while_its_circuits_run_i
 
 
 def test_a_later_stage_begins_with_the_rate_that_the_one_before_ended_with(tmp_path):
-    from f1sim.rl.algorithms import FINAL_RATE_SHARE, LATER_RATE, RISE, later_share
-    assert later_share(0.0) == later_share(1.0) == pytest.approx(FINAL_RATE_SHARE) and later_share(RISE) == LATER_RATE == max(map(later_share, [k / 100 for k in range(101)]))
+    from f1sim.rl.algorithms import FINAL_RATE_SHARE, LATER_RATE, RISE, WAIT, later_share
+    assert later_share(0.0) == later_share(1.0) == pytest.approx(FINAL_RATE_SHARE) and later_share(WAIT) == FINAL_RATE_SHARE and later_share(RISE) == LATER_RATE == max(map(later_share, [k / 100 for k in range(101)]))
     budget = Budget(tmp_path, ["Spielberg"], "f1", 10.0, 5)
     schedule = budget.decayed(1e-3)
     assert schedule(1.0) == 1e-3

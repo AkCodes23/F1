@@ -11,13 +11,14 @@ LEARNING_RATE = 3e-4
 FINAL_RATE_SHARE = 0.05    # of the learning rate that is left at the end, where it falls
 # A stage that builds on another one began at the full rate, 20 times what the driver had been finished with. Within 1 to 2 million steps of learning
 # 45 to 82% of the cars went off a minute, from 2 to 3%. Now it begins with the rate that the stage before ended with.
-LATER_RATE, RISE = 0.5, 0.1     # the highest share of the rate in such a stage, and after which share of the time it is there [E]
+# The critic learns alone until about 2.5% of the time (parallel.py), and only then does the rate rise, or the driver would begin at a multiple of it.
+LATER_RATE, WAIT, RISE = 0.5, 0.03, 0.13     # the highest share of the rate in such a stage; the shares of the time in which it rises [E]
 
 
 def later_share(progress: float) -> float:
     """Share of the learning rate in a stage that builds on another one."""
     if progress < RISE:
-        return FINAL_RATE_SHARE + (LATER_RATE - FINAL_RATE_SHARE) * max(progress, 0.0) / RISE
+        return FINAL_RATE_SHARE + (LATER_RATE - FINAL_RATE_SHARE) * max(progress - WAIT, 0.0) / (RISE - WAIT)
     return max(FINAL_RATE_SHARE, LATER_RATE * (1 - (progress - RISE) / (1 - RISE)))
 GAMMA = 0.99
 OFF_POLICY_CARS = 64
