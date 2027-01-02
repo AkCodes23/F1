@@ -38,7 +38,7 @@ def learner_state(model) -> dict:
     _, variables = model._get_torch_save_params()
     return {"parameters": model.get_parameters(), "variables": {name: recursive_getattr(model, name) for name in variables or ()},
             "updates": model._n_updates, "steps": model.num_timesteps, "taught": getattr(model, "taught", True),
-            "settling": getattr(model, "settling", False)}
+            "settling": getattr(model, "settling", False), "rate_share": getattr(model, "rate_share", 1.0)}
 
 
 def load_learner(model, state: dict, same_run: bool) -> None:
@@ -54,5 +54,6 @@ def load_learner(model, state: dict, same_run: bool) -> None:
     if hasattr(model, "taught"):
         model.taught = state["taught"] or not same_run
         model.settling = same_run and state.get("settling", False)      # a copy from before 2 January 2027 does not say
+        model.rate_share = state.get("rate_share", 1.0)
     if hasattr(model, "learning_starts"):
         model.learning_starts = model.num_timesteps + REFILL_STEPS * model.n_envs
