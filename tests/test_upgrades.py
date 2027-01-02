@@ -95,7 +95,7 @@ def test_upgraded_off_policy_learners_normalise_inputs_and_critics_and_look_thre
 def test_upgraded_on_policy_learners_normalise_their_inputs(algo):
     env = F1VecEnv(["Spielberg"], 4)
     model = build(algo, env, 0, float, "cpu", upgraded=True)
-    assert isinstance(model.policy.features_extractor, RunningNorm) and _layer_norms(model.policy) == 0
+    assert isinstance(model.policy.features_extractor, RunningNorm) and (_layer_norms(model.policy) > 0) == (algo == "ppo")
 
 
 def test_inputs_are_tracked_by_every_normaliser_of_a_model():

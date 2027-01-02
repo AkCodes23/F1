@@ -7,7 +7,6 @@ from f1sim.rl.algorithms import CREDIT, LEAST_LOG_STD, build, model_class
 from f1sim.rl.driver import keep_driver, read_driver
 from f1sim.rl.env import F1VecEnv
 from f1sim.rl.quick_ppo import LinkedTries
-from f1sim.rl.upgrades import with_layer_norm
 
 
 def test_tries_hang_together_and_each_is_as_wide_as_asked():
@@ -40,7 +39,8 @@ def test_upgraded_learners_credit_less_far_back_and_keep_trying(algo, tmp_path):
 def test_a_driver_with_levelled_layers_is_the_same_in_plain_numpy(tmp_path):
     env = F1VecEnv(["Spielberg"], 4, seed=0)
     model = build("ppo", env, 0, float, "cpu", upgraded=True)
-    model.policy.mlp_extractor.policy_net = with_layer_norm(model.policy.mlp_extractor.policy_net)
+    for net in (model.policy.mlp_extractor.policy_net, model.policy.mlp_extractor.value_net):
+        assert any(isinstance(layer, torch.nn.LayerNorm) for layer in net)
     with torch.no_grad():
         model.policy.action_net.weight.mul_(50)
     obs = np.random.default_rng(0).normal(size=(50, env.observation_space.shape[0])).astype(np.float32)
@@ -59,15 +59,15 @@ def test_steering_that_jumps_costs_ppo_and_only_within_one_drive():
     now, later = model._pairs
     assert len(now) == int((starts[1:] == 0).sum()) < 8 * (model.n_steps - 1)       # no pair over a new start
     assert torch.equal(now[1], later[0])                                            # one car, step after step
-    assert float(model._forgotten(now, now)) == 0
+    assert float(model._jumps(now, now)) == 0
     with torch.no_grad():
         model.policy.action_net.weight.mul_(30)
-    rough = float(model._forgotten(now, later))
+    rough = float(model._jumps(now, later))
     model.policy.optimizer.zero_grad()
-    model._forgotten(now, later).backward()
+    model._jumps(now, later).backward()
     with torch.no_grad():
         for p in model.policy.parameters():
             if p.grad is not None:
                 p -= 0.01 * p.grad / (p.grad.norm() + 1e-9)
-    assert rough > 0 and float(model._forgotten(now, later)) < rough
+    assert rough > 0 and float(model._jumps(now, later)) < rough
     assert build("apprentice", F1VecEnv(["Spielberg"], 8, seed=0), 0, float, "cpu", upgraded=True).calm == 0

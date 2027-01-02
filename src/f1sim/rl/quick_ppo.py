@@ -47,7 +47,7 @@ class QuickPPO(PPO):
     recorded = False    # set by algorithms.py, on a graphics card
     half = False        # set by algorithms.py, on a processor with matrix units
     apart = False           # gradients of driver and critic are cut to their limit one by one; set by algorithms.py
-    calm = 0.0              # price on answers that jump from one step to the next, see `_forgotten`. Set by algorithms.py, for PPO
+    calm = 0.0              # price on answers that jump from one step to the next, see `_jumps`. Set by algorithms.py
     least_log_std = None    # of steering and pedals; narrower tries than this show nothing any more. Set by algorithms.py
 
     def __init__(self, *args, **kwargs):
@@ -88,14 +88,14 @@ class QuickPPO(PPO):
                 if size not in steps:   # the gradients of a recording lie in its own memory, so each has its own second half
                     steps[size] = Recorded(self._judge, on), Recorded(self._improve, on)
                 judge, improve = steps[size]
-                moved = judge(clip, *(column[picked] for column in experience), *self._lesson())
+                moved = judge(clip, *(column[picked] for column in experience), *self._neighbours(), *self._lesson())
                 if self.target_kl is not None and moved.item() > 1.5 * self.target_kl:
                     self._n_updates += 1
                     return
                 improve()
             self._n_updates += 1
 
-    def _judge(self, clip, scaled, actions, old_log_prob, advantage, returns, *lesson) -> torch.Tensor:
+    def _judge(self, clip, scaled, actions, old_log_prob, advantage, returns, *more) -> torch.Tensor:
         """Works out the gradients of one batch. Returns how far the policy has moved since the experience was gathered."""
         values, log_prob, entropy = self._rate(scaled, actions)
         log_ratio = log_prob - old_log_prob
@@ -104,8 +104,11 @@ class QuickPPO(PPO):
         ratio = log_ratio.exp()
         gain = torch.min(advantage * ratio, advantage * ratio.clamp(1 - clip, 1 + clip)).mean()
         loss = -gain - self.ent_coef * entropy.mean() + self.vf_coef * F.mse_loss(returns, values.flatten())
+        if self.calm:
+            now, later, *more = more
+            loss = loss + self._jumps(now, later)
         self.policy.optimizer.zero_grad(set_to_none=True)
-        (loss + self._forgotten(*lesson) if lesson else loss).backward()
+        (loss + self._forgotten(*more) if more else loss).backward()
         return ((ratio.detach() - 1) - log_ratio.detach()).mean()
 
     def _rate(self, scaled, actions) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -129,13 +132,17 @@ class QuickPPO(PPO):
                 self.policy.log_std[:2].clamp_(min=self.least_log_std)
 
     def _lesson(self) -> tuple[torch.Tensor, ...]:
-        """What is added to a batch: sights that follow on each other, or what the Apprentice learned from its teacher."""
+        """What the Apprentice adds to a batch."""
+        return ()
+
+    def _neighbours(self) -> tuple[torch.Tensor, ...]:
+        """Sights and those that followed on them one step later."""
         if not self.calm:
             return ()
         picked = torch.randint(len(self._pairs[0]), (min(PAIRS, self.batch_size),), device=self.device)
         return tuple(sights[picked] for sights in self._pairs)
 
-    def _forgotten(self, now, later) -> torch.Tensor:
+    def _jumps(self, now, later) -> torch.Tensor:
         """Steering must not jump: its squared change from one step to the next costs `calm`, that of the pedals a tenth.
         Without it the change grew two- to threefold while the number of cars off the road stood still."""
         now, later = (self.policy.action_net(self.policy.mlp_extractor.forward_actor(sights))[:, :2] for sights in (now, later))

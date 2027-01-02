@@ -53,7 +53,7 @@ def test_ppo_learns_nearly_the_same_in_16_bits_and_keeps_its_weights_in_32():
     slopes = []
     for half in (False, True):
         model = build("ppo", F1VecEnv(["Spielberg"], 8, seed=3), 5, float, "cpu", upgraded=True)
-        model.half, rng = half, np.random.default_rng(0)
+        model.half, model.calm, rng = half, 0.0, np.random.default_rng(0)
         draw = lambda *size: torch.as_tensor(rng.normal(size=size), dtype=torch.float32)
         seen, acts = model.observation_space.shape[0], model.action_space.shape[0]
         columns = draw(512, seen), draw(512, acts), draw(512) - 3, draw(512), draw(512)
