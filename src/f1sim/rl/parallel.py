@@ -338,7 +338,7 @@ class FlashSAC(ParallelAgent):
                            for p in (self.actor.parameters(), self.critic.parameters(), [self.log_temperature])]
         stds = [self.TARGET_STD] * (self.action_size - self.settings.switches) + [self.SWITCH_STD] * self.settings.switches
         self.target_entropy = sum(0.5 * math.log(2 * math.pi * math.e * std**2) for std in stds)
-        self._return = self._largest = torch.zeros(1, device=self.device)
+        self._return = torch.zeros(1, device=self.device)
         self._count, self._mean, self._var = 0.0, 0.0, 1.0
 
     def _networks(self):
@@ -347,13 +347,13 @@ class FlashSAC(ParallelAgent):
                 _FlashNet(2, self.obs_size + self.action_size, 256, ATOMS, least_spread=least))
 
     def _own_state(self) -> dict:
-        return {"log_temperature": self.log_temperature.detach(), "largest": self._largest, "count": self._count,
+        return {"log_temperature": self.log_temperature.detach(), "count": self._count,
                 "mean": self._mean, "var": self._var}
 
     def _load_own_state(self, state: dict) -> None:
         with torch.no_grad():
             self.log_temperature.copy_(state["log_temperature"])
-        self._largest, self._count, self._mean, self._var = (state[name] for name in ("largest", "count", "mean", "var"))
+        self._count, self._mean, self._var = (state[name] for name in ("count", "mean", "var"))
 
     def _policy(self, obs: Tensor, training: bool) -> tuple[Tensor, Tensor]:
         with self._halved():
@@ -385,15 +385,20 @@ class FlashSAC(ParallelAgent):
     def _track_statistics(self, obs, reward, done) -> None:
         """Spread of the discounted return, used to scale rewards."""
         self._return = self.settings.gamma * (1 - done) * self._return + reward
-        self._largest = torch.maximum(self._largest, self._return.abs().max())
         n, mean, var = len(reward), self._return.mean(), self._return.var(correction=0)
         total, delta = self._count + n, mean - self._mean
         self._var = (self._var * self._count + var * n + delta**2 * self._count * n / total) / total
         self._mean, self._count = self._mean + delta * n / total, total
 
+    def _scale(self) -> Tensor:
+        """Returns are divided by this, so that they fit the critic's range. The authors leave room for the largest return ever seen: here one pile-up of 28
+        made the usual ones (4 on average) so small that a place won was less than one step of that range, and the driver was slow and never attacked."""
+        spread = torch.sqrt(torch.as_tensor(self._var, device=self.device) + 1e-8)
+        return torch.maximum(spread, (abs(self._mean) + 3 * spread) / self.settings.value_range[1])
+
     def _update(self, batch, update_policy: bool) -> None:
         obs, action, reward, next_obs, discount = batch
-        reward = reward / torch.maximum(torch.sqrt(self._var + 1e-8), self._largest / self.settings.value_range[1])
+        reward = reward / self._scale()
         if update_policy:
             self._do(self._teach_actor, obs, next_obs)
         self._do(self._teach_critic, obs, action, reward, next_obs, discount)

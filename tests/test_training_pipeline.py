@@ -484,6 +484,19 @@ def test_the_quicker_variance_on_a_processor_is_the_same():
     assert torch.allclose(out, (x - mean) * torch.rsqrt(var + 1e-5), atol=1e-4)
 
 
+def test_one_rare_return_does_not_make_all_rewards_of_flashsac_small():
+    from types import SimpleNamespace
+
+    from f1sim.rl.parallel import FlashSAC, Settings
+
+    agent = SimpleNamespace(settings=Settings(), device="cpu", _return=torch.zeros(1), _count=0.0, _mean=0.0, _var=1.0)
+    usual, odd = torch.linspace(0.0, 0.08, 50), torch.zeros(50)
+    odd[0] = -28.0
+    for step in range(3000):
+        FlashSAC._track_statistics(agent, None, usual + (odd if step == 1500 else 0.0), torch.zeros(50))
+    assert 7.0 < float(FlashSAC._scale(agent)) * agent.settings.value_range[1] < 14.0      # returns reach 8; before, 28
+
+
 def test_flashsac_heads_one_after_the_other_give_the_same_numbers():
     """The quick path of processors (_Norm.of_head) is the written-out normalisation, in values, gradients and memory."""
     from f1sim.rl.parallel import _Norm
