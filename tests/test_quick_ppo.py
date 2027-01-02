@@ -47,3 +47,27 @@ def test_a_driver_with_levelled_layers_is_the_same_in_plain_numpy(tmp_path):
     assert keep_driver(model, tmp_path / "d.npz")
     wanted = model.predict(obs, deterministic=True)[0]
     assert np.allclose(read_driver(tmp_path / "d.npz")(obs), wanted, atol=1e-5) and wanted.std() > 0.05
+
+
+def test_steering_that_jumps_costs_ppo_and_only_within_one_drive():
+    torch.set_num_threads(1)
+    model = build("ppo", F1VecEnv(["Spielberg"], 8, seed=0), 0, lambda rate: lambda _=None: rate, "cpu", upgraded=True)
+    assert model.calm > 0 and model.target_kl == 0.02
+    model.learn(8 * model.n_steps)
+    starts = model.rollout_buffer.episode_starts
+    model._experience()
+    now, later = model._pairs
+    assert len(now) == int((starts[1:] == 0).sum()) < 8 * (model.n_steps - 1)       # no pair over a new start
+    assert torch.equal(now[1], later[0])                                            # one car, step after step
+    assert float(model._forgotten(now, now)) == 0
+    with torch.no_grad():
+        model.policy.action_net.weight.mul_(30)
+    rough = float(model._forgotten(now, later))
+    model.policy.optimizer.zero_grad()
+    model._forgotten(now, later).backward()
+    with torch.no_grad():
+        for p in model.policy.parameters():
+            if p.grad is not None:
+                p -= 0.01 * p.grad / (p.grad.norm() + 1e-9)
+    assert rough > 0 and float(model._forgotten(now, later)) < rough
+    assert build("apprentice", F1VecEnv(["Spielberg"], 8, seed=0), 0, float, "cpu", upgraded=True).calm == 0

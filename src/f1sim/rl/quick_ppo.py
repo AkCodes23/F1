@@ -19,6 +19,8 @@ from stable_baselines3.common.distributions import DiagGaussianDistribution
 
 from .recorded import Recorded, ready, set_rate
 
+PAIRS = 4096    # sights with the one that follows, in every batch
+
 
 class LinkedTries(DiagGaussianDistribution):
     """Tries that hang together over time: each is LINK of the one before and the rest new, and by itself as wide as before.
@@ -45,16 +47,18 @@ class QuickPPO(PPO):
     recorded = False    # set by algorithms.py, on a graphics card
     half = False        # set by algorithms.py, on a processor with matrix units
     apart = False           # gradients of driver and critic are cut to their limit one by one; set by algorithms.py
+    calm = 0.0              # price on answers that jump from one step to the next, see `_forgotten`. Set by algorithms.py, for PPO
     least_log_std = None    # of steering and pedals; narrower tries than this show nothing any more. Set by algorithms.py
 
     def __init__(self, *args, **kwargs):
+        self._pairs = None
         self._parts, self.gradient = None, None     # the second: length of the last gradient, for health.py
         with warnings.catch_warnings():     # "primarily intended to run on the CPU": true of the original, see above
             warnings.filterwarnings("ignore", message="You are trying to run")
             super().__init__(*args, **kwargs)
 
     def _excluded_save_params(self) -> list[str]:
-        return [*super()._excluded_save_params(), "_parts", "gradient"]
+        return [*super()._excluded_save_params(), "_parts", "_pairs", "gradient"]
 
     def set_parameters(self, *args, **kwargs) -> None:
         super().set_parameters(*args, **kwargs)
@@ -125,8 +129,18 @@ class QuickPPO(PPO):
                 self.policy.log_std[:2].clamp_(min=self.least_log_std)
 
     def _lesson(self) -> tuple[torch.Tensor, ...]:
-        """What the Apprentice adds to a batch."""
-        return ()
+        """What is added to a batch: sights that follow on each other, or what the Apprentice learned from its teacher."""
+        if not self.calm:
+            return ()
+        picked = torch.randint(len(self._pairs[0]), (min(PAIRS, self.batch_size),), device=self.device)
+        return tuple(sights[picked] for sights in self._pairs)
+
+    def _forgotten(self, now, later) -> torch.Tensor:
+        """Steering must not jump: its squared change from one step to the next costs `calm`, that of the pedals a tenth.
+        Without it the change grew two- to threefold while the number of cars off the road stood still."""
+        now, later = (self.policy.action_net(self.policy.mlp_extractor.forward_actor(sights))[:, :2] for sights in (now, later))
+        steering, pedals = (now - later).square().mean(0)
+        return self.calm * (steering + 0.1 * pedals)
 
     def _experience(self) -> tuple[torch.Tensor, ...]:
         """The last rollout as flat columns on the learning device: car after car, as the original lays it out.
@@ -136,4 +150,8 @@ class QuickPPO(PPO):
         obs, actions, *columns = (torch.as_tensor(a, dtype=torch.float32, device=self.device) for a in flat)
         with torch.no_grad():
             scaled = self.policy.extract_features(obs)
+        if self.calm:
+            drives_on = torch.as_tensor(kept.episode_starts.reshape(self.n_steps, -1)[1:].T == 0, device=self.device)
+            by_car = scaled.view(-1, self.n_steps, scaled.shape[1])
+            self._pairs = by_car[:, :-1][drives_on], by_car[:, 1:][drives_on]
         return scaled, actions, *(c.flatten() for c in columns)

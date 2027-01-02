@@ -15,6 +15,8 @@ OFF_POLICY_CARS = 64
 # up to 96% of cars off a minute, and all three Apprentices lost what their lessons had taught. `rollout`: steps of
 # all cars together between two rounds of learning.
 LARGE_ROUNDS = dict(rollout=245_760, batch_size=8192, target_kl=0.01)
+# PPO has no lessons to forget: each round may take it further, and a price on steering that jumps (quick_ppo.py) keeps that from ending in swinging.
+BOLDER_ROUNDS, CALM = 0.02, 1.0
 SHORTEST, LONGEST = 32, 512     # steps of each car in such a round
 SHARED = dict(buffer_size=400_000, batch_size=256, learning_starts=5_000, train_freq=1, gradient_steps=16, gamma=GAMMA)
 # SAC and TQC: a graphics card learns from 4096 samples about as fast as from 256, so more cars can keep it busy.
@@ -137,6 +139,8 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
         if algo == "apprentice":
             change["keep_lessons"] = keep_lessons
         rounds = dict(LARGE_ROUNDS)
+        if algo == "ppo" and upgraded:
+            rounds["target_kl"] = BOLDER_ROUNDS
         steps = max(SHORTEST, min(rounds.pop("rollout") // env.num_envs, LONGEST))
         model = cls(policy, n_steps=steps, n_epochs=8, gamma=gamma, gae_lambda=CREDIT if upgraded else 0.95, clip_range=0.2,
                    policy_kwargs=dict(activation_fn=torch.nn.ReLU, log_std_init=-0.7, **shape),
@@ -147,6 +151,8 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
             model.policy.action_dist = LinkedTries(env.action_space.shape[0])
             model.least_log_std, model.apart = LEAST_LOG_STD, True
             model.switch_log_std = SWITCH_LOG_STD
+            if algo == "ppo":
+                model.calm = CALM
             with torch.no_grad():
                 model.policy.log_std[PEDALS:] = SWITCH_LOG_STD
         return model
