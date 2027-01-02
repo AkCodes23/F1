@@ -105,7 +105,7 @@ class RacingEpisodes:
 
     def __init__(self, track: str, n_cars: int, rng, car: str = CORRECTED, episode_steps: int = EPISODE_STEPS,
                  racers: int = RACERS, rivals: int = 1, extras: tuple[str, ...] = (), randomise: bool = False,
-                 race_focus: bool = False, mix: str | None = None, full_grid: bool = False, crash_price: float = 1.0):
+                 race_focus: bool = False, mix: str | None = None, full_grid: bool = False, crash_price: float = 1.0, pass_worth: float = 1.0):
         """`mix`: which situations the races begin with (moments.py); it needs "aware", "flags" and races of RACERS cars.
         `full_grid`: every race begins with all its cars on the grid."""
         if mix and (racers != RACERS or rivals != 1 or not {"aware", "flags"} <= set(extras)):
@@ -115,6 +115,7 @@ class RacingEpisodes:
         self.sim = sim = race_sim(track, n_cars, car, int(rng.integers(2**31)))
         self.rng, self.episode_steps, self.racers = rng, episode_steps, racers
         self.randomise, self.race_focus, self.full_grid, self.crash_price = randomise, race_focus, full_grid, crash_price
+        self.pass_worth = pass_worth
         self._grip_scale, self._drag_scale = np.ones(n_cars), np.ones(n_cars)
         self.sky = next(e for e in sim.effects if isinstance(e, Sky))
         self.race, self.present = np.arange(n_cars) // racers, np.ones(n_cars, dtype=bool)
@@ -619,7 +620,7 @@ class RacingEpisodes:
             made = Passes.made(*seen) & ~self.sim.held.reshape(shape)[:, None, :]       # going round a car that stands there is allowed
             settled = np.where(slow, -made.sum(axis=2).ravel(), settled)
         pass_reward = RACE_FOCUS_PASS_REWARD if self.race_focus else PASS_REWARD
-        return pass_reward * settled
+        return self.pass_worth * pass_reward * settled
 
     def _worth(self) -> tuple[np.ndarray, np.ndarray] | tuple[float, float]:
         """What a place is worth to the car that wins it and costs the one that loses it, (races, winner, loser)."""
@@ -733,11 +734,12 @@ class RacingFields:
     def __init__(self, tracks, n_envs: int, car: str = CORRECTED, seed=0, episode_steps: int = EPISODE_STEPS,
                  racers: int = RACERS, extras: tuple[str, ...] = (), randomise: bool = False,
                  race_focus: bool = False, mix: str | None = None, full_grids: tuple[str, ...] = (), company: float = 0.0,
-                 crash_price: float = 1.0):
+                 crash_price: float = 1.0, pass_worth: float = 1.0):
         """`seed`: a number, or a list with the seed of each circuit. `full_grids`: circuits on which every race is a start with
         all FIELD cars, each of them a learner. `company`: at least this share of the time in company, also while everybody still
         learns to drive alone; racing pays nothing then, but what a driver sees of others is no longer new to it later.
-        `crash_price`: how many times the usual price leaving the road costs; exams do not look at it."""
+        `crash_price`: how many times the usual price leaving the road costs; `pass_worth`: the same for a place won or lost.
+        Exams look at neither."""
         learners = racers - 1
         if full_grids and ("aware" not in extras or n_envs // len(tracks) % tales.FIELD):
             raise ValueError(f"full grids need the extra aware and a multiple of {tales.FIELD} cars on each circuit")
@@ -746,7 +748,8 @@ class RacingFields:
         each, seeds = n_envs // len(tracks), seed if isinstance(seed, list) else np.random.SeedSequence(seed).spawn(len(tracks))
         full, usual = dict(racers=tales.FIELD, rivals=0, full_grid=True), dict(racers=racers, mix=mix)
         self.fields = [RacingEpisodes(track, each if track in full_grids else each // learners * racers, np.random.default_rng(s), car, episode_steps,
-                                      extras=extras, randomise=randomise, race_focus=race_focus, crash_price=crash_price, **(full if track in full_grids else usual))
+                                      extras=extras, randomise=randomise, race_focus=race_focus, crash_price=crash_price, pass_worth=pass_worth,
+                                      **(full if track in full_grids else usual))
                        for track, s in zip(tracks, seeds)]
         for field in self.fields:
             field.keeps_last = True

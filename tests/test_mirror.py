@@ -106,3 +106,16 @@ def test_a_higher_price_of_a_crash_changes_nothing_else():
         assert crashes
     finally:
         usual.close(), dear.close()
+
+
+def test_a_place_can_be_worth_more():
+    from f1sim.rl.racing import PASS_REWARD, RacingEpisodes
+    for worth in (1.0, 3.0):
+        field = RacingEpisodes("Monza", 5, np.random.default_rng(0), CAR, extras=ALL, mix="race", pass_worth=worth)
+        due = np.zeros((1, field.racers, field.racers), dtype=bool)
+        due[0, 0, 1] = True
+        field._passes.settle = lambda *_: due
+        field.aware.told.aggression[:] = 0
+        field._worth = lambda: (1.0, 1.0)
+        won = field._for_places(field._gaps())
+        assert won[0] == -won[1] == PASS_REWARD * worth and not won[2:].any()
