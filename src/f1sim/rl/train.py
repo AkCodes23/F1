@@ -261,6 +261,13 @@ def _callbacks(budget: Budget, upgraded: bool):
     return both
 
 
+def crash_price(args, progress: float) -> float:
+    """Early on a high price teaches cars to stand still; a driver that can drive learns from it to keep clear of the edge."""
+    if args.last_crash_price is None:
+        return args.crash_price
+    return args.crash_price + (args.last_crash_price - args.crash_price) * min(max((progress - 0.2) / 0.4, 0.0), 1.0)
+
+
 def parse(arguments=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Train a driver.")
     parser.add_argument("--algo", choices=list(ALGORITHMS), default="ppo")
@@ -302,6 +309,8 @@ def parse(arguments=None) -> argparse.Namespace:
     parser.add_argument("--full-grids", nargs="+", default=[], metavar="TRACK", help="with --racing: circuits on which all 16 cars start a race (racing.py)")
     parser.add_argument("--mix", choices=list(MIXES), help="with --racing: the situations that races begin with (moments.py)")
     parser.add_argument("--crash-price", type=float, default=1.0, metavar="TIMES", help="with --racing: how many times the usual price leaving the road costs")
+    parser.add_argument("--last-crash-price", type=float, metavar="TIMES",
+                        help="with --racing: the price rises from --crash-price to this one between a fifth and three fifths of the run")
     parser.add_argument("--pass-worth", type=float, default=1.0, metavar="TIMES", help="with --racing: how many times the usual worth a place won or lost has")
     parser.add_argument("--chase-worth", type=float, default=0.0, metavar="PLACES", help="with --racing: what catching and passing a car brings in on the way, metre by metre, in places")
     parser.add_argument("--mirror", action="store_true", help="with --racing: every second car drives the mirror image of its circuit (mirror.py)")
@@ -327,7 +336,7 @@ def parse(arguments=None) -> argparse.Namespace:
         parser.error(f"{args.algo} has these variants: {', '.join(VARIANTS[args.algo])}")
     if args.extras and not args.racing:
         parser.error("--extras belong to --racing")
-    if (args.mirror or args.blind or args.crash_price != 1.0 or args.pass_worth != 1.0 or args.chase_worth) and not args.racing:
+    if (args.mirror or args.blind or args.crash_price != 1.0 or args.last_crash_price or args.pass_worth != 1.0 or args.chase_worth) and not args.racing:
         parser.error("--mirror, --blind, --crash-price, --pass-worth and --chase-worth belong to --racing")
     if args.race_focus and not args.racing:
         parser.error("--race-focus belongs to --racing")
@@ -453,7 +462,7 @@ def main() -> None:
         budget.keep = partial(keep.give, folder, args.keep_in, keep.myself(Path("runs")))
     if args.racing:
         first, last = args.grow
-        budget.on_progress = lambda progress: env.grow(first + (last - first) * progress)
+        budget.on_progress = lambda progress: env.grow(first + (last - first) * progress, crash_price(args, progress))
         budget.on_progress(budget.progress)
     if "past" in args.extras:
         budget.on_best = env.remember

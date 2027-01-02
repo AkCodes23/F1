@@ -66,6 +66,9 @@ DAY_SKILLS = (*RACE_SKILLS, "meeting a joiner", "stopped car", "being lapped", "
 # What the Apprentice learned from its teacher goes on counting for a while, or it forgets half of its circuits (apprentice.py) [E].
 # At the usual price of a crash it learned to win more by speed than it lost by going off; four times as much turned that round (27 million steps, one seed).
 OF_ALGO = {"apprentice": ("--keep-lessons", "1", "--crash-price", "4")}
+# These three drove too close to the edge: on six circuits they had never seen 13% of TQC's cars were off within a minute, and 5% after 8 million
+# further steps at six times the price (one seed). In the first stage the price rises while they learn.
+DEAR = {algo: 6 for algo in ("sac", "tqc", "crossq")}
 # The first stage has a few races as well: racing pays nothing yet, but nobody meets other cars for the first time later.
 # --grow: 0 is driving alone and 0.45 is where the racing of stages.py has fully grown.
 STAGES = (Stage("drive", ("--grow", "0", "0", "--mix", "race", "--company", "0.2")),
@@ -85,7 +88,8 @@ def arguments(k: int, algo: str, seed: int, more: list[str], runs: Path = RUNS, 
     if learner_file(runs / name, "latest").exists():
         return ["--resume", name]
     given = ["--algo", algo, "--seed", str(seed), "--name", name, "--stage", "final", "--evaluations", str(FINAL_EVALUATIONS),
-             *SAME, *MIRRORED, *STAGES[k].own, *OF_ALGO.get(algo, ()), *(() if by_clock else ("--steps", str(STEPS[algo]))), *more]
+             *SAME, *MIRRORED, *STAGES[k].own, *OF_ALGO.get(algo, ()),
+             *((("--crash-price" if k else "--last-crash-price"), str(DEAR[algo])) if algo in DEAR else ()), *(() if by_clock else ("--steps", str(STEPS[algo]))), *more]
     if k == 0:
         return given
     before = runs / name_of(STAGES[k - 1].name, algo, seed)

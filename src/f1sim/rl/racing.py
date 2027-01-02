@@ -789,9 +789,11 @@ class RacingFields:
         for field in self.fields:
             field.past = [*field.past[:1], *field.past[1:][-(MOST_PAST - 2):], policy]
 
-    def grow(self, progress: float) -> None:
-        """`progress`: share of the training time that is used up. Races that begin from now on follow it."""
+    def grow(self, progress: float, crash_price: float | None = None) -> None:
+        """`progress`: share of the training time that is used up. Races that begin from now on follow it; `crash_price` counts at once."""
         for field in self.fields:
+            if crash_price is not None:
+                field.crash_price = crash_price
             field.solo_share, field.rewards_share = min(solo_share(progress), 1 - self._company), racing_rewards(progress)
 
     def lessons(self, on: bool) -> None:

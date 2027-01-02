@@ -286,7 +286,10 @@ def test_every_run_of_the_course_is_one_that_train_accepts_and_its_cars_fill_the
             one_race_each = len(given.tracks) * (16 if given.full_grids else RACERS - 1)
             assert given.minutes == 40 and given.steady and cars % one_race_each == 0 and bool(given.full_grids) == bool(k)
             assert abs(cars - train.ALGORITHMS[algo][0]) <= one_race_each / 2 and bool(given.start_from) == bool(k) and given.mirror
-            assert given.crash_price == (4.0 if algo == "apprentice" else 1.0)
+            dear = algo in ("sac", "tqc", "crossq")
+            assert given.crash_price == (4.0 if algo == "apprentice" else 6.0 if dear and k else 1.0)
+            assert given.last_crash_price == (6.0 if dear and not k else None)
+            assert [train.crash_price(given, p) for p in (0.0, 0.2, 0.4, 0.6, 1.0)] == pytest.approx([1, 1, 3.5, 6, 6] if dear and not k else [given.crash_price] * 5)
 
 
 def test_the_course_goes_on_with_what_was_cut_short_and_leaves_out_what_has_no_base(tmp_path, monkeypatch):

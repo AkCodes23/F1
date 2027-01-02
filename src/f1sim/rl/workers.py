@@ -120,8 +120,8 @@ class Part:
     def lessons(self, on: bool) -> None:
         self._env.lessons(on)
 
-    def grow(self, progress: float) -> None:
-        self._env.grow(progress)
+    def grow(self, progress: float, crash_price: float | None = None) -> None:
+        self._env.grow(progress, crash_price)
 
     def remember(self, path: str) -> None:
         from .driver import read_driver

@@ -55,7 +55,7 @@ def test_training_among_others_uses_the_processes_and_judges_the_saved_model(tmp
     from f1sim.rl import train
     monkeypatch.chdir(tmp_path)
     grown, grow = [], SplitRacingVecEnv.grow
-    monkeypatch.setattr(SplitRacingVecEnv, "grow", lambda env, p: (grown.append(p), grow(env, p)))
+    monkeypatch.setattr(SplitRacingVecEnv, "grow", lambda env, p, *price: (grown.append(p), grow(env, p, *price)))
     monkeypatch.setattr(sys, "argv", ["train", "--racing", "--car", CAR, "--tracks", "Spielberg", "Monza", "--extras", "past",
                                       "--minutes", "0.05", "--evaluations", "1", "--threads", "1", "--processes", "2", "--name", "x"])
     train.main()

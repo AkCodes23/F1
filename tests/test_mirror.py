@@ -104,6 +104,10 @@ def test_a_higher_price_of_a_crash_changes_nothing_else():
             assert not more[~done].any()
             crashes += (more > 5.0).sum()
         assert crashes
+        usual.grow(0.0, 4.0), dear.grow(0.0)        # the price can rise during a run
+        for _ in range(80):
+            (_, reward, _, _), (_, reward2, _, _) = usual.step(actions), dear.step(actions)
+            np.testing.assert_array_equal(reward, reward2)
     finally:
         usual.close(), dear.close()
 
