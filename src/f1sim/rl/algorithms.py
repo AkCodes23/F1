@@ -153,7 +153,10 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
     if algo == "crossq":  # its default critics (1024 wide) managed only 8 updates a second on this computer
         if not change.pop("normalise", True):
             from sb3_contrib import CrossQ as cls
-        model = cls(policy, policy_kwargs=shape, **{**CROSSQ, "gamma": gamma, **change}, **common)
+            policy = "MlpPolicy"
+            shape.pop("least_spread", None)
+        on_flash = dict(batch_size=1024, gradient_steps=1) if "least_spread" in shape else {}     # the networks of normed.py
+        model = cls(policy, policy_kwargs=shape, **{**CROSSQ, **on_flash, "gamma": gamma, **change}, **common)
         model.half = str(device) == "cpu" and _has_matrix_units()
         return model
     usual = ON_GPU

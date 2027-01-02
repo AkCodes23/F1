@@ -95,18 +95,19 @@ def test_a_change_of_steering_costs_ten_times_one_of_the_pedals_and_later_switch
     assert (now.grad[:, 0] > 0).all() and later.grad is None        # today's answer comes closer to the next one, not the other way round
 
 
-@pytest.mark.parametrize("algo", ["sac", "tqc"])
+@pytest.mark.parametrize("algo", ["sac", "tqc", "crossq"])
 def test_the_normalised_networks_learn_stay_at_length_one_and_come_back_from_a_file(algo, tmp_path):
     torch.set_num_threads(1)
     env = F1VecEnv(["Spielberg"], 16, seed=1)
     model = build(algo, env, 0, lambda rate: lambda _=None: rate, "cpu", upgraded=True)
     model.batch_size, model.learning_starts = 64, 320
-    start = [p.detach().clone() for p in model.critic_target.parameters()]
+    follower = model.critic_target if algo != "crossq" else model.critic       # CrossQ has no slow copy
+    start = [p.detach().clone() for p in follower.parameters()]
     model.learn(1600)
     assert model._n_updates > 50 and all(bool(p.isfinite().all()) for p in model.policy.parameters())
     for net in (model.actor.net, model.critic.net):
         assert torch.allclose(net.embed.weight.norm(dim=-1), torch.ones(()), atol=1e-5)
-    assert any(not torch.equal(a, b) for a, b in zip(start, model.critic_target.parameters()))      # the target follows
+    assert any(not torch.equal(a, b) for a, b in zip(start, follower.parameters()))
     obs = env.reset()
     model.save(tmp_path / "m")
     again = model_class(algo).load(tmp_path / "m", device="cpu")

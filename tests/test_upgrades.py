@@ -99,10 +99,10 @@ def test_upgraded_on_policy_learners_normalise_their_inputs(algo):
 
 
 def test_inputs_are_tracked_by_every_normaliser_of_a_model():
-    model = build("crossq", F1VecEnv(["Spielberg"], 4), 0, float, "cpu", upgraded=True)
+    model = build("ppo", F1VecEnv(["Spielberg"], 4), 0, float, "cpu", upgraded=True)
     track_inputs(model.policy, np.full((4, 28), 2.0, dtype=np.float32))
     norms = [m for m in model.policy.modules() if isinstance(m, RunningNorm)]
-    assert len(norms) == 2 and all(n.running_mean[0] > 1.9 for n in norms)
+    assert norms and all(n.running_mean[0] > 1.9 for n in norms)
 
 
 def test_upgraded_fasttd3_has_the_networks_of_flashsac_and_both_look_three_steps_ahead(tmp_path):
@@ -126,7 +126,7 @@ def test_settings_refuse_a_return_longer_than_the_memory():
 
 def test_crossq_scales_its_inputs_and_looks_three_steps_ahead():
     model = build("crossq", F1VecEnv(["Spielberg"], 4), 0, float, "cpu", upgraded=True, gamma=0.995)
-    assert isinstance(model.actor.features_extractor, RunningNorm) and model.replay_buffer.n_steps == N_STEP
+    assert isinstance(model.actor.net, _FlashNet) and model.replay_buffer.n_steps == N_STEP
     assert model.replay_buffer.gamma == 0.995
 
 

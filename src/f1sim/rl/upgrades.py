@@ -110,14 +110,14 @@ class NormedTQCPolicy(TQCPolicy):
         return _normalise_critics(super().make_critic(features_extractor))
 
 
-POLICIES = {"sac": NormalisedSACPolicy, "tqc": NormalisedTQCPolicy}      # the two above are for drivers trained earlier
+POLICIES = {"sac": NormalisedSACPolicy, "tqc": NormalisedTQCPolicy, "crossq": NormalisedSACPolicy}      # the two above are for drivers trained earlier
 
 
 def stable_baselines_changes(algo: str, gamma: float, least_spread: float = 0.0) -> dict:
     """Arguments for an upgraded Stable-Baselines3 model; the policy class goes in place of "MlpPolicy"."""
     change: dict = {"policy": POLICIES[algo], "policy_kwargs": {"least_spread": least_spread}} if algo in POLICIES else {
         "policy": "MlpPolicy", "policy_kwargs": {"features_extractor_class": RunningNorm, "features_extractor_kwargs": {"least_spread": least_spread}}}
-    if algo in (*POLICIES, "crossq"):    # whose critics are normalised already, as FlashSAC's
+    if algo in (*POLICIES, "crossq"):
         from .quick_sac import QuickMemory
         change |= {"replay_buffer_class": QuickMemory, "replay_buffer_kwargs": {"n_steps": N_STEP, "gamma": gamma}}
     return change

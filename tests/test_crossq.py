@@ -16,6 +16,7 @@ from f1sim.rl.algorithms import build, model_class
 from f1sim.rl.crossq import _renorm, normalise, normalised_pairs
 from f1sim.rl.env import F1VecEnv
 from f1sim.rl.quick_sac import QuickMemory
+from f1sim.rl.upgrades import POLICIES
 
 
 @pytest.fixture(scope="module")
@@ -111,6 +112,7 @@ def test_quick_normalisation_equals_the_usual_one(settled):
 def test_quick_learning_step_goes_where_the_usual_one_goes(monkeypatch):
     monkeypatch.setattr("f1sim.rl.crossq.JUMPS", (0.0, 0.0))     # the usual one has no price on jumping steering
     monkeypatch.setattr("f1sim.rl.crossq.PULL", 0.0)
+    monkeypatch.delitem(POLICIES, "crossq")                      # its own networks
     made = _with_memory()
     made.half = False
     start, ends = copy.deepcopy(made.get_parameters()), []

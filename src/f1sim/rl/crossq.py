@@ -17,7 +17,8 @@ from sb3_contrib.common.torch_layers import BatchRenorm
 from torch import Tensor
 from torch.nn import functional as F
 
-from .quick_sac import HeldTries, jumps
+from .normed import NormalisedActor
+from .quick_sac import HeldTries, _fixed, jumps
 
 JUMPS = (0.1, 0.01)     # see quick_sac.py; at five times the price it never learned to drive (8 million steps)
 PULL, FREE = 0.1, 3.0   # answers beyond FREE before tanh are pulled back, as in parallel.py: at full lock there is no slope to learn from
@@ -104,6 +105,8 @@ class NormalisedCrossQ(HeldTries, CrossQ):
     def train(self, gradient_steps: int, batch_size: int = 64) -> None:
         if self.use_sde or self.ent_coef_optimizer is None or self._vec_normalize_env is not None:
             return super().train(gradient_steps, batch_size)
+        if isinstance(self.actor, NormalisedActor):
+            return self._train_on_flash(gradient_steps, batch_size)
         self.policy.set_training_mode(False)        # the networks are told below when to learn from a batch
         actor_step, critic_step, heat_step = self.actor.optimizer, self.critic.optimizer, self.ent_coef_optimizer
         self._update_learning_rate([actor_step, critic_step, heat_step])
@@ -145,3 +148,38 @@ class NormalisedCrossQ(HeldTries, CrossQ):
         for name, values in seen.items():
             if values:
                 self.logger.record(f"train/{name}", np.mean(values))
+
+    def _train_on_flash(self, gradient_steps: int, batch_size: int) -> None:
+        """CrossQ on FlashSAC's networks (normed.py): one critic sees now and later in one batch, and there is no slow copy of it.
+        On its own networks it levelled off with 40% of the cars off the road a minute, in three seeds."""
+        self._update_learning_rate([self.actor.optimizer, self.critic.optimizer, self.ent_coef_optimizer])
+        self.actor.half = self.critic.half = self.half
+        for _ in range(gradient_steps):
+            batch = self.replay_buffer.sample(batch_size)
+            obs, later, size = batch.observations, batch.next_observations, len(batch.rewards)
+            both, heat = torch.cat([obs, later]), self.log_ent_coef.detach().exp()
+            if self._n_updates % 2 == 0:
+                mean, log_std, _ = self.actor.get_action_dist_params(both, True)
+                action, log_prob = self.actor.action_dist.log_prob_from_params(mean, log_std)
+                log_prob = log_prob[:size]
+                with _fixed(self.critic):
+                    worth = torch.cat(self.critic.of(obs, action[:size], False), 1).amin(1)
+                    self._one_step(self.actor.optimizer, (heat * log_prob - worth).mean() + jumps(mean[:size], mean[size:], JUMPS))
+                self.actor.net.normalise()
+                self._one_step(self.ent_coef_optimizer, -(self.log_ent_coef * (log_prob + self.target_entropy).detach()).mean())
+            with torch.no_grad():
+                mean, log_std, _ = self.actor.get_action_dist_params(later)
+                next_action, next_log_prob = self.actor.action_dist.log_prob_from_params(mean, log_std)
+            values = torch.cat(self.critic.of(both, torch.cat([batch.actions, next_action]), True), 1)
+            ahead = values[size:].detach().amin(1, keepdim=True) - heat * next_log_prob[:, None]
+            goal = batch.rewards + (1 - batch.dones) * (self.gamma if batch.discounts is None else batch.discounts) * ahead
+            self._one_step(self.critic.optimizer, 0.5 * (values[:size] - goal).square().mean(0).sum())
+            self.critic.net.normalise()
+            self._n_updates += 1
+        self.actor.half = False     # it drives in full precision
+
+    @staticmethod
+    def _one_step(optimiser, loss: Tensor) -> None:
+        optimiser.zero_grad()
+        loss.backward()
+        optimiser.step()
