@@ -64,7 +64,8 @@ OLDER = ("--extras", *sorted(SEEN), "past")      # half of the rivals are older 
 RACE_SKILLS = ("attack", "side by side", "defend")
 DAY_SKILLS = (*RACE_SKILLS, "meeting a joiner", "stopped car", "being lapped", "slow zone", "rejoining", "team order", "broken wing")
 # What the Apprentice learned from its teacher goes on counting for a while, or it forgets half of its circuits (apprentice.py) [E].
-OF_ALGO = {"apprentice": ("--keep-lessons", "1")}
+# At the usual price of a crash it learned to win more by speed than it lost by going off; four times as much turned that round (27 million steps, one seed).
+OF_ALGO = {"apprentice": ("--keep-lessons", "1", "--crash-price", "4")}
 # The first stage has a few races as well: racing pays nothing yet, but nobody meets other cars for the first time later.
 # --grow: 0 is driving alone and 0.45 is where the racing of stages.py has fully grown.
 STAGES = (Stage("drive", ("--grow", "0", "0", "--mix", "race", "--company", "0.2")),

@@ -90,3 +90,19 @@ def test_half_of_the_cars_do_not_see_the_landmarks():
                 assert infos2[i]["terminal_observation"][places].any() == (i % 4 < 2)
     finally:
         plain.close(), blind.close()
+
+
+def test_a_higher_price_of_a_crash_changes_nothing_else():
+    usual, dear = (SplitRacingVecEnv(["Spielberg", "Monza"], 16, CAR, seed=4, processes=2, extras=ALL, mix="race", crash_price=price) for price in (1.0, 4.0))
+    try:
+        np.testing.assert_array_equal(usual.reset(), dear.reset())
+        crashes, actions = 0, np.tile([0.3, 1.0, 0.0, 0.0], (16, 1))
+        for _ in range(80):
+            (obs, reward, done, _), (obs2, reward2, _, _) = usual.step(actions), dear.step(actions)
+            np.testing.assert_array_equal(obs, obs2)
+            more = reward - reward2
+            assert not more[~done].any()
+            crashes += (more > 5.0).sum()
+        assert crashes
+    finally:
+        usual.close(), dear.close()
