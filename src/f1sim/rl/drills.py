@@ -222,6 +222,15 @@ DRILLS: dict[str, Drill] = {
     "lapping": Drill(40.0, _lapping, passing=True),
 }
 
+# The share that the training plan asks for; more than that does not count when versions are compared. Without it an attack, done by one in ten at best,
+# hardly mattered beside the others: in stage 2 of 2 January 2027 a version that passed four times as often lost to one that bumped a little less.
+GOAL = {"attack": 0.10, "side by side": 0.90, "defend": 0.80, "being lapped": 0.60, "slow zone": 0.90, "rejoining": 0.90}
+
+
+def share_of_goals(done: dict[str, float]) -> float:
+    """1 when every drill is done as often as it has to be."""
+    return float(np.mean([min(share / GOAL.get(name, 1.0), 1.0) for name, share in done.items()]))
+
 
 class DrillExam:
     def __init__(self, tracks: list[str], car: str = CORRECTED, seed: int = REPORT_SEED, extras: tuple[str, ...] = (),

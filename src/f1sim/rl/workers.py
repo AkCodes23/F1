@@ -140,10 +140,10 @@ class Part:
         act = read_driver(Path(path)) if path else None
         found = self._exam.measure(act) if seed is None else self._exam.race(act, seed)
         if self._skills:
-            from .drills import DrillExam
+            from .drills import DrillExam, share_of_goals
 
             self._drill = self._drill or DrillExam(**self._exam_of, seed=SELECTION_SEED, starts=SKILL_STARTS, drills=self._skills)
             marks = self._drill.measure(act, seed)
             found |= {name: mark["done"] for name, mark in marks.items()} | {f"{name}, contacts": mark["contacts"] for name, mark in marks.items()}
-            found["skills"] = float(np.mean([mark["done"] for mark in marks.values()]))
+            found["skills"] = share_of_goals({name: mark["done"] for name, mark in marks.items()})
         return found

@@ -10,6 +10,7 @@ import numpy as np
 from f1sim.car.params import CARS
 
 from .driver import plain
+from .drills import share_of_goals
 from .env import F1VecEnv
 from .mirror import Mirror, landmarks
 from .racing_env import spaces
@@ -28,6 +29,7 @@ class SplitRacingVecEnv(F1VecEnv):
         each, parts = n_envs // len(tracks), split(tracks, processes)
         self._ends = np.cumsum([each * len(names) for _, names in parts])[:-1]
         self._shares = np.array([len(names) for _, names in parts]) / len(tracks)
+        self._skills = skills
         self._workers = Workers(Part, [(first, names, len(tracks), each, car, seed, skills, options) for first, names in parts])
         self.render_mode = None
         super(F1VecEnv, self).__init__(n_envs, *spaces(self._workers.made[0]))
@@ -79,6 +81,8 @@ class SplitRacingVecEnv(F1VecEnv):
         """What RaceExam.measure finds for a saved model, with the circuits side by side. `seed`: only the races, from other starts."""
         parts = self._workers.ask("measure", [(plain(path), seed)] * len(self._shares))
         found = {name: float(self._shares @ [part[name] for part in parts]) for name in parts[0] if name not in ("laps", "starts", "circuits")}
+        if self._skills:
+            found["skills"] = share_of_goals({name: found[name] for name in self._skills})      # of all circuits together
         found["starts"] = sum(part["starts"] for part in parts)
         found["circuits"] = [row for part in parts for row in part["circuits"]]
         return found if seed is not None else {**found, "laps": [lap for part in parts for lap in part["laps"]]}

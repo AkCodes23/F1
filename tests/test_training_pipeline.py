@@ -506,3 +506,10 @@ def test_flashsac_heads_one_after_the_other_give_the_same_numbers():
             torch.testing.assert_close(getattr(plain, name).grad, getattr(quick, name).grad)
         for name in ("mean", "var"):
             torch.testing.assert_close(getattr(plain, name), getattr(quick, name))
+
+
+def test_skills_count_up_to_what_the_plan_asks_for():
+    from f1sim.rl.drills import share_of_goals
+    assert share_of_goals({"attack": 0.05, "defend": 0.8}) == pytest.approx(0.75)
+    assert share_of_goals({"attack": 0.3, "defend": 0.9, "broken wing": 1.0}) == 1.0
+    assert share_of_goals({"attack": 0.04, "side by side": 0.86, "defend": 0.78}) > share_of_goals({"attack": 0.01, "side by side": 0.93, "defend": 0.78})
