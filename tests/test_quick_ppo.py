@@ -49,10 +49,12 @@ def test_a_driver_with_levelled_layers_is_the_same_in_plain_numpy(tmp_path):
     assert np.allclose(read_driver(tmp_path / "d.npz")(obs), wanted, atol=1e-5) and wanted.std() > 0.05
 
 
-def test_steering_that_jumps_costs_ppo_and_only_within_one_drive():
+@pytest.mark.parametrize("algo", ["ppo", "apprentice"])
+def test_steering_that_jumps_costs_and_only_within_one_drive(algo):
     torch.set_num_threads(1)
-    model = build("ppo", F1VecEnv(["Spielberg"], 8, seed=0), 0, lambda rate: lambda _=None: rate, "cpu", upgraded=True)
-    assert model.calm > 0 and model.target_kl == 0.02
+    model = build(algo, F1VecEnv(["Spielberg"], 8, seed=0), 0, lambda rate: lambda _=None: rate, "cpu", upgraded=True)
+    assert model.calm > 0 and model.target_kl == (0.02 if algo == "ppo" else 0.01)
+    model.taught, model.settling = True, False
     model.learn(8 * model.n_steps)
     starts = model.rollout_buffer.episode_starts
     model._experience()
@@ -70,4 +72,3 @@ def test_steering_that_jumps_costs_ppo_and_only_within_one_drive():
             if p.grad is not None:
                 p -= 0.01 * p.grad / (p.grad.norm() + 1e-9)
     assert rough > 0 and float(model._jumps(now, later)) < rough
-    assert build("apprentice", F1VecEnv(["Spielberg"], 8, seed=0), 0, float, "cpu", upgraded=True).calm == 0

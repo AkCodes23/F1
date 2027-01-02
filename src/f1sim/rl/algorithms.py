@@ -15,7 +15,9 @@ OFF_POLICY_CARS = 64
 # up to 96% of cars off a minute, and all three Apprentices lost what their lessons had taught. `rollout`: steps of
 # all cars together between two rounds of learning.
 LARGE_ROUNDS = dict(rollout=245_760, batch_size=8192, target_kl=0.01)
-# PPO has no lessons to forget: each round may take it further, and a price on steering that jumps (quick_ppo.py) keeps that from ending in swinging.
+# PPO has no lessons to forget, so each round may take it further. CALM: price on steering that jumps (quick_ppo.py), for both. Without it the Apprentice's
+# steering swung four times as much by three quarters of stage 1, and half of its laps were not finished; from there 24 million steps with it took the cars
+# that go off from 11 to 6% a minute.
 BOLDER_ROUNDS, CALM = 0.02, 1.0
 SHORTEST, LONGEST = 32, 512     # steps of each car in such a round
 SHARED = dict(buffer_size=400_000, batch_size=256, learning_starts=5_000, train_freq=1, gradient_steps=16, gamma=GAMMA)
@@ -151,8 +153,7 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
             model.policy.action_dist = LinkedTries(env.action_space.shape[0])
             model.least_log_std, model.apart = LEAST_LOG_STD, True
             model.switch_log_std = SWITCH_LOG_STD
-            if algo == "ppo":
-                model.calm = CALM
+            model.calm = CALM
             with torch.no_grad():
                 model.policy.log_std[PEDALS:] = SWITCH_LOG_STD
         return model
