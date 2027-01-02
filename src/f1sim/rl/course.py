@@ -68,7 +68,8 @@ DAY_SKILLS = (*RACE_SKILLS, "meeting a joiner", "stopped car", "being lapped", "
 OF_ALGO = {"apprentice": ("--keep-lessons", "1", "--crash-price", "4")}
 # These three drove too close to the edge: on six circuits they had never seen 13% of TQC's cars were off within a minute, and 5% after 8 million
 # further steps at six times the price (one seed). In the first stage the price rises while they learn.
-DEAR = {algo: 6 for algo in ("sac", "tqc", "crossq")}
+# PPO still lost 9 to 15% of its cars on circuits it knew; it gets the price that helped the Apprentice, which learns in the same way.
+DEAR = {"sac": 6, "tqc": 6, "crossq": 6, "ppo": 4}
 # The first stage has a few races as well: racing pays nothing yet, but nobody meets other cars for the first time later.
 # --grow: 0 is driving alone and 0.45 is where the racing of stages.py has fully grown.
 STAGES = (Stage("drive", ("--grow", "0", "0", "--mix", "race", "--company", "0.2")),
