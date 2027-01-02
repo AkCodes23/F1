@@ -23,8 +23,8 @@ ON_GPU = {**SHARED, "batch_size": 4096, "gradient_steps": 2}
 ON_PROCESSOR = {**SHARED, "batch_size": 1024, "gradient_steps": 4}
 
 # CrossQ: many cars, few but large updates. Its temperature starts low: from the usual 1.0 the reward for being random outweighs
-# that of driving until thousands of updates have passed.
-CROSSQ = {**SHARED, "batch_size": 2048, "gradient_steps": 2, "ent_coef": "auto_0.01"}
+# that of driving until thousands of updates have passed. It aims for as much chance as FlashSAC; the usual -4 left too little to learn from.
+CROSSQ = {**SHARED, "batch_size": 2048, "gradient_steps": 2, "ent_coef": "auto_0.01", "target_entropy": -1.0}
 
 # cars simulated together, and whether a GPU is worth using for networks this size. PPO learns twice as fast on one since
 # quick_ppo.py (RTX 5050 Laptop: 31,300 instead of 14,800 steps a second); CrossQ was never timed there, only on processors.
@@ -47,12 +47,12 @@ VARIANTS: dict[str, dict[str, dict]] = {
             "wide": {"critic": 512}},
     "sac": _OFF_POLICY, "tqc": _OFF_POLICY, "flashsac": _PARALLEL, "fasttd3": _PARALLEL,
     # Chosen while repairing it. The default here is what that round picked as the starting point of the fix.
-    "crossq": {"default": {}, "slow": {"rate": 3e-4}, "wide": {"critic": 512}, "eager": {"policy_delay": 1},
+    "crossq": {"default": {}, "slow": {"rate": 1e-4}, "fast": {"rate": 1e-3}, "wide": {"critic": 512}, "eager": {"policy_delay": 1},
                "unnormalised": {"rate": 3e-4, "normalise": False}},
     "apprentice": {"default": {}, "brief": {"lesson_share": 0.04}, "long": {"lesson_share": 0.25}, "slow": {"rate": 1e-4},
                    "bold": {"log_std": -1.2}},
 }
-RATES = {"crossq": 1e-3}  # starting learning rate where it is not LEARNING_RATE
+RATES = {"crossq": 3e-4}  # starting learning rate where it is not LEARNING_RATE
 
 
 def model_class(algo: str):

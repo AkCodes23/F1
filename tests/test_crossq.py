@@ -109,7 +109,8 @@ def test_quick_normalisation_equals_the_usual_one(settled):
 
 
 def test_quick_learning_step_goes_where_the_usual_one_goes(monkeypatch):
-    monkeypatch.setattr("f1sim.rl.quick_sac.JUMPS", (0.0, 0.0))     # the usual one has no price on jumping steering
+    monkeypatch.setattr("f1sim.rl.crossq.JUMPS", (0.0, 0.0))     # the usual one has no price on jumping steering
+    monkeypatch.setattr("f1sim.rl.crossq.PULL", 0.0)
     made = _with_memory()
     made.half = False
     start, ends = copy.deepcopy(made.get_parameters()), []
@@ -129,3 +130,16 @@ def test_it_starts_to_learn_with_little_reward_for_being_random():
     made = build("crossq", F1VecEnv(["Spielberg"], 4, "f1", 0), 0, float, "cpu")
     assert made.log_ent_coef.exp().item() == pytest.approx(0.01)
     assert (made.batch_size, made.gradient_steps) == (2048, 2)
+
+
+def test_tries_are_held_for_some_steps_and_a_kept_driver_does_without_them(tmp_path):
+    made = build("crossq", F1VecEnv(["Spielberg"], 16, "f1", 0), 0, lambda rate: lambda _=None: rate, "cpu", upgraded=True)
+    made._last_obs, made.num_timesteps = made.env.reset(), 10**6
+    torch.manual_seed(0)
+    tries = [made._sample_action(0, None, 16)[0] for _ in range(60)]
+    moved = [not np.array_equal(a, b) for a, b in zip(tries, tries[1:])]
+    assert 5 < sum(moved) < 55      # the same sight gives the same action for as long as a try is held
+    assert made.target_entropy == -1.0
+    made.save(tmp_path / "m")
+    again = model_class("crossq").load(tmp_path / "m", device="cpu")
+    assert again._hold == 0 and np.allclose(again.predict(made._last_obs, deterministic=True)[0], made.predict(made._last_obs, deterministic=True)[0])

@@ -53,10 +53,32 @@ class QuickMemory(NStepReplayBuffer):
 JUMPS = (0.5, 0.05)
 
 
-def jumps(mean: torch.Tensor, later: torch.Tensor) -> torch.Tensor:
+def jumps(mean: torch.Tensor, later: torch.Tensor, costs: tuple[float, ...] | None = None) -> torch.Tensor:
     """`mean`, `later`: what the driver does without chance now and next, `later` only to compare with."""
-    n = len(JUMPS)
-    return ((torch.tanh(mean[:, :n]) - torch.tanh(later[:, :n]).detach()).square() @ mean.new_tensor(JUMPS)).mean()
+    costs = costs or JUMPS
+    n = len(costs)
+    return ((torch.tanh(mean[:, :n]) - torch.tanh(later[:, :n]).detach()).square() @ mean.new_tensor(costs)).mean()
+
+
+class HeldTries:
+    """Tries are held for 1 to 16 steps, as in FlashSAC (parallel.py): what lasts one step alone changes too little to learn from."""
+
+    _odds, _hold, _noise = torch.arange(1, 17, dtype=torch.float32) ** -2, 0, None
+
+    def _excluded_save_params(self) -> list[str]:
+        return [*super()._excluded_save_params(), "_hold", "_noise"]
+
+    def _sample_action(self, learning_starts, action_noise=None, n_envs=1):
+        if not self._n_updates and self.num_timesteps < learning_starts:
+            return super()._sample_action(learning_starts, action_noise, n_envs)
+        with torch.no_grad():
+            self.policy.set_training_mode(False)
+            mean, log_std, _ = self.actor.get_action_dist_params(self.policy.obs_to_tensor(self._last_obs)[0])
+            if self._hold == 0:
+                self._noise, self._hold = torch.randn_like(mean), int(torch.multinomial(self._odds, 1)) + 1
+            self._hold -= 1
+            action = torch.tanh(mean + log_std.exp() * self._noise).cpu().numpy()
+        return action, action
 
 
 @contextmanager

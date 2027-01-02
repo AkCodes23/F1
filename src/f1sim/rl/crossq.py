@@ -17,7 +17,10 @@ from sb3_contrib.common.torch_layers import BatchRenorm
 from torch import Tensor
 from torch.nn import functional as F
 
-from .quick_sac import jumps
+from .quick_sac import HeldTries, jumps
+
+JUMPS = (0.1, 0.01)     # see quick_sac.py; at five times the price it never learned to drive (8 million steps)
+PULL, FREE = 0.1, 3.0   # answers beyond FREE before tanh are pulled back, as in parallel.py: at full lock there is no slope to learn from
 
 
 def normalised_pairs(net: torch.nn.Module) -> list[tuple[torch.nn.Linear, BatchRenorm]]:
@@ -77,7 +80,7 @@ def _through(layers: torch.nn.Sequential, x: Tensor, learns: bool, half: bool) -
     return x
 
 
-class NormalisedCrossQ(CrossQ):
+class NormalisedCrossQ(HeldTries, CrossQ):
     half = False        # matrix products in 16-bit floats while learning
 
     def _setup_model(self) -> None:
@@ -131,7 +134,7 @@ class NormalisedCrossQ(CrossQ):
             heat_loss.backward()
             heat_step.step()
             self.critic.requires_grad_(False)       # its own slopes are not needed here
-            loss = (heat * log_prob - self._values(obs, action, False).amin(1)).mean() + jumps(mean, after)
+            loss = (heat * log_prob - self._values(obs, action, False).amin(1)).mean() + jumps(mean, after, JUMPS) + PULL * (mean.abs() - FREE).clamp(min=0.0).square().mean()
             actor_step.zero_grad()
             loss.backward()
             actor_step.step()
