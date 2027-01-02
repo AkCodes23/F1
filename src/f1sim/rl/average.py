@@ -20,14 +20,16 @@ def driver_net(model) -> torch.nn.Module:
 
 
 class Average:
-    def __init__(self, model):
+    def __init__(self, model, builds_on: bool = False):
+        """`builds_on`: the driver comes from an earlier stage, so its start counts like any other time."""
+        self._early = math.inf if builds_on else EARLY
         self._live = [t for t in driver_net(model).state_dict(keep_vars=True).values() if t.is_floating_point()]
         self.mean = [t.detach().clone() for t in self._live]
         self._seen = 0.0
 
     def follow(self, progress: float) -> None:
         """Call after every step, with the share of the budget that is used up."""
-        span = min(SPAN, EARLY * progress)
+        span = min(SPAN, self._early * progress) if progress > 0 else 0.0
         share = 1.0 if span <= 0 else 1 - math.exp(-(progress - self._seen) / span)
         self._seen = progress
         with torch.no_grad():

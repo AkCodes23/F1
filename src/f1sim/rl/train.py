@@ -439,7 +439,7 @@ def main() -> None:
     if budget.builds_on and hasattr(model, "explore"):
         model.rate_share = later_share
     if args.steady:
-        budget.average = Average(model)
+        budget.average = Average(model, budget.builds_on)
     if same_run:
         budget.load(saved["budget"])
         remembered = load_memory(model, folder / MEMORY)

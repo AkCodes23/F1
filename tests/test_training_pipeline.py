@@ -513,3 +513,16 @@ def test_skills_count_up_to_what_the_plan_asks_for():
     assert share_of_goals({"attack": 0.05, "defend": 0.8}) == pytest.approx(0.75)
     assert share_of_goals({"attack": 0.3, "defend": 0.9, "broken wing": 1.0}) == 1.0
     assert share_of_goals({"attack": 0.04, "side by side": 0.86, "defend": 0.78}) > share_of_goals({"attack": 0.01, "side by side": 0.93, "defend": 0.78})
+
+
+def test_in_a_later_stage_the_average_does_not_forget_its_start_at_once():
+    model = build("ppo", F1VecEnv(["Spielberg"], 4), 0, float, "cpu")
+    fresh, later = Average(model), Average(model, builds_on=True)
+    with torch.no_grad():
+        for p in driver_net(model).parameters():
+            p.add_(1.0)
+    begin = [m.clone() for m in later.mean]
+    for average in (fresh, later):
+        average.follow(0.002)
+    moved = [max(float((m - b).max()) for m, b in zip(average.mean, begin)) for average in (fresh, later)]
+    assert moved[0] > 0.99 and moved[1] == pytest.approx(1 - np.exp(-0.1), abs=1e-3)
