@@ -1,4 +1,6 @@
 """The learning version of the expert: copies it first, then improves by driving, all inside one time budget."""
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -7,7 +9,7 @@ pytest.importorskip("stable_baselines3")
 
 from f1sim.rl import tune
 from f1sim.rl.algorithms import build, model_class
-from f1sim.rl.apprentice import returns_of
+from f1sim.rl.apprentice import SETTLE_SHARE, returns_of
 from f1sim.rl.env import F1VecEnv
 from f1sim.rl.train import _BudgetCallback
 from f1sim.sim.expert import ExpertDriver
@@ -91,6 +93,31 @@ def test_it_carries_on_learning_by_itself_until_the_budget_is_used_up():
     model.learn(10**12, callback=_BudgetCallback(budget))
     assert budget.calls == 1500 and model._n_updates > 0
     assert budget.seen == sorted(budget.seen)
+
+
+def test_after_the_lessons_only_the_critic_learns_for_a_while():
+    from f1sim.rl.resume import learner_state, load_learner
+    make = lambda: build("apprentice", F1VecEnv(["Spielberg"], 64, "f1", 0), 0, lambda rate: rate, "cpu")
+    model, other = make(), make()
+    model.taught = True
+    model.learn(model.n_steps * 64)     # gathers something to learn from
+    model.settling = True
+    weights = lambda: {name: p.detach().clone() for name, p in model.policy.named_parameters()}
+    for progress, driver_learns in ((model.lesson_share + 0.5 * SETTLE_SHARE, False), (model.lesson_share + 2 * SETTLE_SHARE, True)):
+        before, model._budget = weights(), SimpleNamespace(progress=progress)
+        load_learner(other, learner_state(model), same_run=True)
+        assert other.settling                   # a run that goes on elsewhere does not let the driver learn too early
+        model.train()
+        moved = {name for name, now in weights().items() if not torch.equal(now, before[name])}
+        assert any("value" in name for name in moved) and any("value" not in name for name in moved) == driver_learns
+    assert not model.settling
+    load_learner(other, learner_state(model) | {"settling": True}, same_run=False)
+    assert not other.settling                   # the next stage starts with a critic that knows the driver
+
+
+def test_its_rounds_are_larger_than_those_of_ppo():
+    rounds = {algo: build(algo, F1VecEnv(["Spielberg"], 128), 0, float, "cpu") for algo in ("ppo", "apprentice")}
+    assert [(m.n_steps, m.batch_size, m.target_kl) for m in rounds.values()] == [(128, 2048, 0.03), (512, 8192, 0.01)]
 
 
 def test_an_algorithm_tuned_alone_tries_its_variants_side_by_side():

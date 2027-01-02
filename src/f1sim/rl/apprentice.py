@@ -20,17 +20,19 @@ STUDY_BATCHES, STUDY_BATCH = 64, 1024
 STUDY_RATE = 1e-3
 OWN_STEERING = 0.9      # share of cars driven by the pupil at the end of the lessons
 KEPT_BLOCKS = 8         # the last ones, for `keep_lessons`
+SETTLE_SHARE = 0.01     # of the budget after the lessons: only the critic learns, which until then has judged the expert's driving
 WOBBLE = 0.1            # noise on the actions, so that lessons include getting back on the line
 
 
 class Apprentice(QuickPPO):
-    def __init__(self, *args, lesson_share: float = 0.1, log_std: float = -2.0, keep_lessons: float = 0.0, **kwargs):
+    def __init__(self, *args, lesson_share: float = 0.1, log_std: float = -3.0, keep_lessons: float = 0.0, **kwargs):
         """`keep_lessons`: weight of the lessons in ordinary learning afterwards. It falls to 0 at half of the time, so that the
         pupil can still become faster than its teacher. Without it the Apprentice has forgotten half of its circuits [E]."""
         self.lesson_share, self.log_std, self.keep_lessons = lesson_share, log_std, keep_lessons
         self._blocks, self._budget = [], None
         self.switch_log_std = None
         self.taught = False     # lessons are over
+        self.settling = False   # ...and only the critic learns
         super().__init__(*args, **kwargs)
 
     def learn(self, total_timesteps, callback=None, reset_num_timesteps=False, **kwargs):
@@ -67,10 +69,20 @@ class Apprentice(QuickPPO):
         with torch.no_grad():
             self.policy.log_std[:2] = self.log_std      # explore close to what it was taught
             self.policy.log_std[2:] = self.log_std if self.switch_log_std is None else self.switch_log_std   # the teacher never touches a switch
-        self.taught = True
+        self.taught = self.settling = True
         env.unwrapped.lessons(False)
         self._blocks = blocks[-KEPT_BLOCKS:] if self.keep_lessons else []
         return True
+
+    def train(self) -> None:
+        if not self.settling:
+            return super().train()
+        self.settling = self._budget is not None and self._budget.progress < self.lesson_share + SETTLE_SHARE
+        acting = [weights for name, weights in self.policy.named_parameters() if "value" not in name]
+        for weights in acting:
+            weights.requires_grad_(not self.settling)
+        self._parts = None      # a recording goes with the weights that learned when it was made
+        super().train()
 
     def _excluded_save_params(self) -> list[str]:
         return [*super()._excluded_save_params(), "_blocks", "_budget"]

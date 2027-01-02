@@ -12,6 +12,10 @@ FINAL_RATE_SHARE = 0.05    # of the learning rate that is left at the end, where
 GAMMA = 0.99
 OFF_POLICY_CARS = 64
 ROLLOUT, SHORTEST = 16_384, 32   # steps of all cars together between two rounds of learning; steps of each car at least
+# The Apprentice starts from a driver that is good already, and rounds of 16,384 steps were too noisy a judge of it: with the settings of PPO all three
+# drivers of 1 January 2027 went from 12% of cars off a minute after the lessons to 73% and more. Larger, gentler rounds kept the level.
+LARGE_ROUNDS = {"apprentice": dict(rollout=245_760, batch_size=8192, target_kl=0.01)}
+LONGEST = 512                    # steps of each car in such a round, at most
 SHARED = dict(buffer_size=400_000, batch_size=256, learning_starts=5_000, train_freq=1, gradient_steps=16, gamma=GAMMA)
 # SAC and TQC: a graphics card learns from 4096 samples about as fast as from 256, so more cars can keep it busy.
 ON_GPU = {**SHARED, "batch_size": 4096, "gradient_steps": 2}
@@ -129,9 +133,11 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
     if on_policy:
         if algo == "apprentice":
             change["keep_lessons"] = keep_lessons
-        model = cls(policy, n_steps=max(ROLLOUT // env.num_envs, SHORTEST), n_epochs=8, gamma=gamma, gae_lambda=0.95, clip_range=0.2, target_kl=0.03,
+        rounds = {"batch_size": 2048, "target_kl": 0.03, **LARGE_ROUNDS.get(algo, {})}
+        steps = max(ROLLOUT // env.num_envs, SHORTEST, min(rounds.pop("rollout", ROLLOUT) // env.num_envs, LONGEST))
+        model = cls(policy, n_steps=steps, n_epochs=8, gamma=gamma, gae_lambda=0.95, clip_range=0.2,
                    policy_kwargs=dict(activation_fn=torch.nn.ReLU, log_std_init=-0.7, **shape),
-                   **{"batch_size": 2048, **change}, **common)
+                   **{**rounds, **change}, **common)
         model.recorded = _records(device)
         model.half = str(device) == "cpu" and _has_matrix_units()
         if upgraded:
