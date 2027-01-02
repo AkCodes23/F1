@@ -285,7 +285,7 @@ def test_every_run_of_the_course_is_one_that_train_accepts_and_its_cars_fill_the
             cars = train._filling(train.ALGORITHMS[algo][0], given)
             one_race_each = len(given.tracks) * (16 if given.full_grids else RACERS - 1)
             assert given.minutes == 40 and given.steady and cars % one_race_each == 0 and bool(given.full_grids) == bool(k)
-            assert abs(cars - train.ALGORITHMS[algo][0]) <= one_race_each / 2 and bool(given.start_from) == bool(k) == given.mirror
+            assert abs(cars - train.ALGORITHMS[algo][0]) <= one_race_each / 2 and bool(given.start_from) == bool(k) and given.mirror
             assert given.crash_price == (4.0 if algo == "apprentice" else 1.0)
 
 
