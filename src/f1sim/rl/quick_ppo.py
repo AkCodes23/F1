@@ -19,6 +19,7 @@ from stable_baselines3.common.distributions import DiagGaussianDistribution
 
 from .recorded import Recorded, ready, set_rate
 
+EASING, LEAST_EASE = 1.3, 0.01
 PAIRS = 4096    # sights with the one that follows, in every batch
 
 
@@ -49,6 +50,8 @@ class QuickPPO(PPO):
     apart = False           # gradients of driver and critic are cut to their limit one by one; set by algorithms.py
     calm = 0.0              # price on answers that jump from one step to the next, see `_jumps`. Set by algorithms.py
     driver_waits = 0        # steps until which only the critic learns, at the start of a stage (resume.py)
+    thorough = False        # the critic learns from a whole round even where the driver has gone far enough, see `train`. Set by algorithms.py
+    ease = 1.0              # share of each step of the optimiser that the driver takes, see `_settle`
     least_log_std = None    # of steering and pedals; narrower tries than this show nothing any more. Set by algorithms.py
 
     def __init__(self, *args, **kwargs):
@@ -86,17 +89,12 @@ class QuickPPO(PPO):
             self.hold_driver(self.waiting)
             self.driver_waits *= self.waiting
         self.policy.set_training_mode(True)
-        if self._parts is None:
-            on = self.recorded and self.device.type == "cuda"
-            if on:
-                ready(self.policy.optimizer, self.device)
-            self._parts = {}, on
-            self.gradient = torch.zeros((), device=self.device)
-        steps, on = self._parts
+        steps, on = self._ready()
         self._update_learning_rate(self.policy.optimizer)
         clip = torch.as_tensor(self.clip_range(self._current_progress_remaining), dtype=torch.float32, device=self.device)
         experience = self._experience()
-        for _ in range(self.n_epochs):
+        far = False         # the driver has moved as far as one round may take it
+        for epoch in range(self.n_epochs):
             order = torch.as_tensor(np.random.permutation(len(experience[0])), device=self.device)  # the draw of the original
             for picked in order.split(self.batch_size):
                 size = len(picked)
@@ -104,11 +102,38 @@ class QuickPPO(PPO):
                     steps[size] = Recorded(self._judge, on), Recorded(self._improve, on)
                 judge, improve = steps[size]
                 moved = judge(clip, *(column[picked] for column in experience), *self._neighbours(), *self._lesson())
-                if self.target_kl is not None and moved.item() > 1.5 * self.target_kl:
+                if not far and self.target_kl is not None and moved.item() > 1.5 * self.target_kl:
                     self._n_updates += 1
-                    return
+                    if not self.thorough:
+                        return
+                    far = True
+                    self._settle((epoch + 1) / self.n_epochs)
+                    self.hold_driver(True)
+                    steps, on = self._ready()
+                    continue
                 improve()
-            self._n_updates += 1
+            self._n_updates += not far
+        if far:
+            self.hold_driver(False)
+        elif self.thorough and not self.waiting and not getattr(self, "settling", False):     # one that stands still says nothing about its steps
+            self._settle(None)
+
+    def _ready(self) -> tuple[dict, bool]:
+        if self._parts is None:
+            on = self.recorded and self.device.type == "cuda"
+            if on:
+                ready(self.policy.optimizer, self.device)
+            self._parts = {}, on
+            self.gradient = torch.zeros((), device=self.device)
+        return self._parts
+
+    def _settle(self, after: float | None) -> None:
+        """`after`: share of the round in which the driver had gone as far as it may; None: it never did. Large steps use up that distance on the first
+        few batches: in a whole stage 1 the driver learned from each round 2 times instead of 8, and the critic stopped with it."""
+        if after is None:
+            self.ease = min(self.ease * EASING, 1.0)
+        elif after <= 0.5:
+            self.ease = max(self.ease / EASING, LEAST_EASE)
 
     def _judge(self, clip, scaled, actions, old_log_prob, advantage, returns, *more) -> torch.Tensor:
         """Works out the gradients of one batch. Returns how far the policy has moved since the experience was gathered."""
@@ -141,10 +166,17 @@ class QuickPPO(PPO):
             critic, rest = ([p for name, p in self.policy.named_parameters() if ("value" in name) == its] for its in (True, False))
             torch.nn.utils.clip_grad_norm_(critic, self.max_grad_norm)
         self.gradient.copy_(torch.nn.utils.clip_grad_norm_(rest, self.max_grad_norm))
+        before = [p.detach().clone() for p in self._of_driver()] if self.ease < 1.0 else ()
         self.policy.optimizer.step()
+        with torch.no_grad():
+            for p, old in zip(self._of_driver() if before else (), before):
+                p.lerp_(old, 1.0 - self.ease)
         if self.least_log_std is not None:
             with torch.no_grad():
                 self.policy.log_std[:2].clamp_(min=self.least_log_std)
+
+    def _of_driver(self) -> list[torch.Tensor]:
+        return [p for name, p in self.policy.named_parameters() if "value" not in name]
 
     def _lesson(self) -> tuple[torch.Tensor, ...]:
         """What the Apprentice adds to a batch."""

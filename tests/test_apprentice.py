@@ -9,7 +9,8 @@ pytest.importorskip("stable_baselines3")
 
 from f1sim.rl import tune
 from f1sim.rl.algorithms import build, model_class
-from f1sim.rl.apprentice import RATE_STEP, SETTLE_SHARE, returns_of
+from f1sim.rl.apprentice import SETTLE_SHARE, returns_of
+from f1sim.rl.quick_ppo import EASING
 from f1sim.rl.env import F1VecEnv
 from f1sim.rl.train import _BudgetCallback
 from f1sim.sim.expert import ExpertDriver
@@ -115,21 +116,28 @@ def test_after_the_lessons_only_the_critic_learns_for_a_while():
     assert not other.settling                   # the next stage starts with a critic that knows the driver
 
 
-def test_it_learns_more_slowly_once_a_round_had_to_stop_early():
+@pytest.mark.parametrize("algo", ["ppo", "apprentice"])
+def test_a_driver_that_went_far_enough_takes_smaller_steps_and_the_critic_learns_on(algo):
     from f1sim.rl.resume import learner_state, load_learner
-    make = lambda: build("apprentice", F1VecEnv(["Spielberg"], 64, "f1", 0), 0, lambda left: 1e-3, "cpu")
+    make = lambda: build(algo, F1VecEnv(["Spielberg"], 16, "f1", 0), 0, lambda left: 1e-3, "cpu")
     model, other = make(), make()
     model.taught = True
-    model.learn(model.n_steps * 64)
-    rate = lambda: float(model.policy.optimizer.param_groups[0]["lr"])
-    for limit, share in ((1e-9, 1 / RATE_STEP), (1e-9, 1 / RATE_STEP**2), (1e9, 1 / RATE_STEP), (1e9, 1.0), (1e9, 1.0)):
-        used, model.target_kl = model.rate_share, limit
+    model.learn(model.n_steps * 16)
+    improved = []
+    improve = model._improve
+    model._improve = lambda: (improved.append(model.policy.action_net.weight.requires_grad), improve())
+    model.ease = 1.0
+    for limit, share in ((1e-9, 1 / EASING), (1e-9, 1 / EASING**2), (1e9, 1 / EASING), (1e9, 1.0), (1e9, 1.0)):
+        model.target_kl = limit
+        improved.clear()
         model.train()
-        assert rate() == pytest.approx(1e-3 * used)
-        assert model.rate_share == pytest.approx(share)
-    model.rate_share = 0.5
+        assert model.ease == pytest.approx(share)
+        batches = model.n_epochs * -(-model.n_steps * 16 // model.batch_size)
+        assert len(improved) >= batches - 1 and (sum(improved) <= 1 if limit < 1 else all(improved))
+        assert model.policy.action_net.weight.requires_grad
+    model.ease = 0.5
     load_learner(other, learner_state(model), same_run=True)
-    assert other.rate_share == 0.5
+    assert other.ease == 0.5
 
 
 @pytest.mark.parametrize("algo", ["ppo", "apprentice"])

@@ -157,7 +157,7 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
         model = cls(policy, n_steps=steps, n_epochs=8, gamma=gamma, gae_lambda=CREDIT if upgraded else 0.95, clip_range=0.2,
                    policy_kwargs=dict(activation_fn=torch.nn.ReLU, log_std_init=-0.7, **shape),
                    **{**rounds, **change}, **common)
-        model.recorded = _records(device)
+        model.recorded, model.thorough = _records(device), True
         model.half = str(device) == "cpu" and _has_matrix_units()
         if upgraded:
             model.policy.action_dist = LinkedTries(env.action_space.shape[0])

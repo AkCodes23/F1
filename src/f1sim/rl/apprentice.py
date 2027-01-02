@@ -21,7 +21,6 @@ STUDY_RATE = 1e-3
 OWN_STEERING = 0.9      # share of cars driven by the pupil at the end of the lessons
 KEPT_BLOCKS = 8         # the last ones, for `keep_lessons`
 SETTLE_SHARE = 0.01     # of the budget after the lessons: only the critic learns, which until then has judged the expert's driving
-RATE_STEP, LEAST_RATE = 1.3, 0.01
 WOBBLE = 0.1            # noise on the actions, so that lessons include getting back on the line
 
 
@@ -35,7 +34,6 @@ class Apprentice(QuickPPO):
         self.least_kept = 0.0   # share of `keep_lessons` that stays after half time
         self.taught = False     # lessons are over
         self.settling = False   # ...and only the critic learns
-        self.rate_share = 1.0   # of the learning rate of the plan
         super().__init__(*args, **kwargs)
 
     def learn(self, total_timesteps, callback=None, reset_num_timesteps=False, **kwargs):
@@ -78,28 +76,10 @@ class Apprentice(QuickPPO):
         return True
 
     def train(self) -> None:
-        if not self.settling:
-            return self._learn_a_round()
-        self.settling = self._budget is not None and self._budget.progress < self.lesson_share + SETTLE_SHARE
-        self.hold_driver(self.settling)
-        self._learn_a_round()
-
-    def _learn_a_round(self) -> None:
-        """With a learning rate that finds its own size. At a fixed one, drivers that were good after their lessons slid slowly back."""
-        before = self._n_updates
+        if self.settling:
+            self.settling = self._budget is not None and self._budget.progress < self.lesson_share + SETTLE_SHARE
+            self.hold_driver(self.settling)
         super().train()
-        rounds = self._n_updates - before
-        if self.driver_waits:
-            return              # a driver that stands still says nothing about the size of its steps
-        if rounds <= self.n_epochs // 2:        # stopped early, because the driver had changed too much
-            self.rate_share = max(self.rate_share / RATE_STEP, LEAST_RATE)
-        elif rounds >= self.n_epochs:
-            self.rate_share = min(self.rate_share * RATE_STEP, 1.0)
-
-    def _update_learning_rate(self, optimizers) -> None:
-        super()._update_learning_rate(optimizers)
-        for group in optimizers.param_groups:
-            group["lr"] *= self.rate_share
 
     def _excluded_save_params(self) -> list[str]:
         return [*super()._excluded_save_params(), "_blocks", "_budget"]

@@ -40,7 +40,7 @@ def learner_state(model) -> dict:
     _, variables = model._get_torch_save_params()
     return {"parameters": model.get_parameters(), "variables": {name: recursive_getattr(model, name) for name in variables or ()},
             "updates": model._n_updates, "steps": model.num_timesteps, "taught": getattr(model, "taught", True),
-            "driver_waits": getattr(model, "driver_waits", 0), "settling": getattr(model, "settling", False), "rate_share": getattr(model, "rate_share", 1.0)}
+            "driver_waits": getattr(model, "driver_waits", 0), "settling": getattr(model, "settling", False), "ease": getattr(model, "ease", 1.0)}
 
 
 def load_learner(model, state: dict, same_run: bool) -> None:
@@ -57,10 +57,10 @@ def load_learner(model, state: dict, same_run: bool) -> None:
     model._n_updates, model.num_timesteps = state["updates"], state["steps"] if same_run else 0
     if hasattr(model, "hold_driver"):
         model.driver_waits = state.get("driver_waits", 0) if same_run else CRITIC_STEPS
+        model.ease = state.get("ease", state.get("rate_share", 1.0))
     if hasattr(model, "taught"):
         model.taught = state["taught"] or not same_run
         model.settling = same_run and state.get("settling", False)      # a copy from before 2 January 2027 does not say
-        model.rate_share = state.get("rate_share", 1.0)
     if hasattr(model, "learning_starts"):
         steps = REFILL_STEPS if same_run else min(STAGE_STEPS, model.buffer_size // model.n_envs * 9 // 10)
         model.learning_starts = model.num_timesteps + steps * model.n_envs
