@@ -32,6 +32,7 @@ class Apprentice(QuickPPO):
         self.lesson_share, self.log_std, self.keep_lessons = lesson_share, log_std, keep_lessons
         self._blocks, self._budget = [], None
         self.switch_log_std = None
+        self.least_kept = 0.0   # share of `keep_lessons` that stays after half time
         self.taught = False     # lessons are over
         self.settling = False   # ...and only the critic learns
         self.rate_share = 1.0   # of the learning rate of the plan
@@ -107,7 +108,7 @@ class Apprentice(QuickPPO):
     def _lesson(self) -> tuple[torch.Tensor, ...]:
         if not self._blocks or self._budget is None:
             return ()
-        weight = self.keep_lessons * max(1 - (self._budget.progress - self.lesson_share) / max(0.5 - self.lesson_share, 1e-9), 0.0)
+        weight = self.keep_lessons * max(1 - (self._budget.progress - self.lesson_share) / max(0.5 - self.lesson_share, 1e-9), self.least_kept)
         if not weight:
             self._blocks = []
             return ()
