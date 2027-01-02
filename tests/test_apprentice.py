@@ -115,9 +115,10 @@ def test_after_the_lessons_only_the_critic_learns_for_a_while():
     assert not other.settling                   # the next stage starts with a critic that knows the driver
 
 
-def test_its_rounds_are_larger_than_those_of_ppo():
-    rounds = {algo: build(algo, F1VecEnv(["Spielberg"], 128), 0, float, "cpu") for algo in ("ppo", "apprentice")}
-    assert [(m.n_steps, m.batch_size, m.target_kl) for m in rounds.values()] == [(128, 2048, 0.03), (512, 8192, 0.01)]
+@pytest.mark.parametrize("algo", ["ppo", "apprentice"])
+def test_rounds_of_learning_are_large_and_gentle(algo):
+    made = build(algo, F1VecEnv(["Spielberg"], 128), 0, float, "cpu")
+    assert (made.n_steps, made.batch_size, made.target_kl) == (512, 8192, 0.01)
 
 
 def test_an_algorithm_tuned_alone_tries_its_variants_side_by_side():
