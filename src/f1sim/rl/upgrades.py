@@ -22,6 +22,8 @@ from stable_baselines3.common.torch_layers import BaseFeaturesExtractor
 from stable_baselines3.sac.policies import SACPolicy
 from torch import nn
 
+from .normed import NormalisedSACPolicy, NormalisedTQCPolicy
+
 N_STEP = 3          # steps of reward before the critic's own guess takes over
 LEAST_SPREAD = 0.1  # inputs are made to be about -1..1; one that never moved must not be blown up when it does (a flag, rain) [E]
 INPUT_CLIP = 10.0   # spreads from the mean beyond which an input counts no further
@@ -108,13 +110,13 @@ class NormedTQCPolicy(TQCPolicy):
         return _normalise_critics(super().make_critic(features_extractor))
 
 
-POLICIES = {"sac": NormedSACPolicy, "tqc": NormedTQCPolicy}
+POLICIES = {"sac": NormalisedSACPolicy, "tqc": NormalisedTQCPolicy}      # the two above are for drivers trained earlier
 
 
 def stable_baselines_changes(algo: str, gamma: float, least_spread: float = 0.0) -> dict:
     """Arguments for an upgraded Stable-Baselines3 model; the policy class goes in place of "MlpPolicy"."""
-    change: dict = {"policy": POLICIES.get(algo, "MlpPolicy"), "features_extractor_class": RunningNorm,
-                    "features_extractor_kwargs": {"least_spread": least_spread}}
+    change: dict = {"policy": POLICIES[algo], "policy_kwargs": {"least_spread": least_spread}} if algo in POLICIES else {
+        "policy": "MlpPolicy", "policy_kwargs": {"features_extractor_class": RunningNorm, "features_extractor_kwargs": {"least_spread": least_spread}}}
     if algo in (*POLICIES, "crossq"):    # whose critics are normalised already, as FlashSAC's
         from .quick_sac import QuickMemory
         change |= {"replay_buffer_class": QuickMemory, "replay_buffer_kwargs": {"n_steps": N_STEP, "gamma": gamma}}

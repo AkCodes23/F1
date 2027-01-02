@@ -10,7 +10,8 @@ from sb3_contrib.common.utils import quantile_huber_loss
 from stable_baselines3 import SAC
 from stable_baselines3.common.buffers import NStepReplayBuffer
 
-from f1sim.rl.algorithms import build
+from f1sim.rl.algorithms import build, model_class
+from f1sim.rl.driver import keep_driver, read_driver
 from f1sim.rl.env import F1VecEnv
 from f1sim.rl.quick_sac import QuickMemory, QuickSAC, QuickTQC, jumps, quantile_pull
 from f1sim.rl.resume import learner_state, load_learner
@@ -67,8 +68,8 @@ def test_a_learner_that_goes_on_fills_its_memory_by_driving_itself(algo, monkeyp
     first, second = (build(algo, env, seed, float, "cpu", upgraded=True) for seed in (0, 1))
     first._n_updates = 7
     load_learner(second, learner_state(first), same_run=False)
-    asked = []
-    monkeypatch.setattr(second, "predict", lambda obs, **_: (asked.append(len(obs)), (np.zeros((4, 2), np.float32), None))[1])
+    asked, answer = [], second.actor.get_action_dist_params
+    monkeypatch.setattr(second.actor, "get_action_dist_params", lambda obs: (asked.append(len(obs)), answer(obs))[1])
     second._last_obs = env.reset()
     second._sample_action(second.learning_starts, n_envs=4)
     fresh = build(algo, env, 0, float, "cpu", upgraded=True)
@@ -82,8 +83,8 @@ def test_exploring_is_not_worth_more_than_driving_and_processors_learn_in_small_
     env = F1VecEnv(["Spielberg"], 4, seed=1)
     plain, upgraded, eager = (build(algo, env, 0, float, "cpu", variant, upgraded=u) for variant, u in (("default", False), ("default", True), ("eager", True)))
     assert upgraded.log_ent_coef.exp().item() == pytest.approx(0.01) and plain.log_ent_coef.exp().item() == pytest.approx(1.0)
-    assert (plain.batch_size, plain.gradient_steps) == (4096, 2) and (upgraded.batch_size, upgraded.gradient_steps) == (1024, 4)
-    assert eager.gradient_steps == 8 and upgraded.replay_buffer.gamma == upgraded.gamma
+    assert (plain.batch_size, plain.gradient_steps) == (4096, 2) and (upgraded.batch_size, upgraded.gradient_steps, upgraded.tau) == (1024, 1, 0.01)
+    assert eager.gradient_steps == 2 and upgraded.replay_buffer.gamma == upgraded.gamma
 
 
 def test_a_change_of_steering_costs_ten_times_one_of_the_pedals_and_later_switches_cost_nothing():
@@ -92,3 +93,24 @@ def test_a_change_of_steering_costs_ten_times_one_of_the_pedals_and_later_switch
     assert price(0) == pytest.approx(10 * price(1)) and price(1) > 0.01 and price(2) == price(4) == 0
     jumps(now + 0.5, later).backward()
     assert (now.grad[:, 0] > 0).all() and later.grad is None        # today's answer comes closer to the next one, not the other way round
+
+
+@pytest.mark.parametrize("algo", ["sac", "tqc"])
+def test_the_normalised_networks_learn_stay_at_length_one_and_come_back_from_a_file(algo, tmp_path):
+    torch.set_num_threads(1)
+    env = F1VecEnv(["Spielberg"], 16, seed=1)
+    model = build(algo, env, 0, lambda rate: lambda _=None: rate, "cpu", upgraded=True)
+    model.batch_size, model.learning_starts = 64, 320
+    start = [p.detach().clone() for p in model.critic_target.parameters()]
+    model.learn(1600)
+    assert model._n_updates > 50 and all(bool(p.isfinite().all()) for p in model.policy.parameters())
+    for net in (model.actor.net, model.critic.net):
+        assert torch.allclose(net.embed.weight.norm(dim=-1), torch.ones(()), atol=1e-5)
+    assert any(not torch.equal(a, b) for a, b in zip(start, model.critic_target.parameters()))      # the target follows
+    obs = env.reset()
+    model.save(tmp_path / "m")
+    again = model_class(algo).load(tmp_path / "m", device="cpu")
+    wanted = model.predict(obs, deterministic=True)[0]
+    assert np.allclose(again.predict(obs, deterministic=True)[0], wanted, atol=0.02)         # 16-bit products only while learning
+    assert keep_driver(again, tmp_path / "d.npz")
+    assert np.allclose(read_driver(tmp_path / "d.npz")(obs), again.predict(obs, deterministic=True)[0], atol=1e-4)

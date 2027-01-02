@@ -19,8 +19,8 @@ SHORTEST, LONGEST = 32, 512     # steps of each car in such a round
 SHARED = dict(buffer_size=400_000, batch_size=256, learning_starts=5_000, train_freq=1, gradient_steps=16, gamma=GAMMA)
 # SAC and TQC: a graphics card learns from 4096 samples about as fast as from 256, so more cars can keep it busy.
 ON_GPU = {**SHARED, "batch_size": 4096, "gradient_steps": 2}
-# A processor takes three times as long for them. There, a quarter of the samples and twice the updates learned at least as much from the same steps.
-ON_PROCESSOR = {**SHARED, "batch_size": 1024, "gradient_steps": 4}
+# Upgraded, both learn on FlashSAC's networks (normed.py), with its batch, target speed and share of chance.
+NORMALISED = {**SHARED, "batch_size": 1024, "gradient_steps": 1, "tau": 0.01, "target_entropy": -1.0}
 
 # CrossQ: many cars, few but large updates. Its temperature starts low: from the usual 1.0 the reward for being random outweighs
 # that of driving until thousands of updates have passed. It aims for as much chance as FlashSAC; the usual -4 left too little to learn from.
@@ -128,7 +128,7 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
         from .upgrades import stable_baselines_changes
         extra = stable_baselines_changes(algo, gamma, least_spread)
         policy = extra.pop("policy")
-        shape |= {name: extra.pop(name) for name in ("features_extractor_class", "features_extractor_kwargs")}
+        shape |= extra.pop("policy_kwargs")
         common |= extra
     if on_policy:
         if algo == "apprentice":
@@ -154,8 +154,10 @@ def build(algo: str, env, seed: int, decay, device: str, variant: str = "default
     usual = ON_GPU
     if upgraded:
         common["ent_coef"] = f"auto_{TEMPERATURE}"
-        if str(device) == "cpu":
-            usual = ON_PROCESSOR
-            if "gradient_steps" in change:      # the variant that learns twice as often as usual
-                change["gradient_steps"] *= 2
-    return cls(policy, tau=0.005, policy_kwargs=shape, **{**usual, "gamma": gamma, **change}, **common)
+        usual = NORMALISED
+        if "gradient_steps" in change:      # the variant that learns twice as often as usual
+            change["gradient_steps"] = 2
+    model = cls(policy, policy_kwargs=shape, **{"tau": 0.005, **usual, "gamma": gamma, **change}, **common)
+    if upgraded:
+        model.half = str(device) == "cpu" and _has_matrix_units()
+    return model

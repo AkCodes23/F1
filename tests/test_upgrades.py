@@ -16,6 +16,7 @@ from f1sim.rl.driver import keep_driver, read_driver
 from f1sim.rl.env import F1VecEnv
 from f1sim.rl.parallel import AGENTS, Settings
 from f1sim.rl.replay import Replay
+from f1sim.rl.parallel import _FlashNet
 from f1sim.rl.upgrades import N_STEP, RunningNorm, track_inputs
 
 
@@ -84,10 +85,8 @@ def test_upgraded_off_policy_learners_normalise_inputs_and_critics_and_look_thre
     # assert
     assert _layer_norms(plain.policy) == 0 and isinstance(plain.replay_buffer, type(plain.replay_buffer))
     assert not isinstance(plain.replay_buffer, NStepReplayBuffer)
-    assert _layer_norms(upgraded.critic) == _layer_norms(upgraded.critic_target) == 2 * 2
-    assert _layer_norms(upgraded.actor) == 0
+    assert type(upgraded.critic.net) is type(upgraded.critic_target.net) is type(upgraded.actor.net) is _FlashNet
     assert isinstance(upgraded.replay_buffer, NStepReplayBuffer) and upgraded.replay_buffer.n_steps == 3
-    assert isinstance(upgraded.actor.features_extractor, RunningNorm)
     critic_ids = {id(p) for p in upgraded.critic.parameters()}
     assert critic_ids <= {id(p) for group in upgraded.critic.optimizer.param_groups for p in group["params"]}
 
@@ -99,11 +98,11 @@ def test_upgraded_on_policy_learners_normalise_their_inputs(algo):
     assert isinstance(model.policy.features_extractor, RunningNorm) and _layer_norms(model.policy) == 0
 
 
-def test_inputs_are_tracked_by_every_normaliser_of_a_model_targets_included():
-    model = build("sac", F1VecEnv(["Spielberg"], 4), 0, float, "cpu", upgraded=True)
+def test_inputs_are_tracked_by_every_normaliser_of_a_model():
+    model = build("crossq", F1VecEnv(["Spielberg"], 4), 0, float, "cpu", upgraded=True)
     track_inputs(model.policy, np.full((4, 28), 2.0, dtype=np.float32))
     norms = [m for m in model.policy.modules() if isinstance(m, RunningNorm)]
-    assert len(norms) == 3 and all(n.running_mean[0] > 1.9 for n in norms)
+    assert len(norms) == 2 and all(n.running_mean[0] > 1.9 for n in norms)
 
 
 def test_upgraded_fasttd3_has_the_networks_of_flashsac_and_both_look_three_steps_ahead(tmp_path):

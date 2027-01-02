@@ -17,6 +17,7 @@ from stable_baselines3 import SAC
 from stable_baselines3.common.buffers import NStepReplayBuffer
 from stable_baselines3.common.type_aliases import ReplayBufferSamples
 
+from .normed import NormalisedActor
 from .recorded import set_rate
 
 
@@ -94,11 +95,16 @@ def _fixed(net: torch.nn.Module):
             p.requires_grad_(True)
 
 
-class _Quick:
+class _Quick(HeldTries):
     """The learning step that both share. `_aim` and `_pull` are what differs in the critics, `_worth` in the driver."""
 
+    NORMALISED_JUMPS = (0.1, 0.01)      # with normalised networks
+    half = False        # those learn with matrix products in 16-bit floats; set by algorithms.py on a processor with matrix units
+
     def _sample_action(self, learning_starts, action_noise=None, n_envs=1):
-        return super()._sample_action(0 if self._n_updates else learning_starts, action_noise, n_envs)
+        if isinstance(self.actor, NormalisedActor):
+            return super()._sample_action(learning_starts, action_noise, n_envs)
+        return super(HeldTries, self)._sample_action(0 if self._n_updates else learning_starts, action_noise, n_envs)
 
     def train(self, gradient_steps: int, batch_size: int = 64) -> None:
         if self.use_sde or self.ent_coef_optimizer is None:
@@ -107,6 +113,12 @@ class _Quick:
         rate = self.lr_schedule(self._current_progress_remaining)
         for optimiser in (self.actor.optimizer, self.critic.optimizer, self.ent_coef_optimizer):
             set_rate(optimiser, rate)
+        if isinstance(self.actor, NormalisedActor):
+            for net in (self.actor, self.critic, self.critic_target):
+                net.half = self.half
+            self._train_normalised(gradient_steps, batch_size)
+            self.actor.half = False     # it drives in full precision
+            return
         follow, lead = list(self.critic_target.parameters()), list(self.critic.parameters())
         for k in range(gradient_steps):
             batch = self.replay_buffer.sample(batch_size, env=self._vec_normalize_env)
@@ -136,9 +148,41 @@ class _Quick:
                         to.copy_(of)
         self._n_updates += gradient_steps
 
-    def _try(self, obs: torch.Tensor) -> tuple[torch.Tensor, ...]:
+    def _train_normalised(self, gradient_steps: int, batch_size: int) -> None:
+        """FlashSAC's order of things (parallel.py) with the losses of SAC and TQC: every normalisation sees now and later together."""
+        follow, lead = list(self.critic_target.parameters()), list(self.critic.parameters())
+        for _ in range(gradient_steps):
+            batch = self.replay_buffer.sample(batch_size)
+            obs, later, size = batch.observations, batch.next_observations, len(batch.rewards)
+            temperature = self.log_ent_coef.detach().exp()
+            if self._n_updates % 2 == 0:
+                mean, actions, log_prob = self._try(torch.cat([obs, later]), True)
+                log_prob = log_prob[:size, None]
+                with _fixed(self.critic):
+                    worth = self._worth(self.critic.of(obs, actions[:size], False))
+                    self._step(self.actor.optimizer, (temperature * log_prob - worth).mean() + jumps(mean[:size], mean[size:], self.NORMALISED_JUMPS))
+                self.actor.net.normalise()
+                self._step(self.ent_coef_optimizer, -(self.log_ent_coef * (log_prob + self.target_entropy).detach()).mean())
+            both = torch.cat([obs, later])
+            with torch.no_grad():
+                _, next_actions, next_log_prob = self._try(later)
+                actions = torch.cat([batch.actions, next_actions])
+                value = self._aim(self._later(self.critic_target.of(both, actions, True), size)) - temperature * next_log_prob[:, None]
+                target = batch.rewards + (1 - batch.dones) * (self.gamma if batch.discounts is None else batch.discounts) * value
+            self.critic.optimizer.zero_grad()
+            self._pull(self._now(self.critic.of(both, actions, True), size), target)
+            self.critic.optimizer.step()
+            self.critic.net.normalise()
+            with torch.no_grad():
+                torch._foreach_lerp_(follow, lead, self.tau)
+            self._n_updates += 1
+
+    _now = staticmethod(lambda values, size: values[:size])
+    _later = staticmethod(lambda values, size: values[size:])
+
+    def _try(self, obs: torch.Tensor, learns: bool = False) -> tuple[torch.Tensor, ...]:
         """The driver's answer before chance and before tanh, an action drawn around it, and how likely that one was."""
-        mean, log_std, more = self.actor.get_action_dist_params(obs)
+        mean, log_std, more = self.actor.get_action_dist_params(obs, learns) if learns else self.actor.get_action_dist_params(obs)
         return mean, *self.actor.action_dist.log_prob_from_params(mean, log_std, **more)
 
     @staticmethod
@@ -149,6 +193,9 @@ class _Quick:
 
 
 class QuickSAC(_Quick, SAC):
+    _now = staticmethod(lambda values, size: tuple(value[:size] for value in values))
+    _later = staticmethod(lambda values, size: tuple(value[size:] for value in values))
+
     def _aim(self, values) -> torch.Tensor:
         return torch.minimum(*values) if len(values) == 2 else torch.cat(values, dim=1).amin(1, keepdim=True)
 

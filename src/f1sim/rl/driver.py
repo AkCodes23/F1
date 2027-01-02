@@ -102,6 +102,8 @@ def _taken_apart(model) -> list[tuple] | None:
     if isinstance(model, (FastTD3, FlashSAC)):
         return _flash(model.actor, model.action_size)
     policy = getattr(model, "policy", None)
+    if hasattr(getattr(policy, "actor", None), "net"):      # SAC and TQC on the same networks (normed.py)
+        return _flash(policy.actor.net, policy.action_space.shape[0])
     if isinstance(policy, ActorCriticPolicy):
         first, layers, last = policy.pi_features_extractor, policy.mlp_extractor.policy_net, [("clip", 1.0)]
         out = policy.action_net
